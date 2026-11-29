@@ -4,7 +4,7 @@ import type { DesktopLocalScope, LocalScopeFailure } from '../adapters/desktop-l
 
 function localChannels(): string[] {
   return Object.entries(IPC)
-    .filter(([domain]) => domain !== 'ONLINE' && domain !== 'UPDATE')
+    .filter(([domain]) => domain !== 'ONLINE' && domain !== 'UPDATE' && domain !== 'WEBSITE_BROWSER')
     .flatMap(([, channels]) => Object.values(channels));
 }
 

@@ -82,7 +82,8 @@ export async function chat(system: string, user: string, opts?: { thinking?: boo
   else opts?.signal?.addEventListener("abort", abortFromCaller, { once: true });
   // 思考会显著加长首字前延迟：开思考的合成调用（起草/背调）放宽到 120s
   const timeoutMs = opts?.thinking ? 120_000 : 60_000;
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
 
   try {
     // 默认关思考（总结/压缩这类一次性出全文，推理只会拖慢）；起草/背调等高价值合成
@@ -115,7 +116,7 @@ export async function chat(system: string, user: string, opts?: { thinking?: boo
   } catch (err: unknown) {
     const aborted = (err as { name?: string })?.name === "AbortError";
     Log.error("ai.chat", aborted ? "超时" : "网络错误", err instanceof Error ? err.stack : String(err));
-    return failResult(aborted ? `模型请求超时（${timeoutMs / 1000}s）` : "模型网络错误");
+    return failResult(aborted ? (timedOut ? `模型请求超时（${timeoutMs / 1000}s）` : "模型请求超时") : "模型网络错误");
   } finally {
     clearTimeout(timer);
     opts?.signal?.removeEventListener("abort", abortFromCaller);

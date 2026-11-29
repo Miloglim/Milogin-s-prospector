@@ -8,6 +8,7 @@ import { assistantSettings, assistantState, dismissAssistantReminder, listAssist
 import { getRawDb } from '../db';
 import { Log } from '../logger';
 import { currentMailAiMode } from '../core/inbox-ai-mode';
+import { normalizeInboxSubject } from '../../shared/inbox';
 
 type Port = Pick<OnlineCrmPort, 'request'>;
 type ChatJson = typeof chatJson;
@@ -107,6 +108,7 @@ function mailCandidates(now: number): AssistantCandidate[] {
 
 /** Inbox todos use the same admission rules as the inbox 待办 counter. */
 function todoCandidates(now: number): AssistantCandidate[] {
+  const since = new Date(now - MAIL_WINDOW_MS).toISOString();
   let rows: Array<Record<string, unknown>> = [];
   try {
     rows = getRawDb().prepare(`SELECT a.message_id AS messageId,a.priority,a.category,a.summary,a.next_action AS nextAction,
@@ -118,13 +120,35 @@ function todoCandidates(now: number): AssistantCandidate[] {
       WHERE a.status='ready' AND COALESCE(t.state,'')<>'done' AND COALESCE(m.my_role,'')<>'cc'
         AND (t.state='open' OR (a.requires_action=1 AND a.confidence>=0.75 AND a.category IN ${INBOX_TODO_CATEGORIES}))
         AND m.received_at>=?
-      ORDER BY CASE a.priority WHEN 'urgent' THEN 0 WHEN 'important' THEN 1 ELSE 2 END,m.received_at DESC LIMIT 50`)
-      .all(new Date(now - MAIL_WINDOW_MS).toISOString()) as Array<Record<string, unknown>>;
+      ORDER BY CASE a.priority WHEN 'urgent' THEN 0 WHEN 'important' THEN 1 ELSE 2 END,m.received_at DESC LIMIT 500`)
+      .all(since) as Array<Record<string, unknown>>;
   } catch (error) {
     Log.warn('assistant.todo', `读取收件箱待办失败: ${error instanceof Error ? error.message : String(error)}`);
     return [];
   }
-  return rows.flatMap(row => {
+
+  // 会话收口：同一联系人+主题只保留最新一封；最新一封是我方已发送时，旧待办视为已处理。
+  const latestByKey = new Map<string, { id: number; classification: string }>();
+  try {
+    const all = getRawDb().prepare(`SELECT id,from_email AS fromEmail,"to" AS toList,subject,received_at AS receivedAt,classification
+      FROM inbox_messages WHERE received_at>=? ORDER BY received_at ASC`).all(since) as Array<{
+        id: number; fromEmail: string | null; toList: string | null; subject: string | null; receivedAt: string; classification: string;
+      }>;
+    for (const mail of all) {
+      const contact = (mail.classification === 'sent' ? (String(mail.toList || '').split(',')[0] ?? '') : mail.fromEmail || '');
+      latestByKey.set(`${contact.trim().toLowerCase()}::${normalizeInboxSubject(mail.subject)}`, { id: Number(mail.id), classification: mail.classification });
+    }
+  } catch (error) {
+    Log.warn('assistant.todo', `会话最新邮件索引失败: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
+  return rows.filter(row => {
+    if (!latestByKey.size) return true;
+    const messageId = Number(row.messageId);
+    const key = `${String(row.fromEmail || '').trim().toLowerCase()}::${normalizeInboxSubject(String(row.subject || ''))}`;
+    const latest = latestByKey.get(key);
+    return !latest || (latest.id === messageId && latest.classification !== 'sent');
+  }).flatMap(row => {
     const messageId = Number(row.messageId);
     if (!messageId) return [];
     const senderDomain = String(row.fromEmail || '').toLowerCase().split('@')[1] || '';
@@ -155,7 +179,6 @@ function todoCandidates(now: number): AssistantCandidate[] {
     } satisfies AssistantCandidate];
   });
 }
-
 async function taskCandidates(port: Port | null, now: number): Promise<AssistantCandidate[]> {
   if (!port) return [];
   const result = await port.request<TaskPage>('GET', '/api/crm/tasks?status=open&mine=true&limit=50&offset=0');

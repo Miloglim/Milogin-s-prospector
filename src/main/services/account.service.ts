@@ -6,6 +6,7 @@ import { okResult, failResult, type Result } from "../errors";
 import { Log } from "../logger";
 import { getMasterKey } from "../secret-store";
 import { describeMailError } from "../core/mail-error";
+import { DEFAULT_MAIL_SERVERS } from "../../shared/mail-defaults";
 
 // ── 密钥管理（P0-1）────────────────────────────────────────────
 // 主密钥来自 secret-store（safeStorage/DPAPI 或机器指纹派生），不再硬编码。
@@ -91,11 +92,23 @@ interface ValidateResult {
   imapConfigured: boolean; imapOk: boolean; imapError?: string;
 }
 
+const VALIDATION_TIMEOUT_MS = 8_000;
+
+/** Mail providers or corporate proxies can leave sockets half-open; cap the whole check. */
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} 连接验证超时`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => { if (timer) clearTimeout(timer); });
+}
+
 /** 验证 SMTP：真实建立连接并 AUTH LOGIN 认证（不只是 TCP 握手） */
 async function validateSmtp(host: string, port: number, email: string, password: string): Promise<{ ok: boolean; error?: string }> {
+  let transporter: ReturnType<typeof import("nodemailer").createTransport> | null = null;
   try {
     const nodemailer = require("nodemailer") as typeof import("nodemailer");
-    const transporter = nodemailer.createTransport({
+    transporter = nodemailer.createTransport({
       host, port,
       secure: port === 465,
       requireTLS: port !== 465,        // 587/25 强制 STARTTLS
@@ -104,10 +117,11 @@ async function validateSmtp(host: string, port: number, email: string, password:
       tls: { rejectUnauthorized: true }, // P0-3：证书校验开启
     });
     await transporter.verify();         // 完整 EHLO + AUTH 流程，凭据错即抛
-    transporter.close();
     return { ok: true };
   } catch (err: unknown) {
     return { ok: false, error: describeMailError(err, 'SMTP') };
+  } finally {
+    try { transporter?.close(); } catch { /* 已关闭 */ }
   }
 }
 
@@ -153,16 +167,27 @@ export async function upsertAccount(
   if (!email || !input.smtpHost) return failResult("email、smtpHost 必填");
   if (!isEdit && !input.password) return failResult("新增时密码必填");
 
+  // 端口留空时按默认邮箱服务补齐，避免存下空端口导致发信/收信直接失败。
+  const smtpPort = Number(input.smtpPort) || DEFAULT_MAIL_SERVERS.smtpPort;
+  const imapPort = input.imapHost ? (Number(input.imapPort) || DEFAULT_MAIL_SERVERS.imapPort) : input.imapPort;
+  const isActive = input.isActive === 0 || (input.isActive as unknown) === false ? 0 : 1;
+
   let receiveVerified = false;
   // ponytail: 编辑模式无密码 → 跳过验证，保留原密码；有密码 → 重新验证+加密
   if ((!isEdit || input.password) && input.validateConnection !== false) {
     const pass = input.password!;
-    const smtpResult = await validateSmtp(input.smtpHost, input.smtpPort || 587, email, pass);
-    if (!smtpResult.ok) return failResult(`SMTP 连接失败: ${smtpResult.error}`);
+    const smtpResult = await withTimeout(validateSmtp(input.smtpHost, smtpPort, email, pass), VALIDATION_TIMEOUT_MS, "SMTP");
+    if (!smtpResult.ok) {
+      Log.warn("account.verify", `SMTP 验证失败 ${email}: ${smtpResult.error}`);
+      return failResult(`SMTP 连接失败: ${smtpResult.error}`);
+    }
 
     if (input.imapHost) {
-      const imapResult = await validateImap(input.imapHost, input.imapPort || 993, email, pass);
-      if (!imapResult.ok) return failResult(`IMAP 连接失败: ${imapResult.error}`);
+      const imapResult = await withTimeout(validateImap(input.imapHost, imapPort || DEFAULT_MAIL_SERVERS.imapPort, email, pass), VALIDATION_TIMEOUT_MS, "IMAP");
+      if (!imapResult.ok) {
+        Log.warn("account.verify", `IMAP 验证失败 ${email}: ${imapResult.error}`);
+        return failResult(`IMAP 连接失败: ${imapResult.error}`);
+      }
       receiveVerified = true;
     }
   }
@@ -184,8 +209,9 @@ export async function upsertAccount(
     }
     const updateData: Record<string, unknown> = {
       email,
-      smtpHost: input.smtpHost, smtpPort: input.smtpPort,
-      imapHost: input.imapHost, imapPort: input.imapPort,
+      smtpHost: input.smtpHost, smtpPort,
+      imapHost: input.imapHost, imapPort: input.imapHost ? imapPort : null,
+      isActive,
       displayName: input.displayName, signature: input.signature,
     };
     if (encryptedPass) updateData.encryptedPass = encryptedPass;
@@ -205,6 +231,9 @@ export async function upsertAccount(
   getDb().insert(emailAccounts).values({
     ...input,
     email,
+    smtpPort,
+    imapPort: input.imapHost ? imapPort : input.imapPort,
+    isActive,
     encryptedPass: encryptedPass!,
     createdAt: now,
   }).run();
@@ -253,12 +282,12 @@ export async function validateAccount(id: number): Promise<Result<ValidateResult
   if (!password.success) return failResult(password.error);
 
   const smtpOk = account.smtpHost
-    ? await validateSmtp(account.smtpHost, account.smtpPort || 587, account.email, password.data)
+    ? await withTimeout(validateSmtp(account.smtpHost, account.smtpPort || DEFAULT_MAIL_SERVERS.smtpPort, account.email, password.data), VALIDATION_TIMEOUT_MS, "SMTP")
     : { ok: false, error: "未配置 SMTP" };
 
   const imapConfigured = !!account.imapHost;
   const imapOk = imapConfigured
-    ? await validateImap(account.imapHost!, account.imapPort || 993, account.email, password.data)
+    ? await withTimeout(validateImap(account.imapHost!, account.imapPort || DEFAULT_MAIL_SERVERS.imapPort, account.email, password.data), VALIDATION_TIMEOUT_MS, "IMAP")
     : { ok: false };
 
   return okResult({ smtpOk: smtpOk.ok, smtpError: smtpOk.error, imapConfigured, imapOk: imapOk.ok, imapError: imapOk.error });

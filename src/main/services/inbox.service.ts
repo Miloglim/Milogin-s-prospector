@@ -23,7 +23,7 @@ import { indexEmailBody } from "./search.service";
 import { detectSenderBlockSignal, recordSenderBlock } from "./sender-block.service";
 import * as path from "path";
 import * as fs from "fs";
-import { DB_PATH } from "../config";
+import { DB_PATH, loadConfig, DEFAULT_INBOX_RETENTION_MB, MIN_INBOX_RETENTION_MB, MAX_INBOX_RETENTION_MB } from "../config";
 import { readMailboxSnapshot, readMailboxSnapshots, latestMailboxId, MAILBOX_RECONCILE_MAX, type MailboxSnapshotQuery } from '../adapters/inbox-center-contact.adapter';
 import { matchCenterMailboxMessage, type InboxCenterContactPort, type CenterMailboxMatchOptions } from './inbox-center-contact.service';
 import { centerContactDisplayStatus } from '../../shared/online-crm';
@@ -440,8 +440,9 @@ export function setImapFetchFn(fn: (accountId: number) => Promise<Result<InboxMe
 }
 
 // 正文懒加载：按 messageId 单封拉取（由 transport 注入，避免 service 依赖 imapflow）
-let imapFetchBodyFn: ((accountId: number, messageId: string, classification?: string | null) => Promise<Result<string>>) | null = null;
-export function setImapFetchBodyFn(fn: (accountId: number, messageId: string, classification?: string | null) => Promise<Result<string>>) {
+export interface BodyFallback { id?: number; subject?: string | null; receivedAt?: string | null; fromEmail?: string | null }
+let imapFetchBodyFn: ((accountId: number, messageId: string | null, classification?: string | null, fallback?: BodyFallback) => Promise<Result<string>>) | null = null;
+export function setImapFetchBodyFn(fn: (accountId: number, messageId: string | null, classification?: string | null, fallback?: BodyFallback) => Promise<Result<string>>) {
   imapFetchBodyFn = fn;
 }
 
@@ -994,9 +995,26 @@ async function detectSentAfterFetch(adapters: PostFetchAdapters): Promise<void> 
 }
 
 // ── 清理超上限旧邮件（先备份再删除）──
-const CLEANUP_LIMITS: Record<string, number> = {
-  replied: 2000, autoreply: 2000, bounce: 1000, other: 500,
-}; // sent 完全解除限制：真实发信量远大于 500，不再清理/截断
+// 不再按分类截断；按本地邮件数据总量（正文文件 + 行估算）控制预算。
+const INBOX_ROW_ESTIMATE_BYTES = 2 * 1024;
+const INBOX_RETENTION_MIN_KEEP = 200;
+const INBOX_RETENTION_BATCH = 5000;
+
+function directoryBytes(dir: string): number {
+  let total = 0;
+  try {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) total += directoryBytes(full);
+      else if (entry.isFile()) { try { total += fs.statSync(full).size; } catch { /* 文件被并发删除 */ } }
+    }
+  } catch { /* 目录不存在视为 0 */ }
+  return total;
+}
+
+function inboxStorageBytes(messageCount: number): number {
+  return directoryBytes(bodyDirectory()) + messageCount * INBOX_ROW_ESTIMATE_BYTES;
+}
 
 const archiveFilePath = () => path.join(path.dirname(DB_PATH), "inbox-archive.jsonl");
 
@@ -1038,36 +1056,47 @@ export function cleanupInbox(): void {
     }
   } catch (e) { Log.warn("inbox.cleanup", `messageId 去重失败: ${(e as Error).message}`); }
 
-  for (const [cls, limit] of Object.entries(CLEANUP_LIMITS)) {
-    const rows = db.select({
-      id: inboxMessages.id, fromEmail: inboxMessages.fromEmail,
-      fromName: inboxMessages.fromName, subject: inboxMessages.subject,
-      bodyPreview: inboxMessages.bodyPreview, classification: inboxMessages.classification,
-      matchedContactId: inboxMessages.matchedContactId, receivedAt: inboxMessages.receivedAt,
-      accountId: inboxMessages.accountId,
-    })
-      .from(inboxMessages)
-      .where(eq(inboxMessages.classification, cls))
-      .orderBy(desc(inboxMessages.receivedAt))
-      .all();
-    if (rows.length <= limit) continue;
-    const toDelete = rows.slice(limit);
-
-    // 备份：写入 JSON Lines 格式
-    for (const r of toDelete) {
-      archiveLines.push(JSON.stringify({
-        fromEmail: r.fromEmail, fromName: r.fromName,
-        subject: r.subject, body: r.bodyPreview,
-        classification: r.classification,
-        receivedAt: r.receivedAt, accountId: r.accountId,
-        archivedAt: new Date().toISOString(),
-      }));
+  // 按真实数据大小控制留存：未超预算全部保留，超出后从最旧邮件开始归档删除。
+  try {
+    const configured = loadConfig().inbox?.retentionMaxMb ?? DEFAULT_INBOX_RETENTION_MB;
+    const budgetMb = Math.min(MAX_INBOX_RETENTION_MB, Math.max(MIN_INBOX_RETENTION_MB, Math.round(Number(configured)) || DEFAULT_INBOX_RETENTION_MB));
+    const budgetBytes = budgetMb * 1024 * 1024;
+    const total = (getRawDb().prepare("SELECT count(*) AS n FROM inbox_messages").get() as { n: number }).n;
+    const used = inboxStorageBytes(total);
+    if (used > budgetBytes) {
+      const overage = used - budgetBytes;
+      const removable = Math.max(0, total - INBOX_RETENTION_MIN_KEEP);
+      const rows = getRawDb().prepare(`SELECT id,from_email AS fromEmail,from_name AS fromName,subject,
+        body_preview AS bodyPreview,classification,received_at AS receivedAt,account_id AS accountId
+        FROM inbox_messages ORDER BY received_at ASC, id ASC LIMIT ?`)
+        .all(Math.min(removable, INBOX_RETENTION_BATCH)) as Array<{
+          id: number; fromEmail: string; fromName: string | null; subject: string | null;
+          bodyPreview: string | null; classification: string; receivedAt: string; accountId: number;
+        }>;
+      let freed = 0;
+      let removed = 0;
+      for (const row of rows) {
+        if (freed >= overage) break;
+        const file = bodyFilePath(Number(row.id));
+        let bytes = INBOX_ROW_ESTIMATE_BYTES;
+        try { bytes += fs.statSync(file).size; } catch { /* 未落正文文件，只算行估算 */ }
+        archiveLines.push(JSON.stringify({
+          fromEmail: row.fromEmail, fromName: row.fromName,
+          subject: row.subject, body: row.bodyPreview,
+          classification: row.classification,
+          receivedAt: row.receivedAt, accountId: row.accountId,
+          archivedAt: new Date().toISOString(),
+        }));
+        db.delete(inboxMessages).where(eq(inboxMessages.id, row.id)).run();
+        try { fs.unlinkSync(file); } catch { /* 未落正文文件 */ }
+        freed += bytes;
+        removed++;
+      }
+      Log.info("inbox.retention", `预算 ${budgetMb}MB，已用 ${(used / 1048576).toFixed(1)}MB，归档删除 ${removed} 封释放约 ${(freed / 1048576).toFixed(1)}MB`);
     }
-
-    for (const r of toDelete) db.delete(inboxMessages).where(eq(inboxMessages.id, r.id)).run();
-    Log.info("inbox.cleanup", `${cls}: 备份+删除 ${toDelete.length} 封，保留 ${limit}`);
+  } catch (error) {
+    Log.warn("inbox.retention", `留存检查失败: ${error instanceof Error ? error.message : String(error)}`);
   }
-
   // 追加写入备份文件（每行一条 JSON）
   if (archiveLines.length > 0) {
     try {
@@ -1220,11 +1249,7 @@ export function listInbox(request?: InboxListRequest): Result<InboxMessageRow[]>
   if (centerMessageKey !== undefined && (typeof centerMessageKey !== 'string' || !centerMessageKey.trim() || centerMessageKey.length > 512)) return failResult('无效的中心邮件编号');
   const db = getDb();
   // Legacy callers keep the old full response until every internal consumer moves to listInboxPage.
-  const all: InboxMessageRow[] = [];
-  for (const [cls, limit] of Object.entries(CLEANUP_LIMITS)) {
-    all.push(...db.select().from(inboxMessages).where(eq(inboxMessages.classification, cls)).orderBy(desc(inboxMessages.receivedAt)).limit(limit).all());
-  }
-  all.push(...db.select().from(inboxMessages).where(eq(inboxMessages.classification, "sent")).orderBy(desc(inboxMessages.receivedAt)).all());
+  const all: InboxMessageRow[] = db.select().from(inboxMessages).orderBy(desc(inboxMessages.receivedAt)).all();
   const centerContext = inboxCenterContactPort?.context();
   const includedCenterId = centerMessageKey && centerContext ? inboxCenterContactPort?.localMessageIdForMessageKey?.(centerContext, centerMessageKey) ?? null : null;
   for (const requestedId of [includeId, includedCenterId]) {
@@ -1948,12 +1973,13 @@ export async function getBody(id: number): Promise<Result<string>> {
     catch (err) { Log.error("inbox.body", `正文文件读取失败 id=${id}`, err instanceof Error ? err.stack : undefined); }
   }
   // ② 懒加载：IMAP 拉单封（fetchBody 内部会落盘文件）
-  if (inboxNetworkAllowed() && row.messageId && imapFetchBodyFn) {
-    const r = await imapFetchBodyFn(row.accountId, row.messageId, row.classification);
+  if (inboxNetworkAllowed() && imapFetchBodyFn) {
+    const r = await imapFetchBodyFn(row.accountId, row.messageId, row.classification, { id: row.id, subject: row.subject, receivedAt: row.receivedAt, fromEmail: row.fromEmail });
     if (r.success && r.data) {
       if (inboxCenterContactPort) await syncInboxCenterMessage(row.id, { bounceText: htmlToText(r.data) });
       return okResult(r.data);
     }
+    if (!row.bodyPreview) return failResult(r.success ? "邮件正文为空" : r.error);
   }
   return okResult(row.bodyPreview || "");
 }

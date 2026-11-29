@@ -13,6 +13,7 @@ import { CONVS_CHANGED } from "../../lib/agent-route";
 import type { NavigatorResult, NavigatorStatus } from "../../../shared/navigator";
 import { DEFAULT_MAIL_SERVERS } from "../../../shared/mail-defaults";
 import { applyWorkspaceDark, workspaceDarkEnabled } from '../../lib/workspace-preferences';
+import { EMPTY_UPDATE_STATE, friendlyUpdateError, formatCheckedAt, formatEta, formatUpdateSize, formatUpdateSpeed, type UpdateState } from '../../lib/update-status';
 
 interface EmailAccount {
   id: number; email: string; provider: string;
@@ -43,6 +44,7 @@ interface SendSchedule {
 interface RuntimeConfig {
   general?: { closeAction?: "tray" | "quit"; autoLaunch?: boolean };
   sendQuota?: { dailyLimit: number; firstSendAt: string | null; sentToday: number };
+  inbox?: { retentionMaxMb?: number };
   fromName: string;
   schedule: SendSchedule;
   test: { email: string; company: string; enabled: boolean; dryRun: boolean };
@@ -313,202 +315,95 @@ function RatesSourceCard() {
 }
 
 // ── 版本管理器 ──
-interface ReleaseInfo {
-  version: string; name: string; publishedAt: string;
-  prerelease: boolean; htmlUrl: string; body: string; isCurrent: boolean;
-}
-
-interface VersionListData {
-  currentVersion: string;
-  channel: "stable" | "prerelease";
-  releases: ReleaseInfo[];
-}
-
-/** electron-updater 的英文报错翻成人话——界面上不再出现 "Please check update first" 这类看不懂的灰字 */
-const UPDATE_ERR_CN: Array<[RegExp, string]> = [
-  [/please check update first/i, "更新信息未就绪，请稍后再点一次下载"],
-  [/already.*download|up.to.date|no update/i, "已是最新版本"],
-  [/rate limit|HTTP 403/i, "更新发布源请求受限，请稍后重试"],
-  [/404|Not Found/i, "更新仓库未找到，请联系维护者"],
-  [/certificate|SSL|TLS|self[- ]signed|unable to verify/i, "网络证书校验失败（企业代理常见），请换网络后重试"],
-  [/ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|network|net::|Failed|download/i, "网络不通或超时，稍后重试"],
-];
-function friendlyUpdateError(msg?: string): string {
-  const m = (msg || "").trim();
-  if (!m) return "更新失败，请重试";
-  for (const [re, cn] of UPDATE_ERR_CN) if (re.test(m)) return cn;
-  return "更新失败，详情见日志";
+function useUpdateState(): UpdateState {
+  const [state, setState] = useState<UpdateState>(EMPTY_UPDATE_STATE);
+  useEffect(() => {
+    let alive = true;
+    void Promise.resolve(window.api.invoke("update:status")).then((result: unknown) => {
+      const reply = result as { success: boolean; data?: UpdateState };
+      if (alive && reply?.success && reply.data) setState(reply.data);
+    }).catch(() => { /* 主进程未就绪时保持空态，下一次状态推送会补齐 */ });
+    const off = window.api.on("update:status", (value: unknown) => {
+      if (value && typeof value === "object") setState(value as UpdateState);
+    });
+    return () => { alive = false; off?.(); };
+  }, []);
+  return state;
 }
 
 function UpdateChecker() {
-  const [checking, setChecking] = useState(false);
-  const [downloading, setDownloading] = useState(false);
-  const [statusMsg, setStatusMsg] = useState("");
-  const [statusKind, setStatusKind] = useState<"info" | "found" | "ok" | "error">("info");
-  const [pendingVersion, setPendingVersion] = useState("");
-  const [progress, setProgress] = useState(0);
-  const [speedInfo, setSpeedInfo] = useState("");
-  const [downloaded, setDownloaded] = useState(false);
+  const state = useUpdateState();
+  const [busy, setBusy] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const phase = state.phase;
+  const hasNotes = Boolean(state.notes && state.notes.trim());
+  const longNotes = (state.notes?.length ?? 0) > 120;
 
-  const say = (msg: string, kind: "info" | "found" | "ok" | "error" = "info") => {
-    setStatusMsg(msg);
-    setStatusKind(kind);
-  };
-
-  // 版本数据（仅用于当前版本号与通道展示）
-  const [versionData, setVersionData] = useState<VersionListData | null>(null);
-  const [channel, setChannel] = useState<"stable" | "prerelease">("stable");
-
-  // 加载当前版本/通道
-  const loadVersions = async () => {
+  const run = async (channel: "update:check" | "update:download") => {
+    setBusy(true);
     try {
-      const r = await window.api.invoke("update:listVersions") as {
-        success: boolean; data?: VersionListData; error?: string;
-      };
-      if (r?.success && r.data) {
-        setVersionData(r.data);
-        setChannel(r.data.channel);
-      }
-    } catch { /* 静默 */ }
-  };
-
-  // 切换通道
-  const handleChannelChange = async (ch: "stable" | "prerelease") => {
-    await window.api.invoke("update:setChannel", ch);
-    setChannel(ch);
-    await loadVersions();
-    message.info(`已切换到${ch === "stable" ? "正式版" : "预览版"}通道`);
-  };
-
-  useEffect(() => {
-    loadVersions();
-
-    // 监听主进程推送的自动更新事件
-    const unsub1 = window.api.on("update:available", (data: any) => {
-      setPendingVersion(data?.version || "");
-      say(`发现新版本 v${data?.version}`, "found");
-      loadVersions(); // 刷新列表
-    });
-    const unsub2 = window.api.on("update:download-progress", (data: any) => {
-      setProgress(data?.percent || 0);
-      const sizeInfo = data?.total ? `${data.transferred}/${data.total} MB` : `${data.transferred} MB`;
-      setSpeedInfo(`${data.percent}% · ${data.speedMB} MB/s · ${sizeInfo}`);
-    });
-    const unsub3 = window.api.on("update:downloaded", (data: any) => {
-      setDownloaded(true);
-      setDownloading(false);
-      say(`v${data?.version} 已下载，重启后生效`, "ok");
-    });
-    const unsub4 = window.api.on("update:error", (data: any) => {
-      say(friendlyUpdateError(data?.message), "error");
-    });
-    return () => { unsub1?.(); unsub2?.(); unsub3?.(); unsub4?.(); };
-  }, []);
-
-  const handleCheck = async () => {
-    setChecking(true);
-    say("检查中…");
-    try {
-      const r = await window.api.invoke("update:check") as {
-        success: boolean; data?: { version: string; available: boolean } | null; error?: string;
-      };
-      if (r?.success && r.data?.version) {
-        setPendingVersion(r.data.version);
-        say(`发现新版本 v${r.data.version}`, "found");
-      } else if (r?.success) {
-        say("已是最新版本", "ok");
-        setTimeout(() => setStatusMsg(""), 3000);
-      } else {
-        say(r?.error || "检查失败", "error");
-      }
-    } catch (e: any) {
-      say(friendlyUpdateError(e?.message), "error");
+      const result = await window.api.invoke(channel) as { success: boolean; error?: string };
+      if (!result?.success) message.error(friendlyUpdateError(result?.error));
+    } catch (error) {
+      message.error(friendlyUpdateError(error instanceof Error ? error.message : undefined));
     } finally {
-      setChecking(false);
-      await loadVersions();
+      setBusy(false);
     }
   };
+  const install = () => { void window.api.invoke("update:install"); };
+  const primary = phase === "ready"
+    ? <Button size="small" type="primary" onClick={install}>重启软件完成更新</Button>
+    : phase === "available"
+      ? <Button size="small" type="primary" loading={busy} onClick={() => void run("update:download")}>下载 v{state.version}</Button>
+      : phase === "downloading"
+        ? null
+        : <Button size="small" loading={busy || phase === "checking"} icon={<SyncOutlined spin={phase === "checking"} />} onClick={() => void run("update:check")}>{phase === "error" ? "重试" : "检查更新"}</Button>;
 
-  const handleDownload = async () => {
-    setDownloading(true);
-    setDownloaded(false);
-    setProgress(0);
-    setSpeedInfo("");
-    say("正在下载更新…");
-    try {
-      const r = await window.api.invoke("update:download") as { success: boolean; error?: string };
-      // 整包下完才返回：成功就等 update:downloaded 把状态切成「立即重启安装」
-      if (!r?.success) say(friendlyUpdateError(r?.error), "error");
-    } catch (e: any) {
-      say(friendlyUpdateError(e?.message), "error");
-    } finally {
-      setDownloading(false);
-    }
-  };
-
-  const handleInstall = async () => {
-    await window.api.invoke("update:install");
-  };
-
-  const hasUpdate = pendingVersion && !downloaded;
-
-  return (
-    <div className="space-y-3">
-      {/* 当前版本 + 通道切换 */}
-      <div className="flex items-center gap-3 flex-wrap">
-        <span className="text-[11px] text-gray-500">
-          当前 <strong className="text-gray-800">{versionData?.currentVersion || "—"}</strong>
-        </span>
-        <span className="text-[10px] text-gray-300">|</span>
-        <div className="flex bg-gray-100 rounded p-px">
-          <button
-            onClick={() => handleChannelChange("stable")}
-            className={`px-2.5 py-0.5 text-[11px] rounded transition-colors ${channel === "stable" ? "bg-white shadow-sm text-gray-800 font-medium" : "text-gray-500"}`}
-          >正式版</button>
-          <button
-            onClick={() => handleChannelChange("prerelease")}
-            className={`px-2.5 py-0.5 text-[11px] rounded transition-colors ${channel === "prerelease" ? "bg-white shadow-sm text-gray-800 font-medium" : "text-gray-500"}`}
-          >预览版</button>
-        </div>
-      </div>
-
-      {/* 操作按钮 + 状态 */}
-      <div className="flex items-center gap-2 flex-wrap">
-        <Button size="small" icon={<SyncOutlined spin={checking} />} loading={checking} onClick={handleCheck}>
-          检查更新
-        </Button>
-        {statusMsg && (
-          <span className={`text-xs ${
-            statusKind === "found" ? "text-teal-600"
-              : statusKind === "ok" ? "text-green-600"
-              : statusKind === "error" ? "text-red-500"
-              : "text-gray-400"
-          }`}>{statusMsg}</span>
-        )}
-        {hasUpdate && (
-          <Button size="small" type="primary" loading={downloading} onClick={handleDownload}>
-            {downloading ? "下载中…" : `下载 v${pendingVersion}`}
-          </Button>
-        )}
-        {downloaded && (
-          <Button size="small" danger onClick={handleInstall}>立即重启安装</Button>
-        )}
-      </div>
-
-      {/* 进度条 */}
-      {downloading && (
-        <div className="space-y-1">
-          <div className="h-1.5 bg-gray-100 rounded overflow-hidden">
-            <div className="h-full bg-teal-500 transition-all duration-300 rounded"
-              style={{ width: `${progress || 5}%` }} />
-          </div>
-          <div className="text-[10px] text-gray-400">{speedInfo || "准备下载…"}</div>
-        </div>
-      )}
+  return <div className="space-y-3">
+    <div className="flex items-center gap-2 flex-wrap">
+      <span className="text-[11px] text-gray-500">当前 <strong className="text-gray-800">{state.currentVersion || "—"}</strong></span>
+      {formatCheckedAt(state.checkedAt) && <span className="text-[10px] text-gray-400">上次检查 {formatCheckedAt(state.checkedAt)}</span>}
     </div>
-  );
-}
 
+    {(phase === "available" || phase === "ready" || phase === "downloading" || phase === "error") && (
+      <div className="rounded-md border border-gray-200 bg-white px-3 py-2.5 space-y-2">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[12px] font-medium text-gray-800">
+              {phase === "error" ? "更新未完成" : phase === "ready" ? `v${state.version} 已下载` : `发现新版本 v${state.version}`}
+            </div>
+            {phase === "error"
+              ? <div className="text-[11px] text-red-500 mt-0.5">{friendlyUpdateError(state.error)}</div>
+              : phase === "ready"
+                ? <div className="text-[11px] text-gray-500 mt-0.5">只需重启 Prospector，不会重启电脑；未保存的编辑内容请先处理</div>
+                : phase === "downloading"
+                  ? <div className="text-[11px] text-gray-500 mt-0.5">正在下载，可离开此页，后台会继续</div>
+                  : <div className="text-[11px] text-gray-500 mt-0.5">{state.releaseDate ? new Date(state.releaseDate).toLocaleDateString("zh-CN") : "新版本可用"}</div>}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">{primary}</div>
+        </div>
+
+        {phase === "downloading" && <div className="space-y-1">
+          <div className="h-1.5 bg-gray-100 rounded overflow-hidden">
+            <div className="h-full bg-teal-500 transition-[width] duration-300 rounded" style={{ width: `${Math.max(3, state.percent)}%` }} />
+          </div>
+          <div className="flex items-center justify-between text-[10px] text-gray-400">
+            <span>
+              {state.percent}% · {formatUpdateSpeed(state.bytesPerSecond)}
+              {state.total ? ` · ${formatUpdateSize(state.transferred)} / ${formatUpdateSize(state.total)}` : ""}
+            </span>
+            <span>{formatEta(state.etaSeconds)}</span>
+          </div>
+        </div>}
+
+        {hasNotes && phase !== "error" && <div className="text-[11px] text-gray-500 leading-relaxed">
+          <div className={notesOpen ? "" : "line-clamp-2"}>{state.notes}</div>
+          {longNotes && <button type="button" className="text-[10px] text-teal-600 mt-0.5" onClick={() => setNotesOpen(value => !value)}>{notesOpen ? "收起" : "展开更新说明"}</button>}
+        </div>}
+      </div>
+    )}
+  </div>;
+}
 // ── 设置页主组件 ──
 // ── AI 活动记录：agent_tool_calls 审计可视化（谁在什么会话里调了什么工具、写操作是否经人工确认）──
 interface ToolCallLog {
@@ -739,6 +634,7 @@ function AgentAuditCard() {
 
 export function SettingsPage() {
   const { data: appVersion } = useQuery({ queryKey: ['app-version'], queryFn: () => window.api.invoke('system:appVersion') as Promise<{ success: boolean; data?: string }> });
+  const { data: dataRoot } = useQuery({ queryKey: ['data-root'], queryFn: () => window.api.invoke('system:dataRoot') as Promise<{ success: boolean; data?: string }> });
   const [addOpen, setAddOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<EmailAccount | null>(null);
   const [testingId, setTestingId] = useState<number | null>(null);
@@ -770,7 +666,10 @@ export function SettingsPage() {
 
   const upsertMut = useMutation({
     mutationFn: (input: unknown) => window.api.invoke("accounts:upsert", input),
-    onSuccess: () => invalidateDomain(qc, "accounts"),
+    onSuccess: () => {
+      void invalidateDomain(qc, "accounts");
+      void qc.invalidateQueries({ queryKey: ["inbox-sync-state"] });
+    },
   });
   const deleteMut = useMutation({
     mutationFn: (id: number) => window.api.invoke("accounts:delete", id),
@@ -859,6 +758,7 @@ export function SettingsPage() {
   };
 
   const accountStatus = (r: EmailAccount) => {
+    if (r.isActive === 0) return <Tag color="default">已停用</Tag>;
     const open = circuitOpenOf(r);
     const blocked = open && r.circuitReason === "sender_block";
     const recvBad = !!r.imapHost && r.fetchFailCount > 0;
@@ -872,7 +772,13 @@ export function SettingsPage() {
   };
   const editAccount = (r: EmailAccount) => {
     setEditingAccount(r);
-    form.setFieldsValue({ displayName: r.displayName, smtpHost: r.smtpHost, smtpPort: r.smtpPort, email: r.email, imapHost: r.imapHost, imapPort: r.imapPort, signature: r.signature });
+    form.setFieldsValue({
+      displayName: r.displayName, email: r.email, smtpHost: r.smtpHost,
+      smtpPort: r.smtpPort || DEFAULT_MAIL_SERVERS.smtpPort,
+      imapHost: r.imapHost, imapPort: r.imapHost ? (r.imapPort || DEFAULT_MAIL_SERVERS.imapPort) : r.imapPort,
+      isActive: r.isActive !== 0,
+      signature: r.signature,
+    });
     setAddOpen(true);
   };
   const testAccount = async (r: EmailAccount) => {
@@ -886,6 +792,32 @@ export function SettingsPage() {
       else if (smtpOk && !imapConfigured) message.warning(`${r.email} SMTP 认证通过；未配置收信`);
       else notification.error({ message: `${r.email} 连接异常`, description: [!smtpOk && `SMTP ✗ ${smtpError || "失败"}`, imapConfigured && !imapOk && `IMAP ✗ ${imapError || "失败"}`].filter(Boolean).join("；"), duration: 8 });
     } finally { setTestingId(null); }
+  };
+
+  const closeAccountModal = () => {
+    setAddOpen(false);
+    setEditingAccount(null);
+    form.resetFields();
+  };
+
+  const saveAccount = async (skipValidation = false) => {
+    try {
+      const values = await form.validateFields();
+      const payload: Record<string, unknown> = { ...values };
+      if (editingAccount) payload.id = editingAccount.id;
+      if (!values.password) delete payload.password;
+      if (skipValidation) payload.validateConnection = false;
+      const result = await upsertMut.mutateAsync(payload) as { success?: boolean; error?: string } | undefined;
+      if (!result?.success) {
+        message.error(result?.error || "保存失败");
+        return;
+      }
+      const wasEdit = !!editingAccount;
+      closeAccountModal();
+      message.success(wasEdit ? "账号已更新" : skipValidation ? "账号已保存（未验证连接）" : "账号已保存，连接验证通过");
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "保存失败");
+    }
   };
   const resetAccountCircuit = async (r: EmailAccount) => {
     const res = await window.api.invoke("accounts:resetCircuit", r.id) as { success: boolean; error?: string };
@@ -921,7 +853,7 @@ export function SettingsPage() {
         {/* ═══ 邮件发送 ═══ */}
         <SettingsPanel id="sec-mail" title="邮件发送" description="发信账号、全局限额与发送节奏">
           <SettingCard title={`发信账号 · ${accounts.length}`}
-            status={<Button size="small" onClick={() => { setEditingAccount(null); form.setFieldsValue({ smtpHost: DEFAULT_MAIL_SERVERS.smtpHost, smtpPort: DEFAULT_MAIL_SERVERS.smtpPort, imapHost: DEFAULT_MAIL_SERVERS.imapHost, imapPort: DEFAULT_MAIL_SERVERS.imapPort }); setAddOpen(true); }}>添加账号</Button>}>
+            status={<Button size="small" onClick={() => { setEditingAccount(null); form.setFieldsValue({ smtpHost: DEFAULT_MAIL_SERVERS.smtpHost, smtpPort: DEFAULT_MAIL_SERVERS.smtpPort, imapHost: DEFAULT_MAIL_SERVERS.imapHost, imapPort: DEFAULT_MAIL_SERVERS.imapPort, isActive: true }); setAddOpen(true); }}>添加账号</Button>}>
             <div className="settings-account-list">
               {accounts.length ? accounts.map(account => <div key={account.id} className="settings-account-row">
                 <div className="settings-account-mark" aria-hidden="true">@</div>
@@ -951,6 +883,13 @@ export function SettingsPage() {
             {config?.sendQuota?.firstSendAt && <div className="settings-group-note">
               已发 {config.sendQuota.sentToday || 0} 封 · {new Date(new Date(config.sendQuota.firstSendAt).getTime() + 86400000).toLocaleString("zh-CN")} 重置
             </div>}
+          </SettingCard>
+
+          <SettingCard title="邮件留存">
+            <div className="settings-group-note">按本地邮件数据总量控制：未超预算全部保留，超出后从最旧邮件开始归档删除。</div>
+            <SettingRow label="本地邮件数据上限" value={config?.inbox?.retentionMaxMb ?? 2048} type="number"
+              onSave={v => saveConfigMut.mutate({ inbox: { ...(config?.inbox || {}), retentionMaxMb: Number(v) } })}
+              hint="MB" />
           </SettingCard>
 
           <SettingCard title="发送节奏">
@@ -1107,6 +1046,12 @@ export function SettingsPage() {
               style={{ cursor: "default" }}
             >{appVersion?.success ? `v${appVersion.data}` : '—'}</span></div>
           </SettingCard>
+          <SettingCard title="数据存储">
+            <div className="flex items-center justify-between gap-3 py-2 text-xs text-gray-500">
+              <span className="truncate" title={dataRoot?.success ? dataRoot.data : ''}>{dataRoot?.success ? dataRoot.data : '—'}</span>
+              <Button size="small" onClick={() => void window.api.invoke('system:openPath', 'data')}>打开</Button>
+            </div>
+          </SettingCard>
           <SettingCard id="settings-update" title="检查更新"><UpdateChecker /></SettingCard>
         </SettingsPanel>
       </div>
@@ -1127,29 +1072,20 @@ export function SettingsPage() {
       {/* 新增/编辑账号弹窗 */}
       <Modal title={editingAccount ? "编辑发信账号" : "发信账号"} open={addOpen} width={520}
         styles={{ body: { overflow: "hidden" } }}
-        onCancel={() => { setAddOpen(false); setEditingAccount(null); form.resetFields(); }}
-        onOk={async () => {
-          try {
-            const values = await form.validateFields();
-            const payload: Record<string, unknown> = { ...values };
-            if (editingAccount) payload.id = editingAccount.id;
-            if (!values.password) delete payload.password;
-            const result = await upsertMut.mutateAsync(payload) as { success?: boolean; error?: string } | undefined;
-            if (!result?.success) {
-              message.error(result?.error || "保存失败");
-              return;
-            }
-            setAddOpen(false);
-            setEditingAccount(null);
-            form.resetFields();
-            message.success(editingAccount ? "账号已更新" : "账号已保存，连接验证通过");
-          } catch (error) {
-            message.error(error instanceof Error ? error.message : "保存失败");
-          }
-        }}
-        confirmLoading={upsertMut.isPending}
+        onCancel={closeAccountModal}
+        footer={<div className="flex items-center justify-between">
+          <Button type="link" size="small" disabled={upsertMut.isPending} onClick={() => void saveAccount(true)}>跳过验证并保存</Button>
+          <Space size="small">
+            <Button onClick={closeAccountModal} disabled={upsertMut.isPending}>取消</Button>
+            <Button type="primary" loading={upsertMut.isPending} onClick={() => void saveAccount(false)}>保存</Button>
+          </Space>
+        </div>}
       >
-        <Form form={form} layout="vertical" size="small" className="settings-account-form">
+        <Form form={form} layout="vertical" size="small" className="settings-account-form"
+          onValuesChange={changed => {
+            if ("smtpHost" in changed && !form.getFieldValue("smtpPort")) form.setFieldValue("smtpPort", DEFAULT_MAIL_SERVERS.smtpPort);
+            if ("imapHost" in changed && !form.getFieldValue("imapPort")) form.setFieldValue("imapPort", DEFAULT_MAIL_SERVERS.imapPort);
+          }}>
           <Form.Item name="displayName" label="发件人名称"><Input placeholder="客户收到的名称，如 Zayne Jin" /></Form.Item>
           <Form.Item name="email" label="邮箱地址" rules={[{ required: true, type: "email" }]}><Input placeholder="your@email.com" /></Form.Item>
           <Form.Item name="password" label="邮箱密码 / 授权码"
@@ -1159,12 +1095,13 @@ export function SettingsPage() {
           </Form.Item>
           <div className="grid grid-cols-2 gap-3">
             <Form.Item name="smtpHost" label="SMTP 服务器地址" rules={[{ required: true }]}><Input placeholder={DEFAULT_MAIL_SERVERS.smtpHost} /></Form.Item>
-            <Form.Item name="smtpPort" label="SMTP 端口" rules={[{ required: true }]}><InputNumber min={1} max={65535} style={{ width: "100%" }} /></Form.Item>
+            <Form.Item name="smtpPort" label="SMTP 端口"><InputNumber min={1} max={65535} style={{ width: "100%" }} placeholder={String(DEFAULT_MAIL_SERVERS.smtpPort)} /></Form.Item>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Form.Item name="imapHost" label="IMAP 服务器"><Input placeholder={DEFAULT_MAIL_SERVERS.imapHost} /></Form.Item>
             <Form.Item name="imapPort" label="IMAP 端口"><InputNumber min={1} max={65535} style={{ width: "100%" }} placeholder={String(DEFAULT_MAIL_SERVERS.imapPort)} /></Form.Item>
           </div>
+          <Form.Item name="isActive" label="启用收发信" valuePropName="checked"><Switch size="small" /></Form.Item>
           <Form.Item name="signature" label="账号签名">
             <RichTextEditor
               placeholder="粘贴签名（支持富文本格式与图片）"

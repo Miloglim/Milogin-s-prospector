@@ -79,4 +79,19 @@ describe('assistant task workspace source queue', () => {
     expect(completed).toEqual(['queue:mail:51']);
     expect(boxes[0]!.getAttribute('aria-checked')).toBe('true');
   });
+
+  it('keeps bundle entries in their own section', async () => {
+    const tasks = { ...item('task', 61), target: 'customers:', facts: { total: 7, items: [] } };
+    const followups = { ...item('task', 62), kind: 'followup' as const, target: 'customers:', facts: { total: 50, maxDays: 8, items: [] } };
+    const single = item('mail', 63);
+    single.facts = { ...single.facts, receivedAt: new Date().toISOString() };
+    await mount([tasks, followups, single]);
+    const section = host.querySelector('[aria-label="待办与跟进"]')!;
+    expect(section.textContent).toContain('待办到期');
+    expect(section.textContent).toContain('7 项');
+    expect(section.textContent).toContain('跟进停滞');
+    expect(section.textContent).toContain('50 个客户');
+    expect(section.querySelectorAll('button')).toHaveLength(2);
+    expect(section.textContent).not.toContain('邮件 63');
+  });
 });

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { compareReleaseVersions, latestReleaseForChannel, parseReleaseFeed } from '../../src/main/services/update-metadata.service';
+import { compareReleaseVersions, latestReleaseForChannel, parseReleaseFeed, releaseFromManifest } from '../../src/main/services/update-metadata.service';
 
 const feed = `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
@@ -43,6 +43,21 @@ describe('release metadata and internal update feed', () => {
     expect(compareReleaseVersions('0.59.0-alpha.2', '0.59.0-alpha.1')).toBe(1);
     expect(compareReleaseVersions('0.58.0', '0.59.0-alpha.1')).toBe(-1);
     expect(compareReleaseVersions('0.59.0', '0.59.0-alpha.2')).toBe(1);
+  });
+
+  it('keeps the single-track internal manifest on the stable channel even for alpha builds', () => {
+    const alpha = releaseFromManifest(
+      { version: '0.74.0-alpha.9', publishedAt: '2026-11-26', fileName: 'prospecting-email-setup-0.74.0-alpha.9.exe', notes: ['修复 A', '优化 B'] },
+      'https://rates.example', '/downloads/prospector',
+    );
+    expect(alpha.prerelease).toBe(false);
+    expect(alpha.version).toBe('0.74.0-alpha.9');
+    expect(alpha.body).toBe('修复 A 优化 B');
+    expect(alpha.htmlUrl).toBe('https://rates.example/downloads/prospector/prospecting-email-setup-0.74.0-alpha.9.exe');
+    expect(latestReleaseForChannel([alpha], 'stable')?.version).toBe('0.74.0-alpha.9');
+    const next = releaseFromManifest({ version: '0.75.0-alpha.1' }, 'https://x', '/d');
+    expect(next.prerelease).toBe(false);
+    expect(latestReleaseForChannel([next], 'stable')?.version).toBe('0.75.0-alpha.1');
   });
 
   it('uses the company Navigator update manifest instead of GitHub', () => {

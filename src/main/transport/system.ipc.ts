@@ -49,6 +49,7 @@ export function registerSystemIPC() {
   });
 
   ipcMain.handle(IPC.SYSTEM.APP_VERSION, () => okResult(app.getVersion()));
+  ipcMain.handle(IPC.SYSTEM.DATA_ROOT, () => okResult(path.dirname(DB_PATH)));
 
   ipcMain.handle(IPC.SYSTEM.OPEN_PATH, async (_e, type: string) => {
     try {

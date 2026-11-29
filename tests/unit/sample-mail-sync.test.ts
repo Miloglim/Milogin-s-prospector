@@ -17,7 +17,6 @@ describe('one-shot sample mail sync', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     dir.path = mkdtempSync(join(tmpdir(), 'sample-sync-'));
-    (globalThis as Record<string, unknown>).__PROSPECTOR_SAMPLE_MAIL__ = true;
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -37,7 +36,7 @@ describe('one-shot sample mail sync', () => {
       messageIds: rows.map(row => row.id),
     }));
     const upload = vi.fn(async () => ({ ok: true, data: { packageId: 'p' } }));
-    startSampleMailAutoSync({ currentIdentity: () => ({ userId: 'u', baseUrl: 'http://x' }), isOnline: () => true, sampleMailUpload: upload } as never, join(dir.path, 'sample-mail-sync.json'));
+    startSampleMailAutoSync({ currentIdentity: () => ({ userId: 'u', baseUrl: 'http://x' }), currentAccountEmail: () => 'daisy_chend@yqn.com', isOnline: () => true, sampleMailUpload: upload } as never, join(dir.path, 'sample-mail-sync.json'));
     await vi.advanceTimersByTimeAsync(20_000);
     expect(upload).toHaveBeenCalledTimes(10);
     const state = JSON.parse(readFileSync(join(dir.path, 'sample-mail-sync.json'), 'utf8')) as { done: boolean; uploadedIds: number[] };

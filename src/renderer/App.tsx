@@ -1,5 +1,5 @@
 import { RouterProvider } from "@tanstack/react-router";
-import { ConfigProvider, App as AntApp, Modal } from "antd";
+import { Button, ConfigProvider, App as AntApp, Modal } from "antd";
 import { AppProvider } from "./AppContext";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -13,6 +13,7 @@ import { DiamondLogo } from './components/DiamondLogo';
 import { subscribeWorkspaceDark, workspaceDarkEnabled } from './lib/workspace-preferences';
 import { CONTACT_AUTODEV_EDITION, PRODUCT_EDITION, productEditionOfflineEntryPath } from './lib/product-edition';
 import { AssistantPulseProvider } from './hooks/useAssistantPulse';
+import { EMPTY_UPDATE_STATE, type UpdateState } from './lib/update-status';
 const DevOverlay = import.meta.env.DEV
   ? lazy(() => import('./components/DevOverlay').then(module => ({ default: module.DevOverlay })))
   : null;
@@ -42,35 +43,57 @@ function RestartRequestDialog() {
   </Modal>;
 }
 
-type UpdatePromptInfo = { version: string; prerelease?: boolean };
-
 function UpdateAvailableDialog() {
   const session = useIdentity();
-  const [update, setUpdate] = useState<UpdatePromptInfo | null>(null);
-  const prompted = useRef(new Set<string>());
-  useEffect(() => window.api.on('update:available', (value: unknown) => {
-    const info = value as Partial<UpdatePromptInfo> | null;
-    const version = typeof info?.version === 'string' ? info.version.trim() : '';
-    if (!version || prompted.current.has(version)) return;
-    prompted.current.add(version);
-    if (router.state.location.pathname === '/settings') return;
-    setUpdate({ version, prerelease: info?.prerelease === true });
-  }), []);
+  const [state, setState] = useState<UpdateState>(EMPTY_UPDATE_STATE);
+  const [visible, setVisible] = useState(false);
+  const [pathname, setPathname] = useState(() => router.state.location.pathname);
+  const dismissed = useRef(new Set<string>());
+
   useEffect(() => {
-    if (!session.identity || session.identity.mustChangePassword) setUpdate(null);
-  }, [session.identity?.userId, session.identity?.mustChangePassword]);
-  const openSettings = () => {
-    setUpdate(null);
-    void router.navigate({ to: '/settings' });
-    window.setTimeout(() => document.getElementById('settings-update')?.scrollIntoView({ block: 'center' }), 100);
+    const syncPath = () => setPathname(router.state.location.pathname);
+    return router.subscribe("onResolved", syncPath);
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    void Promise.resolve(window.api.invoke("update:status")).then((result: unknown) => {
+      const reply = result as { success: boolean; data?: UpdateState };
+      if (alive && reply?.success && reply.data) setState(reply.data);
+    }).catch(() => { /* 主进程未就绪时等下一次状态推送 */ });
+    const off = window.api.on("update:status", (value: unknown) => {
+      if (value && typeof value === "object") setState(value as UpdateState);
+    });
+    return () => { alive = false; off?.(); };
+  }, []);
+
+  useEffect(() => {
+    if (!session.identity || session.identity.mustChangePassword || !state.version) { setVisible(false); return; }
+    if (pathname === "/settings") { setVisible(false); return; }
+    // 后台自动下载；只有下载完成才打断用户。
+    const key = `${state.version}:ready`;
+    if (state.phase === "ready" && !dismissed.current.has(key)) setVisible(true);
+  }, [pathname, session.identity?.userId, session.identity?.mustChangePassword, state.phase, state.version]);
+
+  const later = () => {
+    if (state.version) dismissed.current.add(`${state.version}:${state.phase}`);
+    setVisible(false);
   };
-  return <Modal open={!!update && !!session.identity && !session.identity.mustChangePassword}
-    title="发现新版本" centered okText="前往更新" cancelText="稍后"
-    onOk={openSettings} onCancel={() => setUpdate(null)}>
-    {update && <p>v{update.version} 已发布</p>}
+  const install = () => { void window.api.invoke("update:install"); };
+
+  const footer = [
+    <Button key="later" onClick={later}>稍后</Button>,
+    <Button key="install" type="primary" onClick={install}>重启软件完成更新</Button>,
+  ];
+
+  return <Modal open={visible} title={`v${state.version} 更新已准备好`} centered
+    footer={footer} onCancel={later}>
+    <div className="space-y-2 text-[12px] text-gray-600">
+      <p>新版本已在后台下载完成。点击「重启软件完成更新」只会重启 Prospector，不会重启电脑；未保存的编辑内容请先处理。</p>
+      {state.notes && <p className="whitespace-pre-line leading-relaxed text-[11px] text-gray-500">{state.notes}</p>}
+    </div>
   </Modal>;
 }
-
 function IdentityGate() {
   const session = useIdentity();
   const enteredUser = useRef<string | null>(null);

@@ -15,9 +15,11 @@ import {
 } from '../../shared/inbox';
 
 const ANALYZER_VERSION = 'inbox-ai-v4';
-const DEFAULT_LIMIT = 200;
+/** 自动补跑只处理最新 50 封，避免首次同步 2000 封时把 AI 用量打满；单封手动重试不受限。 */
+export const INBOX_ANALYSIS_RECENT_LIMIT = 50;
 const MAX_CONCURRENCY = 2;
-const TIMEOUT_MS = 15_000;
+// Responses 推理模型会先产出推理 item，再返回业务 JSON；15 秒会把正常长邮件误判为超时。
+const TIMEOUT_MS = 45_000;
 const MAX_TEXT = 2000;
 const MAX_NEXT_ACTION = 500;
 const MAX_EVIDENCE = 8;
@@ -356,11 +358,12 @@ export function createInboxAnalysisService(options: { model?: InboxAnalysisModel
   };
 
   return {
-    enqueueRecent(limit = DEFAULT_LIMIT) {
+    enqueueRecent(limit = INBOX_ANALYSIS_RECENT_LIMIT) {
+      const capped = Math.min(Math.max(1, Math.floor(limit) || INBOX_ANALYSIS_RECENT_LIMIT), INBOX_ANALYSIS_RECENT_LIMIT);
       const rows = raw().prepare(`SELECT i.id FROM inbox_messages i
         LEFT JOIN inbox_mail_analyses a ON a.message_id=i.id
         WHERE i.classification!='sent' AND (a.message_id IS NULL OR a.status IN ('pending','failed'))
-        ORDER BY i.received_at DESC LIMIT ?`).all(limit) as Array<{ id: number }>;
+        ORDER BY i.received_at DESC LIMIT ?`).all(capped) as Array<{ id: number }>;
       let count = 0;
       for (const row of rows) {
         const analysisRow = loadRow(row.id);

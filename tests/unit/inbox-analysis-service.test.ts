@@ -193,6 +193,29 @@ describe('local inbox analysis routing', () => {
     service.stop();
   });
 
+  it('caps automatic analysis at the newest 50 messages', async () => {
+    state.aiConfigured = true;
+    for (let id = 1; id <= 60; id++) {
+      state.rows.set(id, row({
+        id,
+        fromEmail: `buyer${id}@example.test`,
+        subject: `Hello ${id}`,
+        bodyPreview: 'Just checking in.',
+        classification: 'replied',
+      }));
+    }
+    const analyzeJson = vi.fn(async () => ({
+      success: true as const,
+      data: { category: 'other', priority: 'normal', requiresAction: false, summary: 'model result', nextAction: null, dueHint: null, confidence: 0.8, evidence: [] },
+    }));
+    const service = createInboxAnalysisService({ model: { analyzeJson } });
+
+    expect(service.enqueueRecent(200)).toBe(50);
+    await vi.waitFor(() => expect(analyzeJson).toHaveBeenCalledTimes(50), { timeout: 5000 });
+    expect(state.analyses.size).toBe(50);
+    service.stop();
+  });
+
   it('uses deterministic mock analysis without a configured model', async () => {
     process.env.PROSPECTOR_MAIL_AI_MODE = 'mock';
     state.aiConfigured = false;

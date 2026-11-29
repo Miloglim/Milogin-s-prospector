@@ -46,3 +46,4 @@ assets/center.json
 
 # 本机开发日志（含运行输出，不入库）
 /logs/
+*console.error*

@@ -14,12 +14,12 @@ const failure = { success: false as const, code: 'UNAUTHORIZED' as const, error:
 beforeEach(() => { electron.handlers.clear(); vi.clearAllMocks(); });
 
 describe('central desktop local IPC boundary', () => {
-  it('locks every personal channel without overriding online or updater channels', () => {
+  it('locks every personal channel without overriding session-level channels', () => {
     const online = vi.fn();
     electron.handlers.set(IPC.ONLINE.STATUS, online);
     registerLockedLocalIPC('synthetic-version', () => failure);
     for (const [domain, channels] of Object.entries(IPC)) {
-      if (domain === 'ONLINE' || domain === 'UPDATE') continue;
+      if (domain === 'ONLINE' || domain === 'UPDATE' || domain === 'WEBSITE_BROWSER') continue;
       for (const channel of Object.values(channels)) {
         const result = electron.handlers.get(channel)!();
         expect(result).toEqual(channel === IPC.SYSTEM.APP_VERSION ? { success: true, data: 'synthetic-version' } : failure);

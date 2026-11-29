@@ -4,7 +4,7 @@ import {
   UserOutlined, SendOutlined,
   InboxOutlined,
   SettingOutlined, SearchOutlined, MoreOutlined, DollarOutlined, UpOutlined, BellOutlined, ApartmentOutlined,
-  DownOutlined,
+  DownOutlined, GlobalOutlined,
 } from "@ant-design/icons";
 import { App as AntApp, ConfigProvider, Dropdown, Input, Modal, Popover } from "antd";
 import "./SidebarFooter.css";
@@ -20,7 +20,6 @@ import { useOptionalIdentity } from '../../IdentityContext';
 import { identityRoleLabel } from '../../../shared/online-crm';
 import { CONTACT_AUTODEV_EDITION } from '../../lib/product-edition';
 import { useAssistantPulse, useSharedAssistantPulse } from '../../hooks/useAssistantPulse';
-import { assistantCallout } from '../../../shared/assistant';
 
 interface NavItem {
   key: string;
@@ -31,6 +30,7 @@ interface NavItem {
 const fullNavItems: NavItem[] = [
   { key: "/assistant", icon: <DiamondLogo size={15} state="idle" />, label: "任务" },
   { key: "/inbox", icon: <InboxOutlined />, label: "收件箱" },
+  { key: "/leads", icon: <GlobalOutlined />, label: "线索" },
   { key: "/team", icon: <ApartmentOutlined />, label: "我的" },
 ];
 const contactAutoDevNavItems: NavItem[] = [
@@ -267,7 +267,7 @@ export function Sidebar() {
   const notifications = useOptionalNotifications();
   const localAvailable = !session || session.localAvailable;
   const offline = session?.status === 'offline';
-  const unavailable = (key: string) => !localAvailable && !['/customers', '/team', '/assistant'].includes(key);
+  const unavailable = (key: string) => !localAvailable && !['/customers', '/team', '/assistant', '/leads'].includes(key);
   const { sidebarCollapsed, toggleSidebar } = useAppContext();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: s => s.location.pathname });
@@ -283,14 +283,18 @@ export function Sidebar() {
   const localAssistant = useAssistantPulse(!sharedAssistant && !!session?.identity && !CONTACT_AUTODEV_EDITION);
   const assistant = sharedAssistant ?? localAssistant;
   const reminders = assistant.snapshot?.reminders ?? [];
-  const assistantCalloutText = assistantCallout(reminders);
   const [myMenuOpen, setMyMenuOpen] = useState(() => pathname === '/customers');
+  const [leadsMenuOpen, setLeadsMenuOpen] = useState(() => pathname.startsWith('/leads'));
   const indicatorRef = useRef<HTMLSpanElement>(null);
   const navListRef = useRef<HTMLUListElement>(null);
   const myMenuItems = [{ key: '/customers', label: '我的客户', icon: <UserOutlined /> }];
+  const leadsMenuItems = [
+    { key: '/leads/navigation', label: '导航网站', icon: <GlobalOutlined />, disabled: false },
+    { key: '/leads/query', label: '查询器', icon: <SearchOutlined />, disabled: true },
+  ];
 
   useEffect(() => {
-    if (!session?.identity) { setMessagesOpen(false); setMyMenuOpen(false); }
+    if (!session?.identity) { setMessagesOpen(false); setMyMenuOpen(false); setLeadsMenuOpen(false); }
   }, [session?.identity?.userId]);
 
   useEffect(() => {
@@ -314,6 +318,7 @@ export function Sidebar() {
     // 「新对话」只代表空态入口：已经在某个会话里就不高亮（高亮交给会话列表那一行）
     if (key === "/assistant") return pathname === "/assistant" && !activeConv;
     if (key === "/team") return pathname === "/customers";
+    if (key === "/leads") return pathname === "/leads" || pathname.startsWith("/leads/");
     return pathname === key || pathname.startsWith(key);
   };
 
@@ -322,17 +327,18 @@ export function Sidebar() {
   const visibleCollapsibleItems = collapsibleItems.filter(item => item.key !== '/rates' || SHOW_RATES_NAV);
   const renderedNavItems = (navHidden ? visibleNavItems : [...visibleNavItems, ...visibleCollapsibleItems])
     .map(item => item.key === '/assistant'
-      ? { ...item, label: assistantCalloutText, icon: <DiamondLogo size={15} state={assistant.busy ? 'running' : reminders.length ? 'idle' : 'static'} /> }
+      ? { ...item, label: '待处理', icon: <DiamondLogo size={15} state={assistant.busy ? 'running' : reminders.length ? 'idle' : 'static'} /> }
       : item);
   const activeNavIndex = renderedNavItems.findIndex(item => isActive(item.key));
   const activeNavKey = renderedNavItems[activeNavIndex]?.key ?? '';
   useEffect(() => {
     setMyMenuOpen(pathname === '/customers');
+    setLeadsMenuOpen(pathname.startsWith('/leads'));
   }, [pathname]);
   useEffect(() => {
     const activeRow = navListRef.current?.querySelector<HTMLElement>(`[data-nav-key="${activeNavKey}"]`);
     indicatorRef.current?.style.setProperty('transform', `translateY(${activeRow?.offsetTop ?? activeNavIndex * 44}px)`);
-  }, [activeNavIndex, activeNavKey, renderedNavItems.length, sidebarCollapsed, myMenuOpen]);
+  }, [activeNavIndex, activeNavKey, renderedNavItems.length, sidebarCollapsed, myMenuOpen, leadsMenuOpen]);
   const checkConnection = async () => {
     if (checkingConnection || !session) return;
     setCheckingConnection(true);
@@ -358,6 +364,20 @@ export function Sidebar() {
           }
           setMyMenuOpen(true);
           navigate({ to: '/customers' });
+          return;
+        }
+        if (item.key === '/leads') {
+          if (sidebarCollapsed) {
+            setLeadsMenuOpen(true);
+            navigate({ to: '/leads/navigation' });
+            return;
+          }
+          if (pathname.startsWith('/leads')) {
+            setLeadsMenuOpen(open => !open);
+            return;
+          }
+          setLeadsMenuOpen(true);
+          navigate({ to: '/leads/navigation' });
           return;
         }
         const go = () => {
@@ -387,7 +407,7 @@ export function Sidebar() {
         display: sidebarCollapsed ? "none" : "flex", alignItems: "center", flex: 1, gap: 6,
       }}>
         {item.label}
-        {item.key === '/team' && !sidebarCollapsed && <DownOutlined style={{ marginLeft: 'auto', fontSize: 10, opacity: .6, transform: myMenuOpen ? 'rotate(180deg)' : undefined, transition: 'transform .15s ease' }} />}
+        {(item.key === '/team' || item.key === '/leads') && !sidebarCollapsed && <DownOutlined style={{ marginLeft: 'auto', fontSize: 10, opacity: .6, transform: (item.key === '/team' ? myMenuOpen : leadsMenuOpen) ? 'rotate(180deg)' : undefined, transition: 'transform .15s ease' }} />}
       </span>
     </li>;
     return row;
@@ -401,6 +421,31 @@ export function Sidebar() {
               <span className="sidebar-team-subitem-icon">{item.icon}</span><span>{item.label}</span>
             </button>
           </li>)}
+        </ul>
+      </li>
+    : null;
+
+  const renderLeadsSubmenu = () => leadsMenuOpen && !sidebarCollapsed
+    ? <li className="sidebar-team-subnav-wrap">
+        <ul className="sidebar-team-subnav" aria-label="线索子页面">
+          {leadsMenuItems.map(item => {
+            const active = !item.disabled && (pathname === item.key || (item.key === '/leads/navigation' && pathname.startsWith('/leads/browser/')));
+            return <li key={item.key}>
+              <button
+                type="button"
+                className={`sidebar-team-subitem${active ? ' is-active' : ''}`}
+                aria-current={active ? 'page' : undefined}
+                aria-disabled={item.disabled || undefined}
+                aria-label={item.disabled ? '查询器，暂未开放' : undefined}
+                title={item.disabled ? '暂未开放' : undefined}
+                disabled={item.disabled}
+                style={item.disabled ? { opacity: .38, cursor: 'not-allowed' } : undefined}
+                onClick={() => { if (!item.disabled) navigate({ to: item.key }); }}
+              >
+                <span className="sidebar-team-subitem-icon">{item.icon}</span><span>{item.label}</span>
+              </button>
+            </li>;
+          })}
         </ul>
       </li>
     : null;
@@ -454,6 +499,7 @@ export function Sidebar() {
           />}
           {renderedNavItems.map(item => <Fragment key={item.key}>
             {renderItem(item)}
+            {item.key === '/leads' && renderLeadsSubmenu()}
             {item.key === '/team' && renderMySubmenu()}
           </Fragment>)}
         </ul>

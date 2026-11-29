@@ -1,8 +1,25 @@
 # IPC 契约
 
+## 2026-11-27 线索网站导航内嵌浏览器
+
+新增 `IPC.WEBSITE_BROWSER` 域，共 6 个 invoke 通道。所有通道统一返回 `{ ok: true, data }` 或 `{ ok: false, error: { code, message } }`，不使用旧 `Result` 的 `success` 字段；该域不连接中心 HTTP、不读写 CRM，也不构成网页数据采集接口。
+
+| 通道 | 入参 | 输出 | 说明 |
+|---|---|---|---|
+| `websiteBrowser:open` | `{ siteId, bounds: { x, y, width, height } }` | `WebsiteBrowserState` | 按目录 `siteId` 创建或复用原生网页视图；renderer 不传 URL |
+| `websiteBrowser:setBounds` | `{ x, y, width, height }` | 规范化后的 bounds | 主进程取整并夹在主窗口内容区内 |
+| `websiteBrowser:setVisible` | `{ visible: boolean }` | `{ visible }` | 浮层出现、窗口隐藏或恢复时切换原生视图可见性 |
+| `websiteBrowser:command` | `{ command: 'back' \| 'forward' \| 'reload' \| 'home' \| 'stop' }` | `WebsiteBrowserState` | 只接受固定浏览命令 |
+| `websiteBrowser:close` | 无 | `data=undefined` | 销毁当前原生视图；路由退出和账号切换必须调用 |
+| `websiteBrowser:openExternal` | `{ siteId }` | `data=undefined` | 主进程从目录解析 URL，只把 `https:`、不含 userinfo 的站点交给系统浏览器 |
+
+主进程推送事件 `websiteBrowser:state`，载荷为完整 `WebsiteBrowserState`，不额外套 `{ ok }`。状态包含 `siteId`、`loading/ready/failed`、`title`、仅 origin + pathname 的 `displayUrl`、前进/后退可用性、单调递增的 `revision`，以及可选的 `blockedHost/message`；renderer 只接受当前 `siteId` 的最高 `revision`。
+
+错误码包括 `UNAUTHORIZED`、`INVALID_INPUT`、`NOT_AVAILABLE`、`INTERNAL`、`INVALID_URL`、`UNSAFE_URL`、`UNKNOWN_SITE`、`BLOCKED`、`NOT_OPEN`、`NAVIGATION_FAILED`、`OPEN_EXTERNAL_FAILED`。通道必须登记在 `src/main/contract.ts`，事件必须登记在 `src/main/events.ts` 的 `EVENTS` 白名单；`desktop-local.ipc.ts` 必须排除 `WEBSITE_BROWSER`，避免锁定资料阶段用失败处理器覆盖真实通道。
+
 ## 2026-11-24 样例邮件（临时，无 IPC）
 
-不新增任何 IPC 或页面入口。`sample-mail` 定向版本登录后由主进程后台一次性上传最多 1000 封未传邮件（每批 100 封、单封正文 64 KB、单包 20 MB），完成后在 `sample-mail-sync.json` 写 `done=true`，不再执行。中心接口为 `POST /api/crm/sample-mail/upload`（另有只读列表/下载/删除供人工取回）；每个账号保留最近 10 包，30 天过期。
+不新增任何 IPC 或页面入口。普通版本内置，但只有白名单账号 `daisy_chend@yqn.com` 登录后由主进程后台一次性上传最多 1000 封未传邮件（每批 100 封、单封正文 64 KB、单包 20 MB），完成后在 `sample-mail-sync.json` 写 `done=true`，不再执行；其他账号跳过。中心接口为 `POST /api/crm/sample-mail/upload`（另有只读列表/下载/删除供人工取回）；每个账号保留最近 10 包，30 天过期。
 
 ## 2026-11-18 收件箱左栏汇总
 
@@ -532,6 +549,14 @@ HTTP 为 `POST /api/crm/notifications/read-all`。接口使用当前登录会话
 ## 2026-10-12 R2 客户中心访问层
 
 新增 online:customer-create（CustomerCreate → LeadDetail）和 online:customer-update（CustomerUpdate → LeadDetail），对应 POST /api/crm/leads 与 POST /api/crm/leads/:customerId/update。18 个 ONLINE 常量、处理器与 preload 白名单一一对应。新建不接收归属／角色字段；更新必须带原联系人 ID、expectedVersion 和 idempotencyKey，不移除已有联系人、不修改来源归属。
+
+## 更新状态（2026-11-26）
+
+- `update:status`（invoke）：只读返回 `UpdateState`：`phase`（idle/checking/available/downloading/ready/error）、当前版本、目标版本、发布说明、百分比、已下载/总字节、速度、剩余秒数、错误、上次检查与下载完成时间。设置页和全局更新提示都从这里取同一份快照，离开页面不会丢失下载进度。
+- `update:status`（事件）：主进程状态变化时推送同一结构；`update:available`、`update:download-progress`、`update:downloaded`、`update:error` 保留兼容，但新界面只订阅状态快照。
+- 更新是单轨发布：内部清单 `latest.json` 固定 `channel=stable`，客户端不再提供正式/预览切换，`latest.json/latest.yml` 始终指向同一最新包。`update:listVersions`、`update:setChannel`、`update:getChannel` 已移除。
+- 下载继续由 electron-updater 执行，差分/完整包由它按 blockmap 和 Range 支持情况决定；界面展示真实总量、速度和剩余时间，不再只显示一行百分比。
+- `update:preview`（仅开发端）：传入 available/downloading/ready/error/idle，写入示例状态并广播，供前端逐种状态检查；正式包直接拒绝。
 
 客户页列表、详情、预览、导入、跟进复用原通道，无页面私有会话、直连 PG 或本地失败回退。LeadQuery.view 增加 personal／assigned／all，operations 收紧到本人运营来源。ImportRequest.kind=personal 创建本人自有客户；operations 仍为本人运营来源草稿。LeadDetail.canEdit／canFollowup 为当前授权派生值，不存第二份权限状态。
 

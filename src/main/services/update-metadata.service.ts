@@ -7,6 +7,22 @@ export interface UpdateRelease {
   body: string;
 }
 
+/**
+ * 内部清单只有一个最新条目，当前正式包也使用 `-alpha.N` 版本号。
+ * 清单是单轨发布：不能按版本号或 channel 字段切走，否则“正式版”用户会永久收不到更新。
+ */
+export function releaseFromManifest(data: { version?: unknown; publishedAt?: unknown; fileName?: unknown; notes?: unknown }, base: string, filePath: string): UpdateRelease {
+  const version = String(data.version ?? '').replace(/^v/i, '');
+  return {
+    version,
+    name: `v${version}`,
+    publishedAt: String(data.publishedAt ?? ''),
+    prerelease: false,
+    htmlUrl: `${base}${filePath}/${encodeURIComponent(String(data.fileName ?? ''))}`,
+    body: Array.isArray(data.notes) ? data.notes.join(' ').slice(0, 500) : '',
+  };
+}
+
 const RELEASE_ENTRY = /<entry\b[^>]*>([\s\S]*?)<\/entry>/gi;
 const RELEASE_LINK = /<link\b[^>]*href="([^"]*\/releases\/tag\/([^"/]+))"[^>]*\/?>/i;
 const XML_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };

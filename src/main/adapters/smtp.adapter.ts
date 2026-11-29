@@ -8,6 +8,7 @@ import { eq } from "drizzle-orm";
 import { getDecryptedPassword } from "../services/account.service";
 import { embedInlineImages } from "../services/inline-images";
 import { netFetch } from "../net-proxy";
+import { DEFAULT_MAIL_SERVERS } from "../../shared/mail-defaults";
 
 function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -77,7 +78,7 @@ function passFingerprint(pass: string): string {
 }
 
 function acquireTransporter(account: { id: number; email: string; smtpHost: string | null; smtpPort: number | null }, pass: string): PooledTransporter {
-  const port = account.smtpPort || 587;
+  const port = account.smtpPort || DEFAULT_MAIL_SERVERS.smtpPort;
   const key = `${account.smtpHost}|${port}|${passFingerprint(pass)}`;
   const hit = transporterPool.get(account.id);
   if (hit && hit.key === key) return hit.transporter;

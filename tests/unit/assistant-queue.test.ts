@@ -13,6 +13,10 @@ const TODO_ROWS = [
   { messageId: 43, priority: 'urgent', category: 'complaint', summary: '投诉', nextAction: '立即处理', dueHint: '立即处理', updatedAt: '2026-11-23T00:46:00Z', subject: '[MOCK:complaint] Shipment delay', fromName: 'Diego Tan', fromEmail: 'diego.tan@pacific-cargo.mock', receivedAt: '2026-11-23T00:46:00Z', bodyPreview: 'delay', myRole: 'to', accountEmail: 'mock.inbox@example.test' },
   { messageId: 45, priority: 'normal', category: 'cooperation', summary: '合作', nextAction: '回复合作意向', dueHint: null, updatedAt: '2026-11-22T12:46:00Z', subject: '[MOCK:cooperation] Agency partnership', fromName: 'Sofia Lopez', fromEmail: 'sofia.lopez@iberia-cargo.mock', receivedAt: '2026-11-22T12:46:00Z', bodyPreview: 'partner', myRole: 'to', accountEmail: 'mock.inbox@example.test' },
 ];
+const LATEST_ROWS = TODO_ROWS.map(row => ({
+  id: row.messageId, fromEmail: row.fromEmail, toList: '', subject: row.subject,
+  receivedAt: row.receivedAt, classification: 'replied',
+}));
 
 vi.mock('../../src/main/db', () => ({
   getRawDb: () => ({
@@ -20,6 +24,7 @@ vi.mock('../../src/main/db', () => ({
       all: () => {
         if (sql.includes('inbox_quote_cards')) return [];
         if (sql.includes('a.confidence')) return TODO_ROWS;
+        if (sql.includes('FROM inbox_messages WHERE received_at>=')) return LATEST_ROWS;
         return MAIL_ROWS;
       },
       get: () => undefined,

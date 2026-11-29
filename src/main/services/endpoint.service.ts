@@ -25,9 +25,16 @@ export function modelApiUrl(baseUrl: string, wireApi: WireApi): string {
 
 export function extractResponsesText(value: unknown): string {
   if (!value || typeof value !== "object") return "";
-  const response = value as { output_text?: unknown; output?: Array<{ content?: Array<{ text?: unknown }> }> };
+  const response = value as {
+    output_text?: unknown;
+    output?: Array<{ type?: unknown; content?: Array<{ type?: unknown; text?: unknown }> }>;
+  };
   if (typeof response.output_text === "string" && response.output_text.trim()) return response.output_text.trim();
-  return (response.output ?? []).flatMap(item => item.content ?? [])
+  return (response.output ?? [])
+    // Responses 可能先返回 reasoning item，再返回最终 message；推理文本不是业务结果。
+    .filter(item => item.type === undefined || item.type === "message")
+    .flatMap(item => item.content ?? [])
+    .filter(part => part.type === undefined || part.type === "output_text" || part.type === "text")
     .map(part => typeof part.text === "string" ? part.text : "").join("").trim();
 }
 

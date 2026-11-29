@@ -8,7 +8,7 @@ import { Log } from "../logger";
 import { failResult, okResult, type Result } from "../errors";
 import { getDb, getRawDb, saveDatabase } from "../db";
 import { inboxMessages } from "../db/schema/inbox";
-import { emailAccounts } from "../db/schema/accounts";
+import { emailAccounts, type EmailAccountRow } from "../db/schema/accounts";
 import { interactions } from "../db/schema/interactions";
 import { eq, and, sql } from "drizzle-orm";
 import { getDecryptedPassword } from "./account.service";
@@ -326,19 +326,8 @@ async function doImapFetch(accountId: number): Promise<Result<InboxService.Inbox
 
   Log.debug("inbox.imap", `连接 ${account.email}`);
 
-  let client: imapflow.ImapFlow | null = null;
   try {
-    client = new imapflow.ImapFlow({
-      host: account.imapHost, port: account.imapPort || 993,
-      secure: (account.imapPort || 993) === 993,
-      auth: { user: account.email, pass: passRes.data },
-      logger: false,
-      // P1-4: 连接/问候/读超时 — 无超时的 IMAP 连接会挂死整轮抓取
-      greetingTimeout: 15_000,
-      connectionTimeout: 15_000,
-      socketTimeout: 60_000,
-    });
-    await client.connect();
+    return await withSharedImapClient(account, passRes.data, "sync", async client => {
     await client.mailboxOpen("INBOX");
     pushProgress(accountId, account.email, INBOX_FETCH_PHASES.SEARCHING, 0, 0, 0, 0, "正在查找最近邮件");
 
@@ -393,8 +382,6 @@ async function doImapFetch(accountId: number): Promise<Result<InboxService.Inbox
     Log.info("inbox.imap", `${account.email}: ${syncWindow.phase} 窗口共 ${candidates.length} 封，本轮待扫描 ${scanUids.length} 封`);
     if (scanUids.length === 0) {
       if (bootstrap) InboxService.finishInboxSyncBatch(accountId, { cursorUid: syncWindow.cursorUid, scanned: 0, newCount: 0, remaining: 0 });
-      await client!.logout();
-      client = null;
       return okResult([]);
     }
 
@@ -425,7 +412,8 @@ async function doImapFetch(accountId: number): Promise<Result<InboxService.Inbox
       // 邮件在本程序里永远显示未读 ——「1650 封未读」假象的来源之一）
       const seen = (msg.flags as Set<string> | undefined)?.has("\\seen") ?? false;
 
-      const env = msg.envelope as Record<string, unknown>;
+      // 个别邮件没有 envelope（服务器数据不完整），不能让一封坏邮件打断整轮抓取。
+      const env = (msg.envelope as Record<string, unknown> | undefined) ?? {};
       const msgId = (env.messageId as string) || null;
       const from = (env.from as Array<{ address?: string; name?: string }>)?.[0];
       const fromEmail = from?.address || "unknown";
@@ -569,13 +557,11 @@ async function doImapFetch(accountId: number): Promise<Result<InboxService.Inbox
       }
     }
 
-    await client!.logout();
-    client = null;
     return okResult(parsed);
+    });
   } catch (err: unknown) {
     const msg = describeMailError(err, 'IMAP');
     Log.error("inbox.imap", `${account.email}: ${msg}${mailErrorDiagnostic(err) ? ` (${mailErrorDiagnostic(err)})` : ''}`, err instanceof Error ? err.stack : undefined);
-    if (client) { try { client.logout(); } catch { /* */ } }
     pushProgress(accountId, account.email, INBOX_FETCH_PHASES.FAILED, 0, 0, 0, 0, msg);
     return failResult(msg);
   }
@@ -612,15 +598,8 @@ export async function backfillBounceDeep(accountId: number, limit = 100): Promis
   const passRes = getDecryptedPassword(account.id);
   if (!passRes.success) return 0;
 
-  let client: imapflow.ImapFlow | null = null;
   try {
-    const port = account.imapPort || 993;
-    client = new imapflow.ImapFlow({
-      host: account.imapHost, port, secure: port === 993,
-      auth: { user: account.email, pass: passRes.data },
-      logger: false,
-    });
-    await client.connect();
+    return await withSharedImapClient(account, passRes.data, "interactive", async client => {
     await client.mailboxOpen("INBOX");
 
     const since = new Date(new Date(earliest).getTime() - 86400_000); // 缓冲 1 天防时区差
@@ -650,11 +629,10 @@ export async function backfillBounceDeep(accountId: number, limit = 100): Promis
     saveDatabase();
     Log.info("inbox.bounceDeep", `${account.email}: 待补 ${targets.length} 封，命中 ${hitUids.length} 封，新匹配 ${matched} 个联系人`);
     return matched;
+    });
   } catch (err: unknown) {
     Log.warn("inbox.bounceDeep", `${account.email} 补拉失败: ${describeMailError(err, 'IMAP')}`);
     return 0;
-  } finally {
-    if (client) { try { client.logout(); } catch { /* 已断开 */ } }
   }
 }
 
@@ -669,14 +647,8 @@ export async function detectSent(accountId: number): Promise<number> {
   if (!passRes.success) { Log.warn("inbox.sent", `跳过: 密码解密失败`); return 0; }
   Log.debug("inbox.sent", `开始检测 ${account.email}`);
 
-  let client: imapflow.ImapFlow | null = null;
   try {
-    client = new imapflow.ImapFlow({
-      host: account.imapHost, port, secure: port === 993,
-      auth: { user: account.email, pass: passRes.data },
-      logger: false,
-    });
-    await client.connect();
+    return await withSharedImapClient(account, passRes.data, "interactive", async client => {
     const sentMailbox = await findSentMailbox(client);
     if (!sentMailbox) { Log.warn("inbox.sent", `${account.email}: 未找到 Sent 文件夹`); return 0; }
     await client.mailboxOpen(sentMailbox);
@@ -766,11 +738,10 @@ export async function detectSent(accountId: number): Promise<number> {
     if (added > 0) { saveDatabase(); }
     Log.info("inbox.sent", `${account.email}: 扫描 ${scanned} 封，新增 ${added} 封`);
     return added;
+    });
   } catch (err) {
     Log.warn("inbox.sent", `${account.email} 检测失败: ${describeMailError(err, 'IMAP')}`);
     return 0;
-  } finally {
-    if (client) { try { client.logout(); } catch { /* */ } }
   }
 }
 
@@ -852,76 +823,178 @@ async function findSentMailbox(client: imapflow.ImapFlow): Promise<string | null
   return null;
 }
 
-export async function fetchBody(accountId: number, messageId: string, classification?: string | null): Promise<Result<string>> {
+const normalizeBodySubject = (value: string): string => value
+  .replace(/^\s*((re|fw|fwd|回复|转发)\s*[:：]\s*)+/gi, '')
+  .replace(/\s+/g, ' ')
+  .trim()
+  .toLowerCase();
+const compactBodySubject = (value: string): string => normalizeBodySubject(value).replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '');
+
+type ImapLane = "sync" | "interactive";
+interface SharedImapEntry { client: imapflow.ImapFlow; lastUsed: number; tail: Promise<unknown> }
+const SHARED_IMAP_IDLE_MS = 10 * 60_000;
+const sharedImapClients = new Map<string, SharedImapEntry>();
+let sharedImapSweep: ReturnType<typeof setInterval> | null = null;
+const laneKey = (accountId: number, lane: ImapLane): string => `${accountId}:${lane}`;
+
+function stopSharedImapSweepIfEmpty(): void {
+  if (sharedImapClients.size > 0 || !sharedImapSweep) return;
+  clearInterval(sharedImapSweep);
+  sharedImapSweep = null;
+}
+
+async function dropSharedImap(key: string): Promise<void> {
+  const entry = sharedImapClients.get(key);
+  if (!entry) return;
+  sharedImapClients.delete(key);
+  try { await entry.client.logout(); } catch { /* 已断开 */ }
+  stopSharedImapSweepIfEmpty();
+}
+
+export async function closeSharedImapClients(): Promise<void> {
+  await Promise.all([...sharedImapClients.keys()].map(key => dropSharedImap(key)));
+}
+
+/**
+ * 每个账号两条常驻连接：sync 负责批量抓取，interactive 负责正文/已发送/退信补拉。
+ * 同一 lane 内串行执行，绝不按单封邮件重新登录；空闲 10 分钟自动断开。
+ */
+async function withSharedImapClient<T>(account: EmailAccountRow, pass: string, lane: ImapLane, run: (client: imapflow.ImapFlow) => Promise<T>): Promise<T> {
+  const key = laneKey(account.id, lane);
+  let entry = sharedImapClients.get(key);
+  if (!entry) {
+    const client = new imapflow.ImapFlow({
+      host: account.imapHost!, port: account.imapPort || 993,
+      secure: (account.imapPort || 993) === 993,
+      auth: { user: account.email, pass },
+      logger: false,
+      greetingTimeout: 15_000, connectionTimeout: 15_000, socketTimeout: 60_000,
+    });
+    await client.connect();
+    entry = { client, lastUsed: Date.now(), tail: Promise.resolve() };
+    sharedImapClients.set(key, entry);
+    if (!sharedImapSweep) {
+      sharedImapSweep = setInterval(() => {
+        const now = Date.now();
+        for (const [id, value] of sharedImapClients) if (now - value.lastUsed > SHARED_IMAP_IDLE_MS) void dropSharedImap(id);
+      }, 60_000);
+    }
+  }
+  const current = entry;
+  const task = current.tail.then(async () => {
+    current.lastUsed = Date.now();
+    const result = await run(current.client);
+    current.lastUsed = Date.now();
+    return result;
+  });
+  current.tail = task.then(() => undefined, () => undefined);
+  try { return await task; }
+  catch (error) {
+    if (!current.client.usable) await dropSharedImap(key);
+    throw error;
+  }
+}
+async function fetchBodyViaClient(client: imapflow.ImapFlow, account: EmailAccountRow, messageId: string | null, fallback?: { id?: number; subject?: string | null; receivedAt?: string | null; fromEmail?: string | null }): Promise<Result<string>> {
+  // 关键：search 默认返回 sequence number，必须 { uid: true } 返回 UID，否则 fetch(uid) 会拉到错误的邮件
+  let uids = messageId ? await client.search({ header: { "message-id": messageId } }, { uid: true }) : [];
+  if ((!uids || uids.length === 0) && fallback?.subject) {
+    // 少数邮件没有 Message-ID（或服务器不索引该头），退回按主题 + 收信时间窗口查找。
+    const around = fallback.receivedAt ? new Date(fallback.receivedAt) : null;
+    const valid = around && !Number.isNaN(around.getTime());
+    const since = valid ? new Date(around.getTime() - 2 * 86400_000) : new Date(Date.now() - 7 * 86400_000);
+    const before = valid ? new Date(around.getTime() + 2 * 86400_000) : undefined;
+    uids = await client.search({ subject: fallback.subject, since, ...(before ? { before } : {}) }, { uid: true });
+    if ((!uids || uids.length === 0)) {
+      // 部分邮箱不索引 SUBJECT 搜索：按时间范围列 UID，再拉信封逐封比对主题/发件人。
+      const all = ((await client.search({ since, ...(before ? { before } : {}) }, { uid: true })) || []).slice(-500);
+      const targetSubject = normalizeBodySubject(fallback.subject);
+      const targetCompact = compactBodySubject(fallback.subject);
+      const targetFrom = (fallback.fromEmail || '').toLowerCase();
+      const targetAt = fallback.receivedAt ? Date.parse(fallback.receivedAt) : NaN;
+      let best: { uid: number; delta: number } | null = null;
+      if (all.length) {
+        const scan = client.fetch(all, { uid: true, envelope: true }, { uid: true });
+        for await (const msg of scan) {
+          const env = (msg.envelope as Record<string, unknown> | undefined) ?? {};
+          const rawSubject = String(env.subject ?? '');
+          const compact = compactBodySubject(rawSubject);
+          const subjectMatches = normalizeBodySubject(rawSubject) === targetSubject
+            || (compact.length >= 8 && targetCompact.length >= 8 && (compact.includes(targetCompact) || targetCompact.includes(compact)));
+          if (!subjectMatches) continue;
+          const from = String((env.from as Array<{ address?: string }> | undefined)?.[0]?.address ?? '').toLowerCase();
+          if (targetFrom && from && from !== targetFrom) continue;
+          const at = env.date ? Date.parse(String(env.date)) : NaN;
+          const delta = Number.isFinite(targetAt) && Number.isFinite(at) ? Math.abs(at - targetAt) : 0;
+          if (!best || delta < best.delta) best = { uid: Number(msg.uid), delta };
+        }
+      }
+      Log.info("inbox.body.scan", `${account.email}: 窗口 ${all.length} 封按主题回查，${best ? `命中 uid=${best.uid}` : "未命中"} ${fallback.subject}`);
+      if (best) uids = [best.uid];
+    }
+  }
+  if (!uids || uids.length === 0) return failResult("服务器未找到该邮件正文（已按主题和时间回查）");
+  const uid = uids[uids.length - 1]!;
+
+  const stream = client.fetch(String(uid), { uid: true, source: true }, { uid: true });
+  for await (const msg of stream) {
+    const raw = await parseRawEmail(msg.source as Buffer);
+    if (!raw) return failResult("正文解析失败");
+    const html = raw.bodyHtml || raw.bodyText || "";
+    const target = getDb().select({
+      id: inboxMessages.id, subject: inboxMessages.subject,
+      fromEmail: inboxMessages.fromEmail, classification: inboxMessages.classification,
+      matchedContactId: inboxMessages.matchedContactId, myRole: inboxMessages.myRole,
+    }).from(inboxMessages)
+      .where(fallback?.id
+        ? and(eq(inboxMessages.id, fallback.id), eq(inboxMessages.accountId, account.id))
+        : and(eq(inboxMessages.messageId, messageId ?? ""), eq(inboxMessages.accountId, account.id)))
+      .get();
+    if (target) {
+      await InboxService.writeBodyFile(target.id, html);
+      const reClass = target.classification !== "sent"
+        ? InboxService.classify(target.subject, target.fromEmail, raw.bodyText, !!target.matchedContactId, target.myRole === "cc")
+        : target.classification;
+      let matchedId = target.matchedContactId;
+      if (matchedId == null) {
+        matchedId = InboxService.extractBouncedContact(`${msg.source?.toString() || ""}\n${raw.bodyText || ""}\n${html}`);
+      }
+      getDb().update(inboxMessages)
+        .set({
+          bodyPreview: raw.bodyText.slice(0, 500),
+          ...(reClass !== target.classification ? { classification: reClass } : {}),
+          ...(matchedId != null && matchedId !== target.matchedContactId ? { matchedContactId: matchedId } : {}),
+        })
+        .where(eq(inboxMessages.id, target.id))
+        .run();
+      saveDatabase();
+    }
+    return okResult(html);
+  }
+  return failResult("未拉取到正文");
+}
+
+export async function fetchBody(accountId: number, messageId: string | null, classification?: string | null, fallback?: { id?: number; subject?: string | null; receivedAt?: string | null; fromEmail?: string | null }): Promise<Result<string>> {
   const account = getDb().select().from(emailAccounts).where(eq(emailAccounts.id, accountId)).get();
   if (!account?.imapHost) return failResult("未配置 IMAP");
   if (isPop3Port(account.imapPort || 993)) return failResult("POP3 不支持按需拉取正文");
   const passRes = getDecryptedPassword(account.id);
   if (!passRes.success) return failResult("密码解密失败: " + passRes.error);
 
-  let client: imapflow.ImapFlow | null = null;
   try {
-    client = new imapflow.ImapFlow({
-      host: account.imapHost, port: account.imapPort || 993,
-      secure: (account.imapPort || 993) === 993,
-      auth: { user: account.email, pass: passRes.data },
-      logger: false,
-    });
-    await client.connect();
-    // sent 邮件在「已发送」文件夹，其他在 INBOX
-    const mailbox = classification === "sent" ? (await findSentMailbox(client) || "INBOX") : "INBOX";
-    await client.mailboxOpen(mailbox);
-
-    // 关键：search 默认返回 sequence number，必须 { uid: true } 返回 UID，否则 fetch(uid) 会拉到错误的邮件
-    const uids = await client.search({ header: { "message-id": messageId } }, { uid: true });
-    if (!uids || uids.length === 0) return failResult("服务器未找到该邮件正文");
-    const uid = uids[uids.length - 1]!;
-
-    const stream = client.fetch(String(uid), { uid: true, source: true }, { uid: true });
-    for await (const msg of stream) {
-      const raw = await parseRawEmail(msg.source as Buffer);
-      if (!raw) return failResult("正文解析失败");
-      const html = raw.bodyHtml || raw.bodyText || "";
-      // 正文落盘文件（不进库）；bodyPreview 截断保留在库用于列表预览
-      const target = getDb().select({
-        id: inboxMessages.id, subject: inboxMessages.subject,
-        fromEmail: inboxMessages.fromEmail, classification: inboxMessages.classification,
-        matchedContactId: inboxMessages.matchedContactId, myRole: inboxMessages.myRole,
-      }).from(inboxMessages)
-        .where(and(eq(inboxMessages.messageId, messageId), eq(inboxMessages.accountId, accountId)))
-        .get();
-      if (target) {
-        await InboxService.writeBodyFile(target.id, html);
-        // 重新分类：正文拉到后，基于正文的退信/自动回复检测才准确（元数据阶段 bodyText 为空）；sent 邮件不重分
-        const reClass = target.classification !== "sent"
-          ? InboxService.classify(target.subject, target.fromEmail, raw.bodyText, !!target.matchedContactId, target.myRole === "cc")
-          : target.classification;
-        // 正文匹配联系人：退信等 from 匹配不到（mailer-daemon）的情况，从正文提取被退/被抄送的联系人邮箱
-        let matchedId = target.matchedContactId;
-        if (matchedId == null) {
-          // 传 raw 原文：DSN 段（Final-Recipient 等）只在原文里，mailparser 会把它归到 attachments
-          matchedId = InboxService.extractBouncedContact(
-            `${msg.source?.toString() || ""}\n${raw.bodyText || ""}\n${html}`,
-          );
-        }
-        getDb().update(inboxMessages)
-          .set({
-            bodyPreview: raw.bodyText.slice(0, 500),
-            ...(reClass !== target.classification ? { classification: reClass } : {}),
-            ...(matchedId != null && matchedId !== target.matchedContactId ? { matchedContactId: matchedId } : {}),
-          })
-          .where(eq(inboxMessages.id, target.id))
-          .run();
-        saveDatabase();
-      }
-      return okResult(html);
+    if (classification === "sent") {
+      return await withSharedImapClient(account, passRes.data, "interactive", async client => {
+        const mailbox = (await findSentMailbox(client)) || "INBOX";
+        await client.mailboxOpen(mailbox);
+        return fetchBodyViaClient(client, account, messageId, fallback);
+      });
     }
-    return failResult("未拉取到正文");
+    return await withSharedImapClient(account, passRes.data, "interactive", async client => {
+      await client.mailboxOpen("INBOX");
+      return fetchBodyViaClient(client, account, messageId, fallback);
+    });
   } catch (err: unknown) {
     const msg = describeMailError(err, 'IMAP');
     Log.warn("inbox.body", `${account.email} 正文拉取失败: ${msg}`);
     return failResult(msg);
-  } finally {
-    if (client) { try { client.logout(); } catch { /* */ } }
   }
 }

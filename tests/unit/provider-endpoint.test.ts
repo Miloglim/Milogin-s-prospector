@@ -23,7 +23,7 @@ process.env.AI_PROVIDERS_PATH = STORE_FILE;
 const KEYS = ["AGENT_API_BASE_URL", "AGENT_MODEL", "AGENT_WIRE_API", "AGENT_KEY_ENV", "AGENT_API_KEY", "DEEPSEEK_API_KEY"];
 for (const k of KEYS) delete process.env[k];
 
-const { readActiveEndpoint, endpointFamily, thinkingExtras, thinkingExtrasOn, readLightEndpoint, isOpenAiLuna } = await import("../../src/main/services/endpoint.service");
+const { readActiveEndpoint, endpointFamily, thinkingExtras, thinkingExtrasOn, readLightEndpoint, isOpenAiLuna, extractResponsesText } = await import("../../src/main/services/endpoint.service");
 const NetProxy = await import("../../src/main/net-proxy");
 const { parseProxyServer } = NetProxy;
 const { upsertEnv, readEnvFile } = await import("../../src/main/env-store");
@@ -283,7 +283,10 @@ describe("Luna 实际调用参数", () => {
     process.env.AGENT_API_KEY = "test-only-key";
     process.env.AGENT_WIRE_API = "responses";
     const request = vi.spyOn(NetProxy, "netFetch").mockImplementation(async () => new Response(
-      JSON.stringify({ output: [{ type: "message", content: [{ type: "output_text", text: "{\"ok\":true}" }] }] }),
+      JSON.stringify({ output: [
+        { type: "reasoning", content: [{ type: "reasoning_text", text: "internal reasoning" }] },
+        { type: "message", content: [{ type: "output_text", text: "{\"ok\":true}" }] },
+      ] }),
       { status: 200, headers: { "Content-Type": "application/json" } },
     ));
     try {
@@ -293,6 +296,28 @@ describe("Luna 实际调用参数", () => {
       expect(await Once.askJsonOnce<{ ok: boolean }>("Reply in JSON", "user")).toEqual({ ok: true });
       expect(String(request.mock.calls[1]![0])).toBe("https://gateway.example/responses");
       expect(JSON.parse(String(request.mock.calls[1]![1]?.body))).toMatchObject({ max_output_tokens: 400, store: false });
+    } finally { request.mockRestore(); }
+  });
+
+  it("Responses 只提取最终 message，不把 reasoning_text 混入 JSON", () => {
+    expect(extractResponsesText({ output: [
+      { type: "reasoning", content: [{ type: "reasoning_text", text: "We need answer JSON" }] },
+      { type: "message", content: [{ type: "output_text", text: "{\"ok\":true}" }] },
+    ] })).toBe("{\"ok\":true}");
+  });
+
+  it("调用方中止请求时返回超时，不误报内部 60 秒限制", async () => {
+    configure();
+    const request = vi.spyOn(NetProxy, "netFetch").mockImplementation(async (_url, init) => await new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })), { once: true });
+    }));
+    try {
+      const controller = new AbortController();
+      const pending = Ai.chat("system", "user", { signal: controller.signal });
+      controller.abort();
+      const result = await pending;
+      expect(result.success).toBe(false);
+      if (!result.success) expect(result.error).toBe("模型请求超时");
     } finally { request.mockRestore(); }
   });
 

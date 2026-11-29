@@ -1051,7 +1051,7 @@ describe('center contact mailbox renderer boundary', () => {
       await flush();
     });
 
-    expect(document.body.textContent).toContain('没有可收取的邮箱账号，请先在设置中添加并启用收发信账号');
+    expect(document.body.textContent).toContain('没有可收取的邮箱账号：请确认账号已启用，并填写 IMAP 服务器');
     expect(invoke.mock.calls.some(([channel]) => channel === 'inbox:fetch')).toBe(false);
     expect(document.body.textContent).not.toContain('正在启动收取');
   });

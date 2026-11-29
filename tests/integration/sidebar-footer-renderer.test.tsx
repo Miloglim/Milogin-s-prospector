@@ -4,8 +4,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { App as AntApp } from 'antd';
 import { Sidebar } from '../../src/renderer/components/layout/Sidebar';
-const state = vi.hoisted(() => ({ offline:false, collapsed: false, unread: 1, items: [] as Array<Record<string, unknown>>, navigate: vi.fn(), logout: vi.fn(), reconnect: vi.fn(), search: vi.fn(), refresh: vi.fn(), readMessage: vi.fn(), openMessage: vi.fn(), loading: false, identityAdmin: false, roles: ['sales'] as Array<'admin' | 'operations' | 'sales' | 'auditor'> }));
-vi.mock('@tanstack/react-router', () => ({ useNavigate: () => state.navigate, useRouterState: ({ select }: { select: (value: unknown) => unknown }) => select({ location: { pathname: '/messages', search: {} } }) }));
+const state = vi.hoisted(() => ({ pathname: '/messages', offline:false, collapsed: false, unread: 1, items: [] as Array<Record<string, unknown>>, navigate: vi.fn(), logout: vi.fn(), reconnect: vi.fn(), search: vi.fn(), refresh: vi.fn(), readMessage: vi.fn(), openMessage: vi.fn(), loading: false, identityAdmin: false, roles: ['sales'] as Array<'admin' | 'operations' | 'sales' | 'auditor'> }));
+vi.mock('@tanstack/react-router', () => ({ useNavigate: () => state.navigate, useRouterState: ({ select }: { select: (value: unknown) => unknown }) => select({ location: { pathname: state.pathname, search: {} } }) }));
 vi.mock('../../src/renderer/AppContext', () => ({ useAppContext: () => ({ sidebarCollapsed: state.collapsed }) }));
 vi.mock('../../src/renderer/IdentityContext', () => ({ useOptionalIdentity: () => ({ status:state.offline?'offline':'authenticated',localAvailable: true, identity: { displayName: '很长很长的账号名称需要省略而不会挤掉图标', email: 'test@example.invalid', identityAdmin: state.identityAdmin, crmRoles: state.roles }, logout: state.logout, reconnect: state.reconnect }) }));
 vi.mock('../../src/renderer/NotificationContext', () => ({ useOptionalNotifications: () => ({ unread: state.unread, items: state.items, error: '', loading: state.loading, refresh: state.refresh, read: state.readMessage, readAll: vi.fn(), open: state.openMessage }) }));
@@ -17,7 +17,7 @@ describe('sidebar account, search and messages footer', () => {
   const mount = async () => act(async () => { root.render(<AntApp><Sidebar /></AntApp>); });
   beforeEach(() => {
     (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-    state.offline=false;state.collapsed = false; state.unread = 1; state.items = []; state.loading = false; state.identityAdmin = false; state.roles = ['sales']; state.navigate.mockClear(); state.search.mockClear(); state.logout.mockClear(); state.refresh.mockClear(); state.readMessage.mockClear(); state.openMessage.mockReset(); state.openMessage.mockResolvedValue('customer-b'); state.reconnect.mockReset(); state.reconnect.mockResolvedValue(true);
+    state.pathname = '/messages'; state.offline=false;state.collapsed = false; state.unread = 1; state.items = []; state.loading = false; state.identityAdmin = false; state.roles = ['sales']; state.navigate.mockClear(); state.search.mockClear(); state.logout.mockClear(); state.refresh.mockClear(); state.readMessage.mockClear(); state.openMessage.mockReset(); state.openMessage.mockResolvedValue('customer-b'); state.reconnect.mockReset(); state.reconnect.mockResolvedValue(true);
     Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }) });
     vi.stubGlobal('ResizeObserver', class { constructor(_callback: () => void) {} observe(_element: HTMLElement) {} disconnect() {} });
     Object.defineProperty(window, 'api', { configurable: true, value: { invoke: vi.fn(async () => ({ success: true, data: [] })), on: () => () => {} } });
@@ -110,7 +110,7 @@ describe('sidebar account, search and messages footer', () => {
     await mount();
     expect(host.textContent).not.toContain('仪表盘');
     expect(host.textContent).toContain('运价库');
-    expect(host.textContent).toMatch(/新对话|任务/);
+    expect(host.textContent).toMatch(/新对话|任务|待处理/);
     expect(host.textContent).not.toContain('还没有会话');
     expect(host.textContent).toContain('我的');
     expect(host.textContent).toContain('发送中心');
@@ -135,17 +135,46 @@ describe('sidebar account, search and messages footer', () => {
     expect(state.navigate).toHaveBeenCalledWith({ to: '/customers' });
   });
 
-  it('turns the new conversation entry into a short assistant callout', async () => {
-    const snapshot = {
-      reminders: [{ reminderId: 'reminder-1', title: '报价待你确认：Acme', detail: 'Shanghai → Santos · CMA · USD 1800', target: 'team_review', priority: 2, source: 'ai', createdAt: '2026-11-18T01:00:00.000Z' }],
-      settings: { enabled: true, intervalMinutes: 60, checks: { mail: true, task: true, quoteReview: true, stalled: true } },
-      lastCheckedAt: '2026-11-18T02:00:00.000Z', lastError: null, aiConfigured: true, due: false,
-    };
-    const invoke = vi.fn(async (channel: string) => channel === 'assistant:snapshot' ? { success: true, data: snapshot } : { success: true, data: [] });
-    Object.defineProperty(window, 'api', { configurable: true, value: { invoke, on: () => () => {} } });
+  it('opens the leads group with a navigation site and a disabled query entry', async () => {
     await mount();
-    const entry = Array.from(host.querySelectorAll<HTMLElement>('li')).find(item => item.textContent?.includes('确认报价'))!;
-    expect(entry).toBeTruthy();
+    const leadsItem = host.querySelector<HTMLElement>('li[data-nav-key="/leads"]')!;
+    await act(async () => { leadsItem.click(); await new Promise(resolve => setTimeout(resolve, 20)); });
+    expect(state.navigate).toHaveBeenCalledWith({ to: '/leads/navigation' });
+
+    const menu = host.querySelector('[aria-label="线索子页面"]')!;
+    const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('.sidebar-team-subitem'));
+    expect(items.map(item => item.textContent)).toEqual(['导航网站', '查询器']);
+    expect(items[0]?.disabled).toBe(false);
+    expect(items[1]?.disabled).toBe(true);
+    expect(items[1]?.getAttribute('title')).toBe('暂未开放');
+    expect(items[1]?.getAttribute('aria-label')).toContain('暂未开放');
+  });
+
+  it('toggles the open leads submenu while already inside leads', async () => {
+    state.pathname = '/leads/browser/waimao';
+    await mount();
+    expect(host.querySelector('[aria-label="线索子页面"]')).not.toBeNull();
+    const leadsItem = host.querySelector<HTMLElement>('li[data-nav-key="/leads"]')!;
+    await act(async () => { leadsItem.click(); await new Promise(resolve => setTimeout(resolve, 20)); });
+    expect(host.querySelector('[aria-label="线索子页面"]')).toBeNull();
+    expect(state.navigate).not.toHaveBeenCalled();
+  });
+
+  it('navigates directly to the leads directory when the sidebar is collapsed', async () => {
+    state.collapsed = true;
+    state.pathname = '/leads/browser/waimao';
+    await mount();
+    expect(host.querySelector('[aria-label="线索子页面"]')).toBeNull();
+    const leadsItem = host.querySelector<HTMLElement>('li[data-nav-key="/leads"]')!;
+    await act(async () => { leadsItem.click(); await new Promise(resolve => setTimeout(resolve, 20)); });
+    expect(state.navigate).toHaveBeenCalledWith({ to: '/leads/navigation' });
+  });
+
+  it('keeps the assistant navigation entry wired to the assistant route', async () => {
+    window.location.hash = '';
+    await mount();
+    const entry = host.querySelector<HTMLElement>('li[data-nav-key="/assistant"]')!;
+    expect(entry.textContent).toContain('待处理');
     await act(async () => { entry.click(); });
     expect(window.location.hash).toBe('#/assistant');
   });

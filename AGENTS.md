@@ -556,6 +556,8 @@
 - 中心长进程的 `process.env` 是启动时快照；用户后来写入 Windows 用户环境变量，不会自动进入已运行进程。模型档案存在且默认启用，不代表运行进程拿到了 `keyEnv` 对应的密钥。
 - Windows 本地中心读取模型密钥时必须先读进程环境，再只读回退 `HKCU\Environment`；密钥只能留在内存，不能写日志、接口响应或知识库。
 - 桌面端 `agent:status` 不得只凭“存在中心会话”判定模型可用，必须读取中心 `/api/ai/status` 的 `available`；否则会显示就绪但实际请求返回 503。
+- 开发端 `PROSPECTOR_LOCAL_AI=1` 读取 `.env` 的 `AGENT_MODEL`；供应商下线模型时可能对已删除模型返回通用 `503`，不能只归因为网络或邮件内容。用同一密钥的 `/v1/models` 核对当前可用模型，再以最小 `/v1/responses` 请求实测；只有返回 200 后才切换，不能猜模型名。
+- Responses 推理模型可能先返回 `reasoning` item、再返回最终 `message` item；提取正文时只能拼接最终 `message/output_text`，禁止把 `reasoning_text` 混进结果，否则邮件分析和助手 JSON 会在 HTTP 200 后仍被判格式错误。单封邮件分析也不能沿用 15 秒短超时，当前允许 45 秒完成推理与最终 JSON。
 
 ## 跨团队私聊陷阱（2026-11-17）
 
@@ -599,3 +601,12 @@
 ## IPC 结果包字段陷阱（2026-11-23）
 
 - 主进程 `okResult/failResult` 实际返回 `{ success: true, data }` / `{ success: false, error }`（`src/main/errors.ts`），不是 `{ ok, data }`。新增 IPC 对接必须按 `success` 判断；写 `result.ok` 会把成功结果当成失败，然后悄悄回落到旧数据或空态，日志里也不会有后端错误。
+- 例外：旧 `Result` 域继续使用 `success`；Navigator/运价和新的 `WEBSITE_BROWSER` 域使用 `{ ok, data?, error? }`，不能跨域机械统一。
+
+## 线索网站导航与内嵌浏览器陷阱（2026-11-27）
+
+- `WebContentsView` 永远位于 renderer DOM 上方，CSS `z-index` 无效。浏览器页必须监听可见的 Ant Dropdown、Popover、Modal、Drawer、Onboarding 或 `[data-native-view-occlude="true"]`，出现时通过 `websiteBrowser:setVisible` 隐藏视图，关闭后恢复；账号菜单、消息中心和全局搜索同样适用。
+- `/leads/browser/:siteId` 不能加入 keep-alive。路由卸载必须调用 `websiteBrowser:close`，否则原生视图会继续覆盖其他页面；视图先隐藏、加载完成后再显示，错误面板不能在原生视图仍可见时绘制。
+- renderer 只能传目录 `siteId`，不能传任意 URL。`openExternal` 也由主进程从目录解析 URL，只允许 `https:` 且拒绝 userinfo；不能因为 renderer 参数变化就把系统浏览器变成任意地址跳板。
+- 网站会话按 Prospector 账号共享，分区来自 `baseUrl + userId` 的哈希。账号切换、退出登录或身份变化必须销毁视图并清理旧 partition，不能让下一个账号复用上一个账号的第三方登录；正常应用退出只销毁视图，不清理登录态。
+- 嵌入视图不得注入应用 preload，不得调用 `executeJavaScript`、`capturePage`、`debugger.attach` 或开启远程调试，不得导出 Cookie、DOM、截图或页面正文。该功能只提供人工浏览，不是抓取通道，也不能把网页内容写进 CRM、邮件、AI 或本地业务库。

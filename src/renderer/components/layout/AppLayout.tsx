@@ -10,6 +10,12 @@ import { onboardingModeFor, type OnboardingMode } from './onboarding-gate';
 
 const { Content } = Layout;
 const EDGE_TO_EDGE_PATHS = new Set(['/inbox', '/team', '/customers', '/assistant']);
+const EDGE_TO_EDGE_PREFIXES = ['/leads/browser/'];
+
+function isEdgeToEdgePath(pathname: string): boolean {
+  if (typeof pathname !== 'string') return false;
+  return EDGE_TO_EDGE_PATHS.has(pathname) || EDGE_TO_EDGE_PREFIXES.some(prefix => pathname.startsWith(prefix));
+}
 
 /** 路由级 keep-alive：登记过的页面切走只隐藏不卸载，切回来零重挂、零 loading 闪变。
  *  · 缓存键 = pathname；从别的页面带着新 query 深链进来时换新实例（页面挂载时读 query 的语义不变）；
@@ -236,8 +242,8 @@ export function AppLayout() {
         <Sidebar />
         <Layout className="app-workspace">
           <Content className="app-content" style={{ minHeight: 0, overflow: "hidden" }}>
-            <ScrollArea pathname={pathname} fullScreen={EDGE_TO_EDGE_PATHS.has(pathname)}>
-              <div className="app-route-host" hidden={centerUnavailable}>{!localAvailable && pathname === '/settings' ? <Spin /> : !localAvailable && !['/customers', '/customers-online', '/account', '/messages', '/team', '/assistant'].includes(pathname) ? null : <KeepAliveOutlet />}</div>
+            <ScrollArea pathname={pathname} fullScreen={isEdgeToEdgePath(pathname)}>
+              <div className="app-route-host" hidden={centerUnavailable}>{!localAvailable && pathname === '/settings' ? <Spin /> : !localAvailable && !['/customers', '/customers-online', '/account', '/messages', '/team', '/assistant', '/leads'].includes(pathname) && !pathname.startsWith('/leads/') ? null : <KeepAliveOutlet />}</div>
             </ScrollArea>
           </Content>
         </Layout>

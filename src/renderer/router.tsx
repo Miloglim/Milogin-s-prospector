@@ -12,6 +12,8 @@ import { PRODUCT_EDITION, productEditionAllowsPath } from './lib/product-edition
 import { teamSectionSearch } from '../shared/team-workspace';
 
 import { MessagesPage } from './pages/messages/MessagesPage';
+import { WebsiteBrowserPage } from './pages/leads/WebsiteBrowserPage';
+import { WebsiteDirectoryPage } from './pages/leads/WebsiteDirectoryPage';
 
 const rootRoute = createRootRoute({
   component: () => <AppLayout />,
@@ -63,6 +65,29 @@ const inboxRoute = createRoute({
   component: InboxList,
 });
 
+const leadsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/leads",
+  beforeLoad: () => { throw redirect({ to: '/leads/navigation' }); },
+});
+
+const leadsNavigationRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/leads/navigation",
+  component: WebsiteDirectoryPage,
+});
+
+const leadsBrowserRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/leads/browser/$siteId",
+  component: LeadsBrowserRoutePage,
+});
+
+function LeadsBrowserRoutePage() {
+  const { siteId } = leadsBrowserRoute.useParams();
+  return <WebsiteBrowserPage siteId={siteId} />;
+}
+
 const ratesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/rates",
@@ -98,6 +123,9 @@ const routeTree = rootRoute.addChildren([
   teamRoute,
   onlineCustomersRoute,
   inboxRoute,
+  leadsRoute,
+  leadsNavigationRoute,
+  leadsBrowserRoute,
   ratesRoute,
   campaignsRoute,
   templatesRoute,

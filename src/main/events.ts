@@ -1,3 +1,5 @@
+import { WEBSITE_BROWSER_EVENT } from "../shared/websites";
+
 /** 应用级事件常量 — 主进程→渲染进程推送用（preload 白名单由本常量推导） */
 export const EVENTS = {
   APP_RESTART_REQUEST: "app:restartRequest",
@@ -24,6 +26,8 @@ export const EVENTS = {
   UPDATE_DOWNLOADED: "update:downloaded",
   /** 更新流程出错 */
   UPDATE_ERROR: "update:error",
+  /** 更新状态快照（检查/可更新/下载进度/待安装/错误） */
+  UPDATE_STATE: "update:status",
   /** Agent 流式文字增量 */
   AGENT_CHUNK: "agent:chunk",
   /** Agent 一轮生成完成 */
@@ -45,6 +49,8 @@ export const EVENTS = {
   TEAM_EVENT_STATE: "team:eventState",
   /** 助理定期巡检结果更新（主进程推全量快照） */
   ASSISTANT_UPDATED: "assistant:updated",
+  /** 目录网站内嵌浏览器状态快照 */
+  WEBSITE_BROWSER_STATE: WEBSITE_BROWSER_EVENT,
 } as const;
 
 export type EventName = (typeof EVENTS)[keyof typeof EVENTS];

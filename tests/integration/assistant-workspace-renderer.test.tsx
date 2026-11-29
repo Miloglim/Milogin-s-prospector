@@ -53,6 +53,8 @@ describe('assistant workspace', () => {
     expect(host.querySelector('[aria-label="任务队列"]')).toBeTruthy();
     expect(host.querySelector('[aria-label="任务详情"]')).toBeTruthy();
     expect(host.textContent).toContain('RFQ 40HQ');
+    const mailRow = Array.from(host.querySelectorAll<HTMLButtonElement>('aside button')).find(button => button.textContent?.includes('RFQ 40HQ'))!;
+    act(() => mailRow.click());
     expect(host.textContent).toContain('buyer@acme.com');
     expect(host.querySelector('textarea')).toBeNull();
   });

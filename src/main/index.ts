@@ -9,8 +9,10 @@ import { registerUpdateIPC } from "./transport/update.ipc";
 import { registerSystemRestartIPC } from "./transport/system.ipc";
 import { initUpdater, cleanupUpdater } from "./updater";
 import { APP_ROOT, getResourcesRoot, loadConfig, selectAccountRoot } from "./config";
-import { DesktopLocalScope, developerProfileRoot, developmentUserDataRoot, accountProfileRoot } from "./adapters/desktop-local-scope.adapter";
+import { DesktopLocalScope, developerProfileRoot, developmentUserDataRoot, accountProfileRoot, type DesktopIdentityScope } from "./adapters/desktop-local-scope.adapter";
 import { registerLockedLocalIPC, registerGuardedLocalIPC } from "./transport/desktop-local.ipc";
+import { WebsiteBrowserController } from "./adapters/website-browser.adapter";
+import { registerWebsiteBrowserIpc } from "./transport/website-browser.ipc";
 import { EVENTS } from "./events";
 import { setCenterIdentityProvider } from './services/center-identity.service';
 
@@ -46,6 +48,19 @@ let isQuitting = false;
 let trayRestartPending = false;
 let restartConfirmation: ((confirmed: boolean) => void) | null = null;
 let sessionIpcRegistered = false;
+
+function websiteIdentityKey(): string | null {
+  const identity = getOnlineIdentity();
+  return identity ? `${identity.baseUrl}|${identity.userId}` : null;
+}
+
+const websiteBrowserController = new WebsiteBrowserController({
+  getWindow: () => mainWindow,
+  getIdentityKey: websiteIdentityKey,
+  onState: (state) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(EVENTS.WEBSITE_BROWSER_STATE, state);
+  },
+});
 
 function revealMainWindow(focus = true): void {
   if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -161,6 +176,7 @@ function createWindow() {
   // P0-5: 渲染进程崩溃 → 落日志并自动重载（替代 Electron 默认白屏）
   mainWindow.webContents.on("render-process-gone", (_e, details) => {
     Log.error("crash", `渲染进程退出: ${details.reason} (exitCode=${details.exitCode})`);
+    websiteBrowserController.dispose(false);
     mainWindow?.webContents.reload();
   });
 
@@ -175,6 +191,7 @@ function createWindow() {
   } else {
     mainWindow.loadFile(path.join(__dirname, "../renderer/index.html"));
   }
+  websiteBrowserController.attachWindow(mainWindow);
 }
 
 async function restartApplication(): Promise<void> {
@@ -294,6 +311,7 @@ function registerSessionIPC() {
   registerUpdateIPC();
   registerLockedLocalIPC(app.getVersion(), () => localScope.failure());
   registerSystemRestartIPC(confirmed => restartConfirmation?.(confirmed));
+  registerWebsiteBrowserIpc(websiteBrowserController);
 
   // 窗口控制
   ipcMain.on("window:minimize", () => mainWindow?.minimize());
@@ -335,14 +353,44 @@ async function activateLocalProfile(): Promise<void> {
   Log.info("local.scope", "隔离资料已绑定当前中心账号");
 }
 
+/** 安装版把邮件数据放在安装目录下的 data；安装目录不可写时回退用户数据目录。 */
+function accountsParentRoot(): string {
+  if (!app.isPackaged) return developmentUserData || app.getPath('userData');
+  const installData = path.join(path.dirname(app.getPath('exe')), 'data');
+  try {
+    fs.mkdirSync(path.join(installData, 'accounts'), { recursive: true });
+    return installData;
+  } catch (error) {
+    Log.warn("local.data", `安装目录不可写，回退到用户数据目录: ${error instanceof Error ? error.message : String(error)}`);
+    return app.getPath('userData');
+  }
+}
+
+/** 首次切换到安装目录数据根时，把旧 %APPDATA% 账号目录整体复制过来；失败则继续用旧目录。 */
+function resolveAccountDataRoot(identity: DesktopIdentityScope): string {
+  const root = accountProfileRoot(accountsParentRoot(), identity);
+  const legacy = accountProfileRoot(app.getPath('userData'), identity);
+  if (root === legacy || fs.existsSync(root) || !fs.existsSync(legacy)) return root;
+  try {
+    fs.cpSync(legacy, root, { recursive: true });
+    Log.info("local.data", `已迁移账号数据 ${legacy} → ${root}`);
+    return root;
+  } catch (error) {
+    Log.warn("local.data", `账号数据迁移失败，继续使用旧目录: ${error instanceof Error ? error.message : String(error)}`);
+    return legacy;
+  }
+}
+
 function updateLocalIdentity(): void {
   if (identityRestarting) return;
   if (localInitialized && !isOnlineConnection()) suspendLocalNetworkWork();
   const identity = getOnlineIdentity();
+  websiteBrowserController.handleIdentityChanged(websiteIdentityKey());
   const identityKey = identity ? `${identity.baseUrl}|${identity.userId}` : "anonymous";
   if (identity && !normalAccountSelected) {
-    const root = accountProfileRoot(developmentUserData || app.getPath('userData'), identity);
+    const root = resolveAccountDataRoot(identity);
     selectAccountRoot(root);
+    Log.info("local.data", `邮件数据目录 ${root}`);
     localScope = new DesktopLocalScope(root, true, getOnlineIdentity, isOnlineConnection);
     normalAccountSelected = true;
   }
@@ -401,6 +449,7 @@ if (gotLock) app.whenReady().then(async () => {
   configureOnlineLocalScope(() => localInitialized && localScope.allowed());
   configureOnlineAccountSwitchLifecycle({
     begin() {
+      websiteBrowserController.dispose(true);
       if (identityRestartTimer) clearTimeout(identityRestartTimer);
       identityRestartTimer = null;
       identityRestarting = true;
@@ -438,6 +487,7 @@ if (gotLock) app.whenReady().then(async () => {
 });
 
 app.on("before-quit", () => {
+  websiteBrowserController.dispose(false);
   if (identityRestartTimer) clearTimeout(identityRestartTimer);
   identityRestartTimer = null;
   closeOnlineCrmSession();

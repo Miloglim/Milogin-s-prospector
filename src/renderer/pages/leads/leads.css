@@ -1,0 +1,370 @@
+.website-directory {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: var(--workspace-text);
+}
+
+.website-directory-header {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.website-directory-header h1 {
+  margin: 0;
+  color: var(--workspace-text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.website-directory-search {
+  width: clamp(220px, 28vw, 320px);
+  min-height: 34px;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 1px solid var(--workspace-line);
+  border-radius: 7px;
+  background: var(--workspace-elevated);
+  color: var(--workspace-muted);
+}
+
+.website-directory-search:focus-within {
+  border-color: color-mix(in srgb, #0f766e 42%, var(--workspace-line));
+  box-shadow: 0 0 0 2px color-mix(in srgb, #0f766e 10%, transparent);
+}
+
+.website-directory-search input {
+  min-width: 0;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--workspace-text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.website-directory-search input::placeholder {
+  color: var(--workspace-muted);
+}
+
+.website-directory-categories {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-bottom: 2px;
+  overflow-x: auto;
+}
+
+.website-directory-categories button {
+  min-height: 30px;
+  flex: 0 0 auto;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--workspace-muted);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.website-directory-categories button:hover {
+  color: var(--workspace-text);
+  background: var(--workspace-hover);
+}
+
+.website-directory-categories button.is-active {
+  color: #0f766e;
+  border-color: color-mix(in srgb, #0f766e 26%, var(--workspace-line));
+  background: color-mix(in srgb, #0f766e 8%, var(--workspace-surface));
+  font-weight: 600;
+}
+
+.website-directory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.website-directory-card {
+  --site-accent: #0f766e;
+  min-width: 0;
+  min-height: 72px;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid var(--workspace-line);
+  border-radius: 8px;
+  background: var(--workspace-elevated);
+  color: var(--workspace-text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color .14s ease, background .14s ease, transform .14s ease;
+}
+
+.website-directory-card:hover {
+  border-color: color-mix(in srgb, var(--site-accent) 34%, var(--workspace-line));
+  background: var(--workspace-surface);
+}
+
+.website-directory-card:active {
+  transform: translateY(1px);
+}
+
+.website-directory-card:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--site-accent) 48%, transparent);
+  outline-offset: 1px;
+}
+
+.website-directory-card[data-category="customer-leads"] { --site-accent: #0f766e; }
+.website-directory-card[data-category="freight-agents"] { --site-accent: #b45309; }
+.website-directory-card[data-category="carriers-ports"] { --site-accent: #1d4ed8; }
+.website-directory-card[data-category="trade-platforms"] { --site-accent: #9a3412; }
+.website-directory-card[data-category="search-research"] { --site-accent: #0369a1; }
+.website-directory-card[data-category="customs-compliance"] { --site-accent: #4d7c0f; }
+
+.website-directory-mark {
+  width: 38px;
+  height: 38px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--site-accent);
+  background: color-mix(in srgb, var(--site-accent) 12%, var(--workspace-surface));
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.website-directory-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.website-directory-name,
+.website-directory-host {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.website-directory-name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.website-directory-host {
+  color: var(--workspace-muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.website-directory-empty {
+  min-height: 150px;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--workspace-line);
+  border-radius: 8px;
+  color: var(--workspace-muted);
+  background: var(--workspace-surface);
+  font-size: 13px;
+}
+
+.website-browser-page {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--workspace-canvas);
+  color: var(--workspace-text);
+}
+
+.website-browser-toolbar {
+  height: 48px;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--workspace-line);
+  background: var(--workspace-surface);
+}
+
+.website-browser-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.website-browser-actions button,
+.website-browser-external {
+  width: 32px;
+  height: 32px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--workspace-muted);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.website-browser-actions button:hover:not(:disabled),
+.website-browser-external:hover {
+  color: var(--workspace-text);
+  background: var(--workspace-hover);
+}
+
+.website-browser-actions button:focus-visible,
+.website-browser-external:focus-visible,
+.website-browser-failure button:focus-visible {
+  outline: 2px solid color-mix(in srgb, #0f766e 48%, transparent);
+  outline-offset: 1px;
+}
+
+.website-browser-actions button:disabled {
+  opacity: .35;
+  cursor: default;
+}
+
+.website-browser-identity {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.website-browser-title,
+.website-browser-origin {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.website-browser-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.website-browser-origin {
+  color: var(--workspace-muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.website-browser-origin.is-error {
+  color: #c2413b;
+}
+
+.website-browser-external {
+  flex: 0 0 auto;
+}
+
+.website-browser-host {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--workspace-surface);
+}
+
+.website-browser-skeleton {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+  padding: 22px 18px;
+  background: var(--workspace-surface);
+}
+
+.website-browser-skeleton span {
+  height: 14px;
+  border-radius: 5px;
+  background: var(--workspace-control);
+}
+
+.website-browser-skeleton span:nth-child(1) { width: 38%; }
+.website-browser-skeleton span:nth-child(2) { width: 86%; }
+.website-browser-skeleton span:nth-child(3) { width: 64%; }
+
+.website-browser-failure {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 24px;
+  background: var(--workspace-surface);
+  text-align: center;
+}
+
+.website-browser-failure strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.website-browser-failure span {
+  max-width: 420px;
+  color: var(--workspace-muted);
+  font-size: 13px;
+}
+
+.website-browser-failure button {
+  min-height: 30px;
+  margin-top: 4px;
+  padding: 0 14px;
+  border: 1px solid var(--workspace-line);
+  border-radius: 6px;
+  color: var(--workspace-text);
+  background: var(--workspace-elevated);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.website-browser-failure button:hover {
+  background: var(--workspace-hover);
+}
+
+@media (max-width: 720px) {
+  .website-directory-header {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .website-directory-search {
+    width: 100%;
+  }
+}

@@ -117,7 +117,13 @@ export interface RuntimeConfig {
    * source 为旧版存量配置，保留读取兼容但不参与选源（公网镜像已废弃）。
    */
   rates?: { source?: "lan" | "remote"; url?: string };
+  /** 本地邮件留存预算（MB）；未超预算全部保留，超出后从最旧邮件开始归档删除。 */
+  inbox?: { retentionMaxMb?: number };
 }
+
+export const DEFAULT_INBOX_RETENTION_MB = 2048;
+export const MIN_INBOX_RETENTION_MB = 256;
+export const MAX_INBOX_RETENTION_MB = 20480;
 
 export const DEFAULT_SCHEDULE: SendSchedule = {
   timeWindowEnabled: false,
@@ -135,6 +141,7 @@ const DEFAULT_CONFIG: RuntimeConfig = {
   test: { email: "", company: "", enabled: false, dryRun: false },
   // 用户配置 Navigator 服务地址；历史 source 值不再影响选源。
   rates: {},
+  inbox: { retentionMaxMb: DEFAULT_INBOX_RETENTION_MB },
   crm: {
     silentOverdueDays: DEFAULT_CRM_OVERDUE_DAYS,
     warnDays: DEFAULT_CRM_WARN_DAYS,
@@ -193,6 +200,7 @@ export function loadConfig(): RuntimeConfig {
     test: test.success ? { ...DEFAULT_CONFIG.test, ...test.data } : DEFAULT_CONFIG.test,
     crm: { ...DEFAULT_CONFIG.crm, ...(raw.crm || {}), silentOverdueDays: thresholds.overdueDays, warnDays: thresholds.warnDays, followupDays: { ...DEFAULT_CONFIG.crm.followupDays, ...(raw.crm?.followupDays || {}) } },
     rates: { ...DEFAULT_CONFIG.rates, ...(raw.rates || {}) },
+    inbox: { retentionMaxMb: raw.inbox?.retentionMaxMb ?? DEFAULT_INBOX_RETENTION_MB },
   };
 }
 
@@ -218,11 +226,18 @@ export function updateRuntimeConfig(input: unknown): Result<void> {
     for (const value of [partial.crm?.silentOverdueDays, partial.crm?.warnDays]) {
       if (value !== undefined && (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > MAX_CRM_THRESHOLD_DAYS)) return failResult("跟进阈值须为 1–365 的整数");
     }
+    if (partial.inbox?.retentionMaxMb !== undefined) {
+      const mb = partial.inbox.retentionMaxMb;
+      if (!Number.isInteger(mb) || mb < MIN_INBOX_RETENTION_MB || mb > MAX_INBOX_RETENTION_MB) {
+        return failResult(`邮件留存预算须为 ${MIN_INBOX_RETENTION_MB}–${MAX_INBOX_RETENTION_MB} MB 的整数`);
+      }
+    }
     const current = loadConfig();
     const crm = { ...current.crm, ...partial.crm, followupDays: { ...current.crm.followupDays, ...partial.crm?.followupDays } };
     if ((crm.warnDays ?? DEFAULT_CRM_WARN_DAYS) > (crm.silentOverdueDays ?? DEFAULT_CRM_OVERDUE_DAYS)) return failResult("预警天数不能大于逾期天数");
     saveConfig({ ...current, ...partial, crm,
       rates: { ...current.rates, ...partial.rates },
+      inbox: { ...current.inbox, ...partial.inbox },
       schedule: { ...DEFAULT_SCHEDULE, ...current.schedule, ...partial.schedule },
       sentenceSubjects: { ...current.sentenceSubjects, ...partial.sentenceSubjects },
     });

@@ -50,7 +50,7 @@ describe('AppLayout full-screen routes', () => {
     return host.querySelector('.app-scroll-area') as HTMLDivElement;
   }
 
-  it.each(['/inbox', '/team', '/customers', '/assistant'])('keeps %s edge-to-edge with scrolling inside its panes', async pathname => {
+  it.each(['/inbox', '/team', '/customers', '/assistant', '/leads/browser/waimao'])('keeps %s edge-to-edge with scrolling inside its panes', async pathname => {
     const scrollArea = await renderRoute(pathname);
     expect(scrollArea.style.height).toBe('100%');
     expect(scrollArea.style.minHeight).toBe('0px');
@@ -63,6 +63,16 @@ describe('AppLayout full-screen routes', () => {
   it('keeps the existing scroll container for other pages', async () => {
     const scrollArea = await renderRoute('/settings');
     const routeContent = host.querySelector('.app-route-content') as HTMLDivElement;
+    expect(scrollArea.style.overflow).toBe('hidden');
+    expect(scrollArea.style.padding).toBe('16px 20px');
+    expect(routeContent.style.overflowY).toBe('auto');
+  });
+
+  it('keeps the leads directory on the normal padded scroll container', async () => {
+    const scrollArea = await renderRoute('/leads/navigation');
+    const routeContent = host.querySelector('.app-route-content') as HTMLDivElement;
+    expect(scrollArea.style.height).toBe('100%');
+    expect(scrollArea.style.minHeight).toBe('0px');
     expect(scrollArea.style.overflow).toBe('hidden');
     expect(scrollArea.style.padding).toBe('16px 20px');
     expect(routeContent.style.overflowY).toBe('auto');

@@ -31,6 +31,7 @@ import { projectContactMailHistory } from '../customers/contactMailTimeline';
 import { useVisiblePolling } from '../../hooks/useVisiblePolling';
 import { useTeamContext } from '../team/team-data';
 import { saveTeamEmailReference } from '../team/team-compose';
+import { buildMailBodyDocument } from '../../lib/mail-body-document';
 
 interface MatchedContact { id: number; email: string; company: string; contactVersion?: number; canDelete?: boolean; centerReference?: CenterContactRef }
 interface MatchContactRow { id: number; email: string; companyName: string | null; contactVersion?: number; canDelete?: boolean; centerReference?: CenterContactRef }
@@ -661,6 +662,8 @@ export function InboxList() {
   const [search, setSearch] = useState("");
   const [body, setBody] = useState<string | null>(null);
   const [bl, setBl] = useState(false);
+  const [bodyError, setBodyError] = useState<string | null>(null);
+  const [bodyRetry, setBodyRetry] = useState(0);
   const [analysisRetryingId, setAnalysisRetryingId] = useState<number | null>(null);
   const [followupTasks, setFollowupTasks] = useState<Record<number, FollowupTask>>({});
   const folderSuggestionSignature = useRef('');
@@ -770,7 +773,7 @@ export function InboxList() {
       const raw = await window.api.invoke("inbox:syncState") as InboxSyncSnapshot | { success: boolean; data?: InboxSyncSnapshot };
       const snapshot = raw && "accounts" in raw ? raw : raw?.success ? raw.data : null;
       if (snapshot && !snapshot.accounts.some(account => account.hasImap)) {
-        message.warning("没有可收取的邮箱账号，请先在设置中添加并启用收发信账号");
+        message.warning("没有可收取的邮箱账号：请确认账号已启用，并填写 IMAP 服务器");
         return;
       }
     } catch {
@@ -1200,6 +1203,13 @@ export function InboxList() {
     ...Object.values(followupTasks).map(task => task.sourceMessageKey).filter((key): key is string => !!key),
   ]), [followupTaskQuery.data, followupTasks]);
   const localFollowupMailIds = useMemo(() => new Set(Object.keys(followupTasks).map(Number)), [followupTasks]);
+  // 待办按会话收口：同一线程只保留最新一封；最新一封是我方已发送时，旧待办视为已处理。
+  const isConversationTodo = useCallback((item: InboxItem): boolean => {
+    const latest = latestByConversation.get(inboxConversationKey(item));
+    if (latest && latest.id !== item.id) return false;
+    if (latest && latest.classification === 'sent') return false;
+    return matchesInboxAnalysisFilter(item, 'action');
+  }, [latestByConversation]);
   const filteredItems = useMemo(() => {
     let next = dateScopedItems;
     if (filter !== "all") next = next.filter(i => i.classification === filter);
@@ -1208,7 +1218,7 @@ export function InboxList() {
     if (managementScope === "needs_reply") next = next.filter(i => latestByConversation.get(inboxConversationKey(i))?.id === i.id && inboxNeedsReply(i));
     if (managementScope === "waiting_other") next = next.filter(i => latestByConversation.get(inboxConversationKey(i))?.id === i.id && inboxWaitingOther(i));
     if (managementScope === "follow_up") next = next.filter(i => latestByConversation.get(inboxConversationKey(i))?.id === i.id && inboxNeedsFollowup(i, followupTaskSourceKeys, localFollowupMailIds));
-    if (analysisFilter === 'action') next = next.filter(i => matchesInboxAnalysisFilter(i, 'action'));
+    if (analysisFilter === 'action') next = next.filter(isConversationTodo);
     else if (analysisFilter) next = next.filter(i => matchesInboxAnalysisFilter(i, 'important') || i.id === sid);
     if (labelFilter) next = next.filter(i => (i._labelIds || []).includes(labelFilter));
     if (deferredSearch) {
@@ -1216,7 +1226,7 @@ export function InboxList() {
       next = next.filter(i => (i.subject || "").toLowerCase().includes(q) || i.fromEmail.toLowerCase().includes(q) || (i.fromName || "").toLowerCase().includes(q));
     }
     return next;
-  }, [analysisFilter, dateScopedItems, deferredSearch, filter, followupTaskSourceKeys, labelFilter, latestByConversation, localFollowupMailIds, managementScope, sid]);
+  }, [analysisFilter, dateScopedItems, deferredSearch, filter, followupTaskSourceKeys, isConversationTodo, labelFilter, latestByConversation, localFollowupMailIds, managementScope, sid]);
   const todoOpenItems = useMemo(
     () => todoView ? filteredItems.filter(item => item._todoState !== 'done') : [],
     [filteredItems, todoView],
@@ -1377,7 +1387,8 @@ export function InboxList() {
     const remaining = loadedHeight - (scrollTop + listH);
     if (remaining <= SENDER_ROW_H * 8) void fetchNextPage();
   }, [cleanTotalHeight, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, items.length, listH, nextInboxPageCursor, scrollTop, view]);
-  const sel_ = items.find(i => i.id === sid) || null;
+  // 切换会话可能点到不在当前筛选列表里的邮件，详情仍需从全量已加载邮件里取。
+  const sel_ = items.find(i => i.id === sid) || allItems.find(i => i.id === sid) || null;
   const autoOpenedQuote = useRef<number | null>(null);
   useEffect(() => {
     const quoteCard = sel_?._quoteCard;
@@ -1566,16 +1577,7 @@ export function InboxList() {
 
   // 正文 iframe 文档（memo 化，避免每次渲染重新拼接大字符串触发 iframe 重载）
   const bodyDoc = useMemo(() => {
-    if (!body) return undefined;
-    return "<!DOCTYPE html><html><head><meta charset=utf-8><style>" +
-      "html,body{margin:0;padding:0}" +
-      "body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;line-height:1.8;color:#333;padding:0 20px 20px}" +
-      "a{color:#2563eb;text-decoration:none}a:hover{text-decoration:underline}" +
-      "blockquote{border-left:3px solid #d0d5dd;padding:4px 0 4px 12px;color:#667085;margin:12px 0}" +
-      "table{border-collapse:collapse}" +
-      "td,th{border:1px solid #e5e5e5;padding:6px 10px;font-size:13px}" +
-      "pre{background:#f5f5f5;padding:10px 14px;border-radius:4px;font-size:12px;overflow-x:auto}" +
-      "</style><script>var z=1;document.addEventListener('wheel',function(e){if(e.ctrlKey){e.preventDefault();z*=e.deltaY<0?1.1:0.9;z=Math.min(3,Math.max(0.3,z));document.body.style.zoom=z}},{passive:false})</script></head><body>" + body + "</body></html>";
+    return buildMailBodyDocument(body);
   }, [body]);
 
   useEffect(() => {
@@ -1602,6 +1604,7 @@ export function InboxList() {
   // 选中邮件 → 加载正文 + 量高度（优先前端缓存，切回已看邮件秒开）
   useEffect(() => {
     let active = true;
+    setBodyError(null);
     if (!sid) { setBody(null); setBl(false); return; }
     const cached = bodyCache.current.get(sid);
     if (cached !== undefined) {
@@ -1612,13 +1615,19 @@ export function InboxList() {
     setBl(true);
     setBody(null);
     window.api.invoke("inbox:getBody", sid).then((r: unknown) => {
-      const rr = r as { success: boolean; data?: string };
-      const html = rr?.success ? rr.data || null : null;
+      const rr = r as { success: boolean; data?: string; error?: string };
+      if (!rr?.success) {
+        if (active) { setBody(null); setBodyError(rr?.error || "正文加载失败"); }
+        return;
+      }
+      const html = rr.data || null;
       rememberBody(bodyCache.current, sid, html);
-      if (active) setBody(html);
-    }).catch(() => { if (active) setBody(null); }).finally(() => { if (active) setBl(false); });
+      if (active) { setBody(html); setBodyError(null); }
+    }).catch((error: unknown) => {
+      if (active) { setBody(null); setBodyError(error instanceof Error ? error.message : "正文加载失败"); }
+    }).finally(() => { if (active) setBl(false); });
     return () => { active = false; };
-  }, [sid, bodyCache]);
+  }, [sid, bodyCache, bodyRetry]);
 
 
   // 未读标记只随点击/右键标读消失（存 localStorage 跨会话）；不再「首载全标已读」——
@@ -2161,7 +2170,7 @@ export function InboxList() {
   // so their counters must use the same set instead of latest-per-conversation.
   const analysisSource = dateScopedItems;
   const analysisCounts: Record<InboxAnalysisFilter, number> = {
-    action: analysisSource.filter(item => matchesInboxAnalysisFilter(item, 'action')).length,
+    action: analysisSource.filter(isConversationTodo).length,
     important: analysisSource.filter(item => matchesInboxAnalysisFilter(item, 'important')).length,
   };
   const managementActive = analysisFilter ? `analysis:${analysisFilter}` : labelFilter !== null ? `label:${labelFilter}` : managementScope !== 'all' ? `scope:${managementScope}` : `filter:${filter}`;
@@ -2985,7 +2994,12 @@ export function InboxList() {
                     srcDoc={bodyDoc}
                   />
                 ) : (
-                  <div className="body-preview selectable">{sel_.bodyPreview || "(无法加载正文)"}</div>
+                  <div className="body-preview selectable">
+                    {sel_.bodyPreview || bodyError || "(无法加载正文)"}
+                    {bodyError && <div className="mt-2">
+                      <Button size="small" onClick={() => { if (sid) bodyCache.current.delete(sid); setBodyRetry(value => value + 1); }}>重试加载正文</Button>
+                    </div>}
+                  </div>
                 )}
               </div>
             </div>
@@ -3004,7 +3018,7 @@ export function InboxList() {
                 {selectedThreadItems.map(item => {
                   const sent = item.classification === 'sent';
                   return <button key={item.id} type="button" className={`inbox-thread-row${item.id === sel_.id ? ' is-current' : ''}`}
-                    onClick={() => { setSid(item.id); setSel(new Set([item.id])); setLast(item.id); readMut.mutate([item.id]); }}>
+                    onClick={event => { event.stopPropagation(); setSid(item.id); readMut.mutate([item.id]); }}>
                     <span className={`inbox-thread-direction${sent ? ' is-sent' : ''}`}>{sent ? '我' : '来'}</span>
                     <span className="inbox-thread-copy"><strong>{sent ? (item.to || '我方发送') : (item.fromName || item.fromEmail)}</strong><small>{item.subject || '无主题'}</small></span>
                     <time>{shortTime(item.receivedAt)}</time>

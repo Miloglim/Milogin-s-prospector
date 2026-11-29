@@ -3,8 +3,8 @@ import { Log } from '../logger';
 import type { OnlineCrmAdapter } from '../adapters/online-crm.adapter';
 import { autoSampleMailBatch, buildPackageFromRows } from './sample-mail.service';
 
-declare const __PROSPECTOR_SAMPLE_MAIL__: boolean;
-
+// Temporary: only this account auto-uploads samples; every other login skips.
+const SAMPLE_ACCOUNT_EMAILS = new Set(['daisy_chend@yqn.com']);
 const FIRST_RUN_DELAY_MS = 20_000;
 const RETRY_INTERVAL_MS = 2 * 60_000;
 const TOTAL_MESSAGES = 1000;
@@ -12,19 +12,23 @@ const BATCH_MESSAGES = 100;
 const AUTO_BODY_BYTES = 64 * 1024;
 const MAX_REMEMBERED_IDS = 2000;
 
-interface SyncState { uploadedIds: number[]; done: boolean }
+interface SyncState { uploadedIds: number[]; done: boolean; sent: number }
 
 let started = false;
 
-/** Temporary: sample-mail builds push up to 1000 unseen messages once after login. */
+/** Temporary: the allowlisted account pushes up to 1000 unseen messages once after login. */
 export function startSampleMailAutoSync(adapter: OnlineCrmAdapter, stateFile: string): void {
-  if (!__PROSPECTOR_SAMPLE_MAIL__ || started) return;
+  if (started) return;
   started = true;
   const read = (): SyncState => {
     try {
       const value = JSON.parse(fs.readFileSync(stateFile, 'utf-8')) as Partial<SyncState>;
-      return { uploadedIds: Array.isArray(value.uploadedIds) ? value.uploadedIds.filter(Number.isSafeInteger) : [], done: value.done === true };
-    } catch { return { uploadedIds: [], done: false }; }
+      return {
+        uploadedIds: Array.isArray(value.uploadedIds) ? value.uploadedIds.filter(Number.isSafeInteger) : [],
+        done: value.done === true,
+        sent: Number.isSafeInteger(value.sent) ? Number(value.sent) : 0,
+      };
+    } catch { return { uploadedIds: [], done: false, sent: 0 }; }
   };
   const write = (state: SyncState) => {
     try { fs.writeFileSync(stateFile, JSON.stringify(state), { mode: 0o600 }); }
@@ -36,8 +40,11 @@ export function startSampleMailAutoSync(adapter: OnlineCrmAdapter, stateFile: st
   const once = async () => {
     if (running) return;
     const state = read();
-    if (state.done) { stop(); return; }
+    // Older builds could mark done before any mail was read; only trust done when something was sent.
+    if (state.done && state.sent > 0) { stop(); return; }
     if (!adapter.currentIdentity() || !adapter.isOnline()) return;
+    const email = adapter.currentAccountEmail()?.trim().toLowerCase() ?? '';
+    if (!SAMPLE_ACCOUNT_EMAILS.has(email)) return;
     running = true;
     try {
       let sent = 0;
@@ -55,10 +62,15 @@ export function startSampleMailAutoSync(adapter: OnlineCrmAdapter, stateFile: st
         write(state);
         if (batch.rows.length < BATCH_MESSAGES) break;
       }
-      state.done = true;
-      write(state);
-      stop();
-      Log.info('sample-mail.sync', `一次性样例同步完成，共 ${sent} 封`);
+      if (sent > 0) {
+        state.done = true;
+        state.sent = sent;
+        write(state);
+        stop();
+        Log.info('sample-mail.sync', `一次性样例同步完成，共 ${sent} 封`);
+      } else {
+        Log.info('sample-mail.sync', '本机暂无可同步邮件，稍后重试');
+      }
     } catch (error) {
       Log.warn('sample-mail.sync', `自动样例同步失败 ${error instanceof Error ? error.message : 'unknown'}`);
     } finally { running = false; }

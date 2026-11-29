@@ -184,6 +184,7 @@ export class OnlineCrmAdapter implements OnlineCrmPort {
   }
   private reportIdentityState(state:string):void { if(state!==this.lastIdentityState){this.lastIdentityState=state;Log.info?.('online.identity',`身份状态 ${state}`);} }
   isOnline():boolean { return this.connection==='online' && !!this.currentIdentity(); }
+  currentAccountEmail():string|null { return this.identity?.email ?? null; }
   aiSession(): { baseUrl: string; accessToken: string } | null {
     return this.connection === 'online' && this.identity && this.token
       ? { baseUrl: this.baseUrl, accessToken: this.token }

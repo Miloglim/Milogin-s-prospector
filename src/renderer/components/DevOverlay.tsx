@@ -39,6 +39,11 @@ const DEFAULT_ACTIONS: DevAction[] = [
   { label: '卡片预览', type: 'event', target: 'dev:assistant-preview', navigate: '#/assistant' },
   { label: 'Mock 10 条卡片', type: 'mock', args: [10] },
   { label: '清除 Mock', type: 'clear-mock' },
+  { label: '更新：可下载', type: 'invoke', target: 'update:preview', args: ['available'] },
+  { label: '更新：下载中', type: 'invoke', target: 'update:preview', args: ['downloading'] },
+  { label: '更新：待安装', type: 'invoke', target: 'update:preview', args: ['ready'] },
+  { label: '更新：失败', type: 'invoke', target: 'update:preview', args: ['error'] },
+  { label: '更新：清除预览', type: 'invoke', target: 'update:preview', args: ['idle'] },
   { label: '刷新窗口', type: 'reload' },
   { label: '重置动作', type: 'reset' },
 ];

@@ -1,4 +1,5 @@
 import { ONLINE_CHANNELS } from '../shared/online-crm';
+import { WEBSITE_BROWSER_CHANNELS } from '../shared/websites';
 const PREFIX = {
   CONTACTS:  "contacts",
   COMPANIES: "companies",
@@ -28,6 +29,7 @@ function chan(domain: string, action: string): string {
 
 export const IPC = {
   ONLINE: ONLINE_CHANNELS,
+  WEBSITE_BROWSER: WEBSITE_BROWSER_CHANNELS,
   SEARCH: { GLOBAL: chan(PREFIX.SEARCH, "global") },
   ASSISTANT: {
     SNAPSHOT: chan(PREFIX.ASSISTANT, "snapshot"),
@@ -277,6 +279,7 @@ export const IPC = {
     UPDATE_CONFIG:    chan(PREFIX.SYSTEM, "updateConfig"),
     GET_LOGS:         chan(PREFIX.SYSTEM, "getLogs"),
     APP_VERSION:      chan(PREFIX.SYSTEM, "appVersion"),
+    DATA_ROOT:        chan(PREFIX.SYSTEM, "dataRoot"),
     SELECT_DIRECTORY: chan(PREFIX.SYSTEM, "selectDirectory"),
     OPEN_PATH:        chan(PREFIX.SYSTEM, "openPath"),
     /** 开机自启开关（新手向导用，Windows 登录项） */
@@ -287,9 +290,8 @@ export const IPC = {
     CHECK:        chan(PREFIX.UPDATE, "check"),
     DOWNLOAD:     chan(PREFIX.UPDATE, "download"),
     INSTALL:      chan(PREFIX.UPDATE, "install"),
-    LIST_VERSIONS: chan(PREFIX.UPDATE, "listVersions"),
-    SET_CHANNEL:  chan(PREFIX.UPDATE, "setChannel"),
-    GET_CHANNEL:  chan(PREFIX.UPDATE, "getChannel"),
+    STATUS:       chan(PREFIX.UPDATE, "status"),
+    PREVIEW:      chan(PREFIX.UPDATE, "preview"),
   },
 } as const;
 

@@ -21,6 +21,7 @@ import {
   backfillBounceDeep,
   detectSent,
   setNetPushFn,
+  closeSharedImapClients,
 } from "../services/inbox-net.service";
 
 // ── 收件箱 IPC 注册层 ──
@@ -64,7 +65,7 @@ export function registerInboxIPC(networkAllowed: () => boolean = () => true) {
     pushToRenderer(INBOX_EVENTS.ANALYSIS_UPDATED,{messageId});
     if (currentMailAiMode() === 'live') wakeAssistant('inbox-quote-analysis');
   } });
-  InboxService.setInboxAfterFetchAnalysis(() => { inboxAnalysis?.enqueueRecent(200); });
+  InboxService.setInboxAfterFetchAnalysis(() => { inboxAnalysis?.enqueueRecent(); });
   setNetPushFn(pushToRenderer);
   InboxService.startAutoFetch();
   // 智能发信任务（docs/smart-send-spec.md）：注入队列入口 + 启动到期触点调度器
@@ -154,7 +155,7 @@ export function registerInboxIPC(networkAllowed: () => boolean = () => true) {
     const status = inboxAnalysis?.status() ?? { enabled: false, pending: 0, ready: 0, failed: 0 };
     if (inboxAnalysis && status.enabled && status.failed > 0 && Date.now() - lastFailedAnalysisRetryAt >= FAILED_ANALYSIS_RETRY_INTERVAL_MS) {
       lastFailedAnalysisRetryAt = Date.now();
-      setTimeout(() => { try { inboxAnalysis?.enqueueRecent(200); } catch (error) { Log.warn('inbox.analysis', `失败分析自动重试入队失败: ${error instanceof Error ? error.message : String(error)}`); } }, 0);
+      setTimeout(() => { try { inboxAnalysis?.enqueueRecent(); } catch (error) { Log.warn('inbox.analysis', `失败分析自动重试入队失败: ${error instanceof Error ? error.message : String(error)}`); } }, 0);
     }
     return okResult(status);
   });
@@ -164,7 +165,7 @@ export function registerInboxIPC(networkAllowed: () => boolean = () => true) {
       if (!Number.isSafeInteger(messageId) || messageId <= 0) return failResult('无效的邮件 ID');
       return okResult({ queued: inboxAnalysis.retry(messageId) ? 1 : 0 });
     }
-    return okResult({ queued: inboxAnalysis.enqueueRecent(200) });
+    return okResult({ queued: inboxAnalysis.enqueueRecent() });
   });
   ipcMain.handle(IPC.INBOX.QUOTE_ANALYZE, async (_e, messageId:number) => {
     if (!inquiryQuote) return failResult('报价分析服务未启动');
@@ -190,7 +191,7 @@ export function registerInboxIPC(networkAllowed: () => boolean = () => true) {
 }
 
 export function startInboxAnalysis(): void {
-  try { inboxAnalysis?.enqueueRecent(200); }
+  try { inboxAnalysis?.enqueueRecent(); }
   catch (error) { Log.warn('inbox.analysis', `启动回填失败: ${error instanceof Error ? error.message : String(error)}`); }
 }
 
@@ -201,6 +202,7 @@ export function cleanupInboxIPC() {
   inboxAnalysis = null;
   inquiryQuote = null;
   if (inboxAnalysisNotifyTimer) { clearTimeout(inboxAnalysisNotifyTimer); inboxAnalysisNotifyTimer = null; }
+  void closeSharedImapClients();
 }
 
 /** Suspend future automatic sends when the center becomes unavailable; in-flight SMTP may finish. */

@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SettingsPage } from '../../src/renderer/pages/settings/SettingsPage';
+import { EMPTY_UPDATE_STATE, type UpdateState } from '../../src/renderer/lib/update-status';
 
 vi.mock('../../src/renderer/components/RichTextEditor', () => ({
   RichTextEditor: ({ value, onChange }: { value?: string; onChange?: (value: string) => void }) => (
@@ -15,6 +16,7 @@ describe('mail account settings renderer', () => {
   let root: Root;
   let host: HTMLDivElement;
   let invoke: ReturnType<typeof vi.fn>;
+  let updateStatus: UpdateState;
   const account = {
     id: 9,
     email: 'detected@example.invalid',
@@ -37,6 +39,7 @@ describe('mail account settings renderer', () => {
   const flush = () => new Promise(resolve => setTimeout(resolve, 80));
 
   beforeEach(() => {
+    updateStatus = EMPTY_UPDATE_STATE;
     (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }) });
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} });
@@ -46,6 +49,7 @@ describe('mail account settings renderer', () => {
       if (channel === 'accounts:upsert') return { success: true, data: { ...account, email: 'corrected@example.invalid' } };
       if (channel === 'ai:endpointStatus') return { success: true, data: { profiles: [], endpoint: { hasBaseUrl: false, hasKey: false } } };
       if (channel === 'system:appVersion') return { success: true, data: 'test' };
+      if (channel === 'update:status') return { success: true, data: updateStatus };
       return { success: true, data: [] };
     });
     Object.defineProperty(window, 'api', { configurable: true, value: { invoke, on: () => () => {} } });
@@ -95,5 +99,19 @@ describe('mail account settings renderer', () => {
       imapHost: 'imap.example.invalid',
     }));
     expect(invoke.mock.calls.find(call => call[0] === 'accounts:upsert')?.[1]).not.toHaveProperty('password');
+  });
+
+  it('shows a pending update with release notes and a download action', async () => {
+    updateStatus = {
+      ...EMPTY_UPDATE_STATE, phase: 'available', currentVersion: '0.1.0', version: '9.9.9',
+      notes: '修复更新速度与差分下载回退问题', releaseDate: '2026-11-26T00:00:00.000Z',
+    };
+    await mount();
+    expect(document.body.textContent).toContain('发现新版本 v9.9.9');
+    expect(document.body.textContent).toContain('修复更新速度与差分下载回退问题');
+    const download = Array.from(document.querySelectorAll('button')).find(button => button.textContent?.includes('下载 v9.9.9'));
+    expect(download).toBeTruthy();
+    await act(async () => { download!.dispatchEvent(new MouseEvent('click', { bubbles: true })); await flush(); });
+    expect(invoke).toHaveBeenCalledWith('update:download');
   });
 });
