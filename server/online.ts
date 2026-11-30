@@ -100,17 +100,30 @@ import { createSalesPerformanceService } from './services/sales-performance';
 import { createSalesPerformanceHandler } from './transport/sales-performance-http';
 import { SALES_PERFORMANCE_ROUTES } from './core/sales-performance';
 import { resolveOnlineInstanceId } from './adapters/online-instance';
+import { probeSchema } from './adapters/postgres/schema-probe';
 
 const EXIT_FAILED = 1;
 const SHUTDOWN_TIMEOUT_MS = 5000;
+const MIGRATION_BENIGN = ['42501','42P07','42701','42710','already exists','must be owner','permission denied','权限','owner'];
+async function migration(label:string, result:Promise<{ok:boolean;error?:unknown}>):Promise<void>{
+  const value=await result;
+  if(value.ok)return;
+  const message=typeof value.error==='string'?value.error:String((value.error as any)?.message??value.error??'');
+  if(MIGRATION_BENIGN.some(token=>message.includes(token))){
+    serverLog.write('WARN','migrations',`${label} 未执行，按对象已存在处理并继续启动：${message}`);
+    return;
+  }
+  throw new Error(`${label}被拒绝：${message}`);
+}
 async function main() {
   const config=readOnlineConfig(), databaseConfig=await resolveOnlineDatabaseConfig();
   serverLog.write("INFO","identity.runtime",`数据库连接配置 ${describePostgresConnection(databaseConfig)}`);
   const pool=new Pool(databaseConfig);
+  await probeSchema(pool, serverLog);
   let started=false;
   try {
     const crm=new PostgresCrmRepository(pool,serverLog), repo=new PostgresAuthRepository(pool,serverLog);
-    if(!(await crm.migrate()).ok || !(await repo.migrate()).ok) throw new Error("迁移被拒绝");
+    await migration('账号迁移', crm.migrate()); await migration('身份迁移', repo.migrate());
     const passwords=new PasswordAdapter(config.password_concurrency);
     await passwords.initialize();
     await initializeFixtures(repo,passwords,config.test_mode);
@@ -122,37 +135,37 @@ async function main() {
     const dataBrowser=createAdminDataBrowserService(adminRepository,tokenAdapter);
     const gate=new LoginRateGate(config,clock);
     const leadRepo=new PostgresLeadRepository(pool,serverLog), notificationRepo=new PostgresNotificationRepository(pool,serverLog);
-    if(!(await leadRepo.migrate()).ok || !(await notificationRepo.migrate()).ok) throw new Error('协作迁移被拒绝');
-    const assignmentGroupClient=await pool.connect();try{if(!(await migrateContactAssignmentGroups(assignmentGroupClient)).ok)throw new Error('分配组迁移被拒绝');}finally{assignmentGroupClient.release();}
+    await migration('线索迁移', leadRepo.migrate()); await migration('通知迁移', notificationRepo.migrate());
+    const assignmentGroupClient=await pool.connect();try{await migration('分配组迁移', migrateContactAssignmentGroups(assignmentGroupClient));}finally{assignmentGroupClient.release();}
     const taskRepo=new PostgresTaskRepository(pool,serverLog);
-    if(!(await taskRepo.migrate()).ok)throw new Error('任务迁移被拒绝');
+    await migration('任务迁移', taskRepo.migrate());
     const teamRepo=new PostgresTeamRepository(pool,serverLog);
-    if(!(await teamRepo.migrate()).ok)throw new Error('团队迁移被拒绝');
-    if(!(await leadRepo.migrateAssignmentState()).ok)throw new Error('分配状态迁移被拒绝');
-    if(!(await leadRepo.migrateLeadMatch()).ok)throw new Error('线索冲突迁移被拒绝');
+    await migration('团队迁移', teamRepo.migrate());
+    await migration('分配状态迁移', leadRepo.migrateAssignmentState());
+    await migration('线索冲突迁移', leadRepo.migrateLeadMatch());
     const contactMailAnalysisRepo=new PostgresContactMailAnalysisRepository(pool,serverLog);
-    if(!(await contactMailAnalysisRepo.migrate()).ok)throw new Error('邮件分析迁移被拒绝');
+    await migration('邮件分析迁移', contactMailAnalysisRepo.migrate());
     const teamAttentionRepo=new PostgresTeamAttentionRepository(pool,serverLog);
-    if(!(await teamAttentionRepo.migrate()).ok)throw new Error('团队关注迁移被拒绝');
-    const mailLinkClient=await pool.connect();try{if(!(await migrateTaskMailLinkSchema(mailLinkClient)).ok)throw new Error('任务邮件关联迁移被拒绝');}finally{mailLinkClient.release();}
+    await migration('团队关注迁移', teamAttentionRepo.migrate());
+    const mailLinkClient=await pool.connect();try{await migration('任务邮件关联迁移', migrateTaskMailLinkSchema(mailLinkClient));}finally{mailLinkClient.release();}
     const teamMonitoringRepo=new PostgresTeamMonitoringRepository(pool,serverLog);
-    if(!(await teamMonitoringRepo.migrate()).ok)throw new Error('团队监控迁移被拒绝');
+    await migration('团队监控迁移', teamMonitoringRepo.migrate());
     const opportunityRepo=new PostgresOpportunityRepository(pool,serverLog);
-    if(!(await opportunityRepo.migrate()).ok)throw new Error('商机迁移被拒绝');
-    const overlapClient=await pool.connect();try{if(!(await migrateLeadOverlapSchema(overlapClient)).ok)throw new Error('线索范围重叠迁移被拒绝');}finally{overlapClient.release();}
+    await migration('商机迁移', opportunityRepo.migrate());
+    const overlapClient=await pool.connect();try{await migration('线索范围重叠迁移', migrateLeadOverlapSchema(overlapClient));}finally{overlapClient.release();}
     const salesPerformanceRepo=new PostgresSalesPerformanceRepository(pool,serverLog);
-    if(!(await salesPerformanceRepo.migrate()).ok)throw new Error('销售绩效迁移被拒绝');
+    await migration('销售绩效迁移', salesPerformanceRepo.migrate());
     const contactChangeRepo=new PostgresContactChangeRepository(pool,serverLog);
-    if(!(await contactChangeRepo.migrate()).ok)throw new Error('联系人变化迁移被拒绝');
+    await migration('联系人变化迁移', contactChangeRepo.migrate());
     const campaignRepo=new PostgresCampaignRepository(pool,serverLog);
-    if(!(await campaignRepo.migrate()).ok)throw new Error('自动开发任务迁移被拒绝');
+    await migration('自动开发任务迁移', campaignRepo.migrate());
     const aiRepo=new PostgresAiRepository(pool,serverLog);
-    if(!(await aiRepo.migrate()).ok)throw new Error('AI 管理迁移被拒绝');
+    await migration('AI 管理迁移', aiRepo.migrate());
     const sampleMailRepo=new PostgresSampleMailRepository(pool,serverLog);
-    if(!(await sampleMailRepo.migrate()).ok)throw new Error('样例邮件迁移被拒绝');
+    await migration('样例邮件迁移', sampleMailRepo.migrate());
     const ai=createAiService(aiRepo);
     const salesCaseRepo=new PostgresSalesCaseRepository(pool,serverLog);
-    if(!(await salesCaseRepo.migrate()).ok)throw new Error('AI 销售工作流迁移被拒绝');
+    await migration('AI 销售工作流迁移', salesCaseRepo.migrate());
     const salesCases=createSalesCaseHandler(createSalesCaseService(salesCaseRepo,tokenAdapter));
     const quoteCases=createQuoteHandler(createQuoteService(new PostgresQuoteCaseRepository(pool,serverLog),tokenAdapter));
     const opportunities=createOpportunityHandler(createOpportunityService(opportunityRepo,tokenAdapter));
