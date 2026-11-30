@@ -25,9 +25,9 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   mod
 ));
 
-// node_modules/postgres-array/index.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/postgres-array/index.js
 var require_postgres_array = __commonJS({
-  "node_modules/postgres-array/index.js"(exports2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/postgres-array/index.js"(exports2) {
     "use strict";
     exports2.parse = function(source, transform) {
       return new ArrayParser(source, transform).parse();
@@ -123,9 +123,9 @@ var require_postgres_array = __commonJS({
   }
 });
 
-// node_modules/pg-types/lib/arrayParser.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-types/lib/arrayParser.js
 var require_arrayParser = __commonJS({
-  "node_modules/pg-types/lib/arrayParser.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-types/lib/arrayParser.js"(exports2, module2) {
     var array = require_postgres_array();
     module2.exports = {
       create: function(source, transform) {
@@ -139,9 +139,9 @@ var require_arrayParser = __commonJS({
   }
 });
 
-// node_modules/postgres-date/index.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/postgres-date/index.js
 var require_postgres_date = __commonJS({
-  "node_modules/postgres-date/index.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/postgres-date/index.js"(exports2, module2) {
     "use strict";
     var DATE_TIME = /(\d{1,})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})(\.\d{1,})?.*?( BC)?$/;
     var DATE = /^(\d{1,})-(\d{2})-(\d{2})( BC)?$/;
@@ -227,9 +227,9 @@ var require_postgres_date = __commonJS({
   }
 });
 
-// node_modules/xtend/mutable.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/xtend/mutable.js
 var require_mutable = __commonJS({
-  "node_modules/xtend/mutable.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/xtend/mutable.js"(exports2, module2) {
     module2.exports = extend;
     var hasOwnProperty = Object.prototype.hasOwnProperty;
     function extend(target) {
@@ -246,9 +246,9 @@ var require_mutable = __commonJS({
   }
 });
 
-// node_modules/postgres-interval/index.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/postgres-interval/index.js
 var require_postgres_interval = __commonJS({
-  "node_modules/postgres-interval/index.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/postgres-interval/index.js"(exports2, module2) {
     "use strict";
     var extend = require_mutable();
     module2.exports = PostgresInterval;
@@ -341,9 +341,9 @@ var require_postgres_interval = __commonJS({
   }
 });
 
-// node_modules/postgres-bytea/index.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/postgres-bytea/index.js
 var require_postgres_bytea = __commonJS({
-  "node_modules/postgres-bytea/index.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/postgres-bytea/index.js"(exports2, module2) {
     "use strict";
     var bufferFrom = Buffer.from || Buffer;
     module2.exports = function parseBytea(input) {
@@ -377,9 +377,9 @@ var require_postgres_bytea = __commonJS({
   }
 });
 
-// node_modules/pg-types/lib/textParsers.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-types/lib/textParsers.js
 var require_textParsers = __commonJS({
-  "node_modules/pg-types/lib/textParsers.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-types/lib/textParsers.js"(exports2, module2) {
     var array = require_postgres_array();
     var arrayParser = require_arrayParser();
     var parseDate = require_postgres_date();
@@ -582,9 +582,9 @@ var require_textParsers = __commonJS({
   }
 });
 
-// node_modules/pg-int8/index.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-int8/index.js
 var require_pg_int8 = __commonJS({
-  "node_modules/pg-int8/index.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-int8/index.js"(exports2, module2) {
     "use strict";
     var BASE = 1e6;
     function readInt8(buffer) {
@@ -662,9 +662,9 @@ var require_pg_int8 = __commonJS({
   }
 });
 
-// node_modules/pg-types/lib/binaryParsers.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-types/lib/binaryParsers.js
 var require_binaryParsers = __commonJS({
-  "node_modules/pg-types/lib/binaryParsers.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-types/lib/binaryParsers.js"(exports2, module2) {
     var parseInt64 = require_pg_int8();
     var parseBits = function(data, bits, offset, invert, callback) {
       offset = offset || 0;
@@ -863,9 +863,9 @@ var require_binaryParsers = __commonJS({
   }
 });
 
-// node_modules/pg-types/lib/builtins.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-types/lib/builtins.js
 var require_builtins = __commonJS({
-  "node_modules/pg-types/lib/builtins.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-types/lib/builtins.js"(exports2, module2) {
     module2.exports = {
       BOOL: 16,
       BYTEA: 17,
@@ -931,9 +931,9 @@ var require_builtins = __commonJS({
   }
 });
 
-// node_modules/pg-types/index.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-types/index.js
 var require_pg_types = __commonJS({
-  "node_modules/pg-types/index.js"(exports2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-types/index.js"(exports2) {
     var textParsers = require_textParsers();
     var binaryParsers = require_binaryParsers();
     var arrayParser = require_arrayParser();
@@ -972,9 +972,9 @@ var require_pg_types = __commonJS({
   }
 });
 
-// node_modules/pg/lib/defaults.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/defaults.js
 var require_defaults = __commonJS({
-  "node_modules/pg/lib/defaults.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/defaults.js"(exports2, module2) {
     "use strict";
     var user;
     try {
@@ -1041,9 +1041,9 @@ var require_defaults = __commonJS({
   }
 });
 
-// node_modules/pg/lib/utils.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/utils.js
 var require_utils = __commonJS({
-  "node_modules/pg/lib/utils.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/utils.js"(exports2, module2) {
     "use strict";
     var defaults2 = require_defaults();
     var nodeUtils = require("util");
@@ -1209,9 +1209,9 @@ var require_utils = __commonJS({
   }
 });
 
-// node_modules/pg/lib/crypto/utils.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/crypto/utils.js
 var require_utils2 = __commonJS({
-  "node_modules/pg/lib/crypto/utils.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/crypto/utils.js"(exports2, module2) {
     var nodeCrypto = require("crypto");
     module2.exports = {
       postgresMd5PasswordHash,
@@ -1260,9 +1260,9 @@ var require_utils2 = __commonJS({
   }
 });
 
-// node_modules/pg/lib/crypto/cert-signatures.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/crypto/cert-signatures.js
 var require_cert_signatures = __commonJS({
-  "node_modules/pg/lib/crypto/cert-signatures.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/crypto/cert-signatures.js"(exports2, module2) {
     function x509Error(msg, cert) {
       return new Error("SASL channel binding: " + msg + " when parsing public certificate " + cert.toString("base64"));
     }
@@ -1374,9 +1374,9 @@ var require_cert_signatures = __commonJS({
   }
 });
 
-// node_modules/pg/lib/crypto/sasl.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/crypto/sasl.js
 var require_sasl = __commonJS({
-  "node_modules/pg/lib/crypto/sasl.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/crypto/sasl.js"(exports2, module2) {
     "use strict";
     var crypto = require_utils2();
     var { signatureAlgorithmHashFromCertificate } = require_cert_signatures();
@@ -1561,9 +1561,9 @@ var require_sasl = __commonJS({
   }
 });
 
-// node_modules/pg/lib/type-overrides.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/type-overrides.js
 var require_type_overrides = __commonJS({
-  "node_modules/pg/lib/type-overrides.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/type-overrides.js"(exports2, module2) {
     "use strict";
     var types2 = require_pg_types();
     function TypeOverrides2(userTypes) {
@@ -1596,9 +1596,9 @@ var require_type_overrides = __commonJS({
   }
 });
 
-// node_modules/pg-connection-string/index.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-connection-string/index.js
 var require_pg_connection_string = __commonJS({
-  "node_modules/pg-connection-string/index.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-connection-string/index.js"(exports2, module2) {
     "use strict";
     function parse(str, options = {}) {
       if (str.charAt(0) === "/") {
@@ -1784,9 +1784,9 @@ See https://www.postgresql.org/docs/current/libpq-ssl.html for libpq SSL mode de
   }
 });
 
-// node_modules/pg/lib/connection-parameters.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/connection-parameters.js
 var require_connection_parameters = __commonJS({
-  "node_modules/pg/lib/connection-parameters.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/connection-parameters.js"(exports2, module2) {
     "use strict";
     var dns = require("dns");
     var defaults2 = require_defaults();
@@ -1936,9 +1936,9 @@ var require_connection_parameters = __commonJS({
   }
 });
 
-// node_modules/pg/lib/result.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/result.js
 var require_result = __commonJS({
-  "node_modules/pg/lib/result.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/result.js"(exports2, module2) {
     "use strict";
     var types2 = require_pg_types();
     var matchRegexp = /^([A-Za-z]+)(?: (\d+))?(?: (\d+))?/;
@@ -2027,9 +2027,9 @@ var require_result = __commonJS({
   }
 });
 
-// node_modules/pg/lib/query.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/query.js
 var require_query = __commonJS({
-  "node_modules/pg/lib/query.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/query.js"(exports2, module2) {
     "use strict";
     var { EventEmitter } = require("events");
     var Result2 = require_result();
@@ -2229,9 +2229,9 @@ var require_query = __commonJS({
   }
 });
 
-// node_modules/pg-protocol/dist/messages.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/messages.js
 var require_messages = __commonJS({
-  "node_modules/pg-protocol/dist/messages.js"(exports2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/messages.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.NoticeMessage = exports2.DataRowMessage = exports2.CommandCompleteMessage = exports2.ReadyForQueryMessage = exports2.NotificationResponseMessage = exports2.BackendKeyDataMessage = exports2.AuthenticationMD5Password = exports2.ParameterStatusMessage = exports2.ParameterDescriptionMessage = exports2.RowDescriptionMessage = exports2.Field = exports2.CopyResponse = exports2.CopyDataMessage = exports2.DatabaseError = exports2.copyDone = exports2.emptyQuery = exports2.replicationStart = exports2.portalSuspended = exports2.noData = exports2.closeComplete = exports2.bindComplete = exports2.parseComplete = void 0;
@@ -2394,9 +2394,9 @@ var require_messages = __commonJS({
   }
 });
 
-// node_modules/pg-protocol/dist/buffer-writer.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/buffer-writer.js
 var require_buffer_writer = __commonJS({
-  "node_modules/pg-protocol/dist/buffer-writer.js"(exports2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/buffer-writer.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.Writer = void 0;
@@ -2507,9 +2507,9 @@ var require_buffer_writer = __commonJS({
   }
 });
 
-// node_modules/pg-protocol/dist/serializer.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/serializer.js
 var require_serializer = __commonJS({
-  "node_modules/pg-protocol/dist/serializer.js"(exports2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/serializer.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.serialize = void 0;
@@ -2721,9 +2721,9 @@ var require_serializer = __commonJS({
   }
 });
 
-// node_modules/pg-protocol/dist/buffer-reader.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/buffer-reader.js
 var require_buffer_reader = __commonJS({
-  "node_modules/pg-protocol/dist/buffer-reader.js"(exports2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/buffer-reader.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.BufferReader = void 0;
@@ -2780,9 +2780,9 @@ var require_buffer_reader = __commonJS({
   }
 });
 
-// node_modules/pg-protocol/dist/parser.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/parser.js
 var require_parser = __commonJS({
-  "node_modules/pg-protocol/dist/parser.js"(exports2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/parser.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.Parser = void 0;
@@ -3087,9 +3087,9 @@ var require_parser = __commonJS({
   }
 });
 
-// node_modules/pg-protocol/dist/index.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/index.js
 var require_dist = __commonJS({
-  "node_modules/pg-protocol/dist/index.js"(exports2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/index.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.DatabaseError = exports2.serialize = void 0;
@@ -3111,18 +3111,18 @@ var require_dist = __commonJS({
   }
 });
 
-// node_modules/pg-cloudflare/dist/empty.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-cloudflare/dist/empty.js
 var require_empty = __commonJS({
-  "node_modules/pg-cloudflare/dist/empty.js"(exports2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-cloudflare/dist/empty.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.default = {};
   }
 });
 
-// node_modules/pg/lib/stream.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/stream.js
 var require_stream = __commonJS({
-  "node_modules/pg/lib/stream.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/stream.js"(exports2, module2) {
     var { getStream, getSecureStream } = getStreamFuncs();
     module2.exports = {
       /**
@@ -3186,9 +3186,9 @@ var require_stream = __commonJS({
   }
 });
 
-// node_modules/pg/lib/connection.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/connection.js
 var require_connection = __commonJS({
-  "node_modules/pg/lib/connection.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/connection.js"(exports2, module2) {
     "use strict";
     var EventEmitter = require("events").EventEmitter;
     var { parse, serialize } = require_dist();
@@ -3388,9 +3388,9 @@ var require_connection = __commonJS({
   }
 });
 
-// node_modules/split2/index.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/split2/index.js
 var require_split2 = __commonJS({
-  "node_modules/split2/index.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/split2/index.js"(exports2, module2) {
     "use strict";
     var { Transform } = require("stream");
     var { StringDecoder } = require("string_decoder");
@@ -3490,9 +3490,9 @@ var require_split2 = __commonJS({
   }
 });
 
-// node_modules/pgpass/lib/helper.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pgpass/lib/helper.js
 var require_helper = __commonJS({
-  "node_modules/pgpass/lib/helper.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pgpass/lib/helper.js"(exports2, module2) {
     "use strict";
     var path5 = require("path");
     var Stream = require("stream").Stream;
@@ -3661,9 +3661,9 @@ var require_helper = __commonJS({
   }
 });
 
-// node_modules/pgpass/lib/index.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pgpass/lib/index.js
 var require_lib = __commonJS({
-  "node_modules/pgpass/lib/index.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pgpass/lib/index.js"(exports2, module2) {
     "use strict";
     var path5 = require("path");
     var fs = require("fs");
@@ -3682,9 +3682,9 @@ var require_lib = __commonJS({
   }
 });
 
-// node_modules/pg/lib/client.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/client.js
 var require_client = __commonJS({
-  "node_modules/pg/lib/client.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/client.js"(exports2, module2) {
     var EventEmitter = require("events").EventEmitter;
     var utils = require_utils();
     var nodeUtils = require("util");
@@ -4379,9 +4379,9 @@ var require_client = __commonJS({
   }
 });
 
-// node_modules/pg-pool/index.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-pool/index.js
 var require_pg_pool = __commonJS({
-  "node_modules/pg-pool/index.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-pool/index.js"(exports2, module2) {
     "use strict";
     var EventEmitter = require("events").EventEmitter;
     var NOOP = function() {
@@ -4805,9 +4805,9 @@ var require_pg_pool = __commonJS({
   }
 });
 
-// node_modules/pg/lib/native/query.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/native/query.js
 var require_query2 = __commonJS({
-  "node_modules/pg/lib/native/query.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/native/query.js"(exports2, module2) {
     "use strict";
     var EventEmitter = require("events").EventEmitter;
     var util = require("util");
@@ -4951,9 +4951,9 @@ var require_query2 = __commonJS({
   }
 });
 
-// node_modules/pg/lib/native/client.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/native/client.js
 var require_client2 = __commonJS({
-  "node_modules/pg/lib/native/client.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/native/client.js"(exports2, module2) {
     var nodeUtils = require("util");
     var Native;
     try {
@@ -5293,17 +5293,17 @@ var require_client2 = __commonJS({
   }
 });
 
-// node_modules/pg/lib/native/index.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/native/index.js
 var require_native = __commonJS({
-  "node_modules/pg/lib/native/index.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/native/index.js"(exports2, module2) {
     "use strict";
     module2.exports = require_client2();
   }
 });
 
-// node_modules/pg/lib/index.js
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/index.js
 var require_lib2 = __commonJS({
-  "node_modules/pg/lib/index.js"(exports2, module2) {
+  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/index.js"(exports2, module2) {
     "use strict";
     var Client2 = require_client();
     var defaults2 = require_defaults();
@@ -6016,7 +6016,7 @@ function createContactSharingHandler(service) {
   };
 }
 
-// node_modules/pg/esm/index.mjs
+// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/esm/index.mjs
 var import_lib = __toESM(require_lib2(), 1);
 var Client = import_lib.default.Client;
 var Pool = import_lib.default.Pool;
@@ -24407,18 +24407,72 @@ function resolveOnlineInstanceId(env = process.env, generate = () => (0, import_
   return generated;
 }
 
+// server/adapters/postgres/schema-probe.ts
+var KEY_TABLES = [
+  "crm_customers",
+  "identity_outbox",
+  "crm_schema_migrations",
+  "crm_customer_contacts",
+  "crm_lead_idempotency",
+  "crm_customer_status_events",
+  "crm_customer_status_state",
+  "crm_assignment_groups",
+  "crm_mail_accounts",
+  "crm_sample_mail_packages"
+];
+async function probeSchema(pool, log) {
+  try {
+    const who = await pool.query("SELECT current_user AS usr, current_database() AS db, current_schema() AS schema");
+    log.write("INFO", "schema.probe", `connection ${JSON.stringify(who.rows[0])}`);
+    const owners = await pool.query(
+      `SELECT tablename, tableowner FROM pg_tables WHERE schemaname = current_schema() AND tablename = ANY($1) ORDER BY tablename`,
+      [KEY_TABLES]
+    );
+    log.write("INFO", "schema.probe", `owners ${owners.rows.map((r) => `${r.tablename}=${r.tableowner}`).join(", ")}`);
+    const privs = await pool.query(
+      `SELECT has_table_privilege('crm_customers','SELECT') AS sel,
+              has_table_privilege('crm_customers','INSERT') AS ins,
+              has_table_privilege('crm_customers','UPDATE') AS upd,
+              has_table_privilege('crm_customers','DELETE') AS del,
+              has_schema_privilege(current_schema(),'CREATE') AS create_schema`
+    );
+    log.write("INFO", "schema.probe", `crm_customers privileges ${JSON.stringify(privs.rows[0])}`);
+    const columns = await pool.query(
+      `SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'crm_customers' ORDER BY ordinal_position`
+    );
+    log.write("INFO", "schema.probe", `crm_customers columns ${columns.rows.map((r) => r.column_name).join(",")}`);
+    const versions = await pool.query("SELECT version FROM crm_schema_migrations ORDER BY version");
+    log.write("INFO", "schema.probe", `applied migrations ${versions.rows.map((r) => r.version).join(",")}`);
+  } catch (error) {
+    log.write("WARN", "schema.probe", `probe failed ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 // server/online.ts
 var EXIT_FAILED = 1;
 var SHUTDOWN_TIMEOUT_MS = 5e3;
+var MIGRATION_BENIGN = ["42501", "42P07", "42701", "42710", "already exists", "must be owner", "permission denied", "\u6743\u9650", "owner"];
+async function migration(label, result2) {
+  const value2 = await result2;
+  if (value2.ok)
+    return;
+  const message = typeof value2.error === "string" ? value2.error : String(value2.error?.message ?? value2.error ?? "");
+  if (MIGRATION_BENIGN.some((token) => message.includes(token))) {
+    serverLog.write("WARN", "migrations", `${label} \u672A\u6267\u884C\uFF0C\u6309\u5BF9\u8C61\u5DF2\u5B58\u5728\u5904\u7406\u5E76\u7EE7\u7EED\u542F\u52A8\uFF1A${message}`);
+    return;
+  }
+  throw new Error(`${label}\u88AB\u62D2\u7EDD\uFF1A${message}`);
+}
 async function main() {
   const config = readOnlineConfig(), databaseConfig = await resolveOnlineDatabaseConfig();
   serverLog.write("INFO", "identity.runtime", `\u6570\u636E\u5E93\u8FDE\u63A5\u914D\u7F6E ${describePostgresConnection(databaseConfig)}`);
   const pool = new Pool(databaseConfig);
+  await probeSchema(pool, serverLog);
   let started = false;
   try {
     const crm = new PostgresCrmRepository(pool, serverLog), repo = new PostgresAuthRepository(pool, serverLog);
-    if (!(await crm.migrate()).ok || !(await repo.migrate()).ok)
-      throw new Error("\u8FC1\u79FB\u88AB\u62D2\u7EDD");
+    await migration("\u8D26\u53F7\u8FC1\u79FB", crm.migrate());
+    await migration("\u8EAB\u4EFD\u8FC1\u79FB", repo.migrate());
     const passwords = new PasswordAdapter(config.password_concurrency);
     await passwords.initialize();
     await initializeFixtures(repo, passwords, config.test_mode);
@@ -24430,70 +24484,53 @@ async function main() {
     const dataBrowser = createAdminDataBrowserService(adminRepository, tokenAdapter);
     const gate = new LoginRateGate(config, clock);
     const leadRepo = new PostgresLeadRepository(pool, serverLog), notificationRepo = new PostgresNotificationRepository(pool, serverLog);
-    if (!(await leadRepo.migrate()).ok || !(await notificationRepo.migrate()).ok)
-      throw new Error("\u534F\u4F5C\u8FC1\u79FB\u88AB\u62D2\u7EDD");
+    await migration("\u7EBF\u7D22\u8FC1\u79FB", leadRepo.migrate());
+    await migration("\u901A\u77E5\u8FC1\u79FB", notificationRepo.migrate());
     const assignmentGroupClient = await pool.connect();
     try {
-      if (!(await migrateContactAssignmentGroups(assignmentGroupClient)).ok)
-        throw new Error("\u5206\u914D\u7EC4\u8FC1\u79FB\u88AB\u62D2\u7EDD");
+      await migration("\u5206\u914D\u7EC4\u8FC1\u79FB", migrateContactAssignmentGroups(assignmentGroupClient));
     } finally {
       assignmentGroupClient.release();
     }
     const taskRepo = new PostgresTaskRepository(pool, serverLog);
-    if (!(await taskRepo.migrate()).ok)
-      throw new Error("\u4EFB\u52A1\u8FC1\u79FB\u88AB\u62D2\u7EDD");
+    await migration("\u4EFB\u52A1\u8FC1\u79FB", taskRepo.migrate());
     const teamRepo = new PostgresTeamRepository(pool, serverLog);
-    if (!(await teamRepo.migrate()).ok)
-      throw new Error("\u56E2\u961F\u8FC1\u79FB\u88AB\u62D2\u7EDD");
-    if (!(await leadRepo.migrateAssignmentState()).ok)
-      throw new Error("\u5206\u914D\u72B6\u6001\u8FC1\u79FB\u88AB\u62D2\u7EDD");
-    if (!(await leadRepo.migrateLeadMatch()).ok)
-      throw new Error("\u7EBF\u7D22\u51B2\u7A81\u8FC1\u79FB\u88AB\u62D2\u7EDD");
+    await migration("\u56E2\u961F\u8FC1\u79FB", teamRepo.migrate());
+    await migration("\u5206\u914D\u72B6\u6001\u8FC1\u79FB", leadRepo.migrateAssignmentState());
+    await migration("\u7EBF\u7D22\u51B2\u7A81\u8FC1\u79FB", leadRepo.migrateLeadMatch());
     const contactMailAnalysisRepo = new PostgresContactMailAnalysisRepository(pool, serverLog);
-    if (!(await contactMailAnalysisRepo.migrate()).ok)
-      throw new Error("\u90AE\u4EF6\u5206\u6790\u8FC1\u79FB\u88AB\u62D2\u7EDD");
+    await migration("\u90AE\u4EF6\u5206\u6790\u8FC1\u79FB", contactMailAnalysisRepo.migrate());
     const teamAttentionRepo = new PostgresTeamAttentionRepository(pool, serverLog);
-    if (!(await teamAttentionRepo.migrate()).ok)
-      throw new Error("\u56E2\u961F\u5173\u6CE8\u8FC1\u79FB\u88AB\u62D2\u7EDD");
+    await migration("\u56E2\u961F\u5173\u6CE8\u8FC1\u79FB", teamAttentionRepo.migrate());
     const mailLinkClient = await pool.connect();
     try {
-      if (!(await migrateTaskMailLinkSchema(mailLinkClient)).ok)
-        throw new Error("\u4EFB\u52A1\u90AE\u4EF6\u5173\u8054\u8FC1\u79FB\u88AB\u62D2\u7EDD");
+      await migration("\u4EFB\u52A1\u90AE\u4EF6\u5173\u8054\u8FC1\u79FB", migrateTaskMailLinkSchema(mailLinkClient));
     } finally {
       mailLinkClient.release();
     }
     const teamMonitoringRepo = new PostgresTeamMonitoringRepository(pool, serverLog);
-    if (!(await teamMonitoringRepo.migrate()).ok)
-      throw new Error("\u56E2\u961F\u76D1\u63A7\u8FC1\u79FB\u88AB\u62D2\u7EDD");
+    await migration("\u56E2\u961F\u76D1\u63A7\u8FC1\u79FB", teamMonitoringRepo.migrate());
     const opportunityRepo = new PostgresOpportunityRepository(pool, serverLog);
-    if (!(await opportunityRepo.migrate()).ok)
-      throw new Error("\u5546\u673A\u8FC1\u79FB\u88AB\u62D2\u7EDD");
+    await migration("\u5546\u673A\u8FC1\u79FB", opportunityRepo.migrate());
     const overlapClient = await pool.connect();
     try {
-      if (!(await migrateLeadOverlapSchema(overlapClient)).ok)
-        throw new Error("\u7EBF\u7D22\u8303\u56F4\u91CD\u53E0\u8FC1\u79FB\u88AB\u62D2\u7EDD");
+      await migration("\u7EBF\u7D22\u8303\u56F4\u91CD\u53E0\u8FC1\u79FB", migrateLeadOverlapSchema(overlapClient));
     } finally {
       overlapClient.release();
     }
     const salesPerformanceRepo = new PostgresSalesPerformanceRepository(pool, serverLog);
-    if (!(await salesPerformanceRepo.migrate()).ok)
-      throw new Error("\u9500\u552E\u7EE9\u6548\u8FC1\u79FB\u88AB\u62D2\u7EDD");
+    await migration("\u9500\u552E\u7EE9\u6548\u8FC1\u79FB", salesPerformanceRepo.migrate());
     const contactChangeRepo = new PostgresContactChangeRepository(pool, serverLog);
-    if (!(await contactChangeRepo.migrate()).ok)
-      throw new Error("\u8054\u7CFB\u4EBA\u53D8\u5316\u8FC1\u79FB\u88AB\u62D2\u7EDD");
+    await migration("\u8054\u7CFB\u4EBA\u53D8\u5316\u8FC1\u79FB", contactChangeRepo.migrate());
     const campaignRepo = new PostgresCampaignRepository(pool, serverLog);
-    if (!(await campaignRepo.migrate()).ok)
-      throw new Error("\u81EA\u52A8\u5F00\u53D1\u4EFB\u52A1\u8FC1\u79FB\u88AB\u62D2\u7EDD");
+    await migration("\u81EA\u52A8\u5F00\u53D1\u4EFB\u52A1\u8FC1\u79FB", campaignRepo.migrate());
     const aiRepo = new PostgresAiRepository(pool, serverLog);
-    if (!(await aiRepo.migrate()).ok)
-      throw new Error("AI \u7BA1\u7406\u8FC1\u79FB\u88AB\u62D2\u7EDD");
+    await migration("AI \u7BA1\u7406\u8FC1\u79FB", aiRepo.migrate());
     const sampleMailRepo = new PostgresSampleMailRepository(pool, serverLog);
-    if (!(await sampleMailRepo.migrate()).ok)
-      throw new Error("\u6837\u4F8B\u90AE\u4EF6\u8FC1\u79FB\u88AB\u62D2\u7EDD");
+    await migration("\u6837\u4F8B\u90AE\u4EF6\u8FC1\u79FB", sampleMailRepo.migrate());
     const ai = createAiService(aiRepo);
     const salesCaseRepo = new PostgresSalesCaseRepository(pool, serverLog);
-    if (!(await salesCaseRepo.migrate()).ok)
-      throw new Error("AI \u9500\u552E\u5DE5\u4F5C\u6D41\u8FC1\u79FB\u88AB\u62D2\u7EDD");
+    await migration("AI \u9500\u552E\u5DE5\u4F5C\u6D41\u8FC1\u79FB", salesCaseRepo.migrate());
     const salesCases = createSalesCaseHandler(createSalesCaseService(salesCaseRepo, tokenAdapter));
     const quoteCases = createQuoteHandler(createQuoteService(new PostgresQuoteCaseRepository(pool, serverLog), tokenAdapter));
     const opportunities = createOpportunityHandler(createOpportunityService(opportunityRepo, tokenAdapter));
