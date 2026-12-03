@@ -25,9 +25,9 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   mod
 ));
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/postgres-array/index.js
+// node_modules/postgres-array/index.js
 var require_postgres_array = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/postgres-array/index.js"(exports2) {
+  "node_modules/postgres-array/index.js"(exports2) {
     "use strict";
     exports2.parse = function(source, transform) {
       return new ArrayParser(source, transform).parse();
@@ -123,9 +123,9 @@ var require_postgres_array = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-types/lib/arrayParser.js
+// node_modules/pg-types/lib/arrayParser.js
 var require_arrayParser = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-types/lib/arrayParser.js"(exports2, module2) {
+  "node_modules/pg-types/lib/arrayParser.js"(exports2, module2) {
     var array = require_postgres_array();
     module2.exports = {
       create: function(source, transform) {
@@ -139,12 +139,12 @@ var require_arrayParser = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/postgres-date/index.js
+// node_modules/postgres-date/index.js
 var require_postgres_date = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/postgres-date/index.js"(exports2, module2) {
+  "node_modules/postgres-date/index.js"(exports2, module2) {
     "use strict";
     var DATE_TIME = /(\d{1,})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})(\.\d{1,})?.*?( BC)?$/;
-    var DATE = /^(\d{1,})-(\d{2})-(\d{2})( BC)?$/;
+    var DATE2 = /^(\d{1,})-(\d{2})-(\d{2})( BC)?$/;
     var TIME_ZONE = /([Z+-])(\d{2})?:?(\d{2})?:?(\d{2})?/;
     var INFINITY = /^-?infinity$/;
     module2.exports = function parseDate(isoDate) {
@@ -161,7 +161,7 @@ var require_postgres_date = __commonJS({
         year = bcYearToNegativeYear(year);
       }
       var month = parseInt(matches[2], 10) - 1;
-      var day = matches[3];
+      var day2 = matches[3];
       var hour = parseInt(matches[4], 10);
       var minute = parseInt(matches[5], 10);
       var second = parseInt(matches[6], 10);
@@ -170,7 +170,7 @@ var require_postgres_date = __commonJS({
       var date;
       var offset = timeZoneOffset(isoDate);
       if (offset != null) {
-        date = new Date(Date.UTC(year, month, day, hour, minute, second, ms));
+        date = new Date(Date.UTC(year, month, day2, hour, minute, second, ms));
         if (is0To99(year)) {
           date.setUTCFullYear(year);
         }
@@ -178,7 +178,7 @@ var require_postgres_date = __commonJS({
           date.setTime(date.getTime() - offset);
         }
       } else {
-        date = new Date(year, month, day, hour, minute, second, ms);
+        date = new Date(year, month, day2, hour, minute, second, ms);
         if (is0To99(year)) {
           date.setFullYear(year);
         }
@@ -186,7 +186,7 @@ var require_postgres_date = __commonJS({
       return date;
     };
     function getDate(isoDate) {
-      var matches = DATE.exec(isoDate);
+      var matches = DATE2.exec(isoDate);
       if (!matches) {
         return;
       }
@@ -196,8 +196,8 @@ var require_postgres_date = __commonJS({
         year = bcYearToNegativeYear(year);
       }
       var month = parseInt(matches[2], 10) - 1;
-      var day = matches[3];
-      var date = new Date(year, month, day);
+      var day2 = matches[3];
+      var date = new Date(year, month, day2);
       if (is0To99(year)) {
         date.setFullYear(year);
       }
@@ -221,15 +221,15 @@ var require_postgres_date = __commonJS({
     function bcYearToNegativeYear(year) {
       return -(year - 1);
     }
-    function is0To99(num) {
-      return num >= 0 && num < 100;
+    function is0To99(num2) {
+      return num2 >= 0 && num2 < 100;
     }
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/xtend/mutable.js
+// node_modules/xtend/mutable.js
 var require_mutable = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/xtend/mutable.js"(exports2, module2) {
+  "node_modules/xtend/mutable.js"(exports2, module2) {
     module2.exports = extend;
     var hasOwnProperty = Object.prototype.hasOwnProperty;
     function extend(target) {
@@ -246,9 +246,9 @@ var require_mutable = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/postgres-interval/index.js
+// node_modules/postgres-interval/index.js
 var require_postgres_interval = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/postgres-interval/index.js"(exports2, module2) {
+  "node_modules/postgres-interval/index.js"(exports2, module2) {
     "use strict";
     var extend = require_mutable();
     module2.exports = PostgresInterval;
@@ -341,9 +341,9 @@ var require_postgres_interval = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/postgres-bytea/index.js
+// node_modules/postgres-bytea/index.js
 var require_postgres_bytea = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/postgres-bytea/index.js"(exports2, module2) {
+  "node_modules/postgres-bytea/index.js"(exports2, module2) {
     "use strict";
     var bufferFrom = Buffer.from || Buffer;
     module2.exports = function parseBytea(input) {
@@ -377,9 +377,9 @@ var require_postgres_bytea = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-types/lib/textParsers.js
+// node_modules/pg-types/lib/textParsers.js
 var require_textParsers = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-types/lib/textParsers.js"(exports2, module2) {
+  "node_modules/pg-types/lib/textParsers.js"(exports2, module2) {
     var array = require_postgres_array();
     var arrayParser = require_arrayParser();
     var parseDate = require_postgres_date();
@@ -582,11 +582,11 @@ var require_textParsers = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-int8/index.js
+// node_modules/pg-int8/index.js
 var require_pg_int8 = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-int8/index.js"(exports2, module2) {
+  "node_modules/pg-int8/index.js"(exports2, module2) {
     "use strict";
-    var BASE = 1e6;
+    var BASE2 = 1e6;
     function readInt8(buffer) {
       var high = buffer.readInt32BE(0);
       var low = buffer.readUInt32BE(4);
@@ -604,11 +604,11 @@ var require_pg_int8 = __commonJS({
       var l;
       var i;
       {
-        carry = high % BASE;
-        high = high / BASE >>> 0;
+        carry = high % BASE2;
+        high = high / BASE2 >>> 0;
         t = 4294967296 * carry + low;
-        low = t / BASE >>> 0;
-        digits = "" + (t - BASE * low);
+        low = t / BASE2 >>> 0;
+        digits = "" + (t - BASE2 * low);
         if (low === 0 && high === 0) {
           return sign2 + digits + result2;
         }
@@ -620,11 +620,11 @@ var require_pg_int8 = __commonJS({
         result2 = pad + digits + result2;
       }
       {
-        carry = high % BASE;
-        high = high / BASE >>> 0;
+        carry = high % BASE2;
+        high = high / BASE2 >>> 0;
         t = 4294967296 * carry + low;
-        low = t / BASE >>> 0;
-        digits = "" + (t - BASE * low);
+        low = t / BASE2 >>> 0;
+        digits = "" + (t - BASE2 * low);
         if (low === 0 && high === 0) {
           return sign2 + digits + result2;
         }
@@ -636,11 +636,11 @@ var require_pg_int8 = __commonJS({
         result2 = pad + digits + result2;
       }
       {
-        carry = high % BASE;
-        high = high / BASE >>> 0;
+        carry = high % BASE2;
+        high = high / BASE2 >>> 0;
         t = 4294967296 * carry + low;
-        low = t / BASE >>> 0;
-        digits = "" + (t - BASE * low);
+        low = t / BASE2 >>> 0;
+        digits = "" + (t - BASE2 * low);
         if (low === 0 && high === 0) {
           return sign2 + digits + result2;
         }
@@ -652,9 +652,9 @@ var require_pg_int8 = __commonJS({
         result2 = pad + digits + result2;
       }
       {
-        carry = high % BASE;
+        carry = high % BASE2;
         t = 4294967296 * carry + low;
-        digits = "" + t % BASE;
+        digits = "" + t % BASE2;
         return sign2 + digits + result2;
       }
     }
@@ -662,9 +662,9 @@ var require_pg_int8 = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-types/lib/binaryParsers.js
+// node_modules/pg-types/lib/binaryParsers.js
 var require_binaryParsers = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-types/lib/binaryParsers.js"(exports2, module2) {
+  "node_modules/pg-types/lib/binaryParsers.js"(exports2, module2) {
     var parseInt64 = require_pg_int8();
     var parseBits = function(data, bits, offset, invert, callback) {
       offset = offset || 0;
@@ -863,9 +863,9 @@ var require_binaryParsers = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-types/lib/builtins.js
+// node_modules/pg-types/lib/builtins.js
 var require_builtins = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-types/lib/builtins.js"(exports2, module2) {
+  "node_modules/pg-types/lib/builtins.js"(exports2, module2) {
     module2.exports = {
       BOOL: 16,
       BYTEA: 17,
@@ -931,9 +931,9 @@ var require_builtins = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-types/index.js
+// node_modules/pg-types/index.js
 var require_pg_types = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-types/index.js"(exports2) {
+  "node_modules/pg-types/index.js"(exports2) {
     var textParsers = require_textParsers();
     var binaryParsers = require_binaryParsers();
     var arrayParser = require_arrayParser();
@@ -972,9 +972,9 @@ var require_pg_types = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/defaults.js
+// node_modules/pg/lib/defaults.js
 var require_defaults = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/defaults.js"(exports2, module2) {
+  "node_modules/pg/lib/defaults.js"(exports2, module2) {
     "use strict";
     var user;
     try {
@@ -1041,9 +1041,9 @@ var require_defaults = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/utils.js
+// node_modules/pg/lib/utils.js
 var require_utils = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/utils.js"(exports2, module2) {
+  "node_modules/pg/lib/utils.js"(exports2, module2) {
     "use strict";
     var defaults2 = require_defaults();
     var nodeUtils = require("util");
@@ -1169,20 +1169,20 @@ var require_utils = __commonJS({
       }
       return Object.defineProperties(Object.create(Object.getPrototypeOf(config)), Object.getOwnPropertyDescriptors(config));
     }
-    var escapeIdentifier2 = function(str) {
-      return '"' + str.replace(/"/g, '""') + '"';
+    var escapeIdentifier2 = function(str2) {
+      return '"' + str2.replace(/"/g, '""') + '"';
     };
-    var escapeLiteral2 = function(str) {
+    var escapeLiteral2 = function(str2) {
       let hasBackslash = false;
       let escaped = "'";
-      if (str == null) {
+      if (str2 == null) {
         return "''";
       }
-      if (typeof str !== "string") {
+      if (typeof str2 !== "string") {
         return "''";
       }
-      for (let i = 0; i < str.length; i++) {
-        const c = str[i];
+      for (let i = 0; i < str2.length; i++) {
+        const c = str2[i];
         if (c === "'") {
           escaped += c + c;
         } else if (c === "\\") {
@@ -1209,9 +1209,9 @@ var require_utils = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/crypto/utils.js
+// node_modules/pg/lib/crypto/utils.js
 var require_utils2 = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/crypto/utils.js"(exports2, module2) {
+  "node_modules/pg/lib/crypto/utils.js"(exports2, module2) {
     var nodeCrypto = require("crypto");
     module2.exports = {
       postgresMd5PasswordHash,
@@ -1233,8 +1233,8 @@ var require_utils2 = __commonJS({
         return nodeCrypto.createHash("md5").update(string2, "utf-8").digest("hex");
       } catch (e) {
         const data = typeof string2 === "string" ? textEncoder.encode(string2) : string2;
-        const hash = await subtleCrypto.digest("MD5", data);
-        return Array.from(new Uint8Array(hash)).map((b) => b.toString(16).padStart(2, "0")).join("");
+        const hash2 = await subtleCrypto.digest("MD5", data);
+        return Array.from(new Uint8Array(hash2)).map((b) => b.toString(16).padStart(2, "0")).join("");
       }
     }
     async function postgresMd5PasswordHash(user, password, salt) {
@@ -1242,11 +1242,11 @@ var require_utils2 = __commonJS({
       const outer = await md5(Buffer.concat([Buffer.from(inner), salt]));
       return "md5" + outer;
     }
-    async function sha256(text18) {
-      return await subtleCrypto.digest("SHA-256", text18);
+    async function sha256(text21) {
+      return await subtleCrypto.digest("SHA-256", text21);
     }
-    async function hashByName(hashName, text18) {
-      return await subtleCrypto.digest(hashName, text18);
+    async function hashByName(hashName, text21) {
+      return await subtleCrypto.digest(hashName, text21);
     }
     async function hmacSha256(keyBuffer, msg) {
       const key2 = await subtleCrypto.importKey("raw", keyBuffer, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -1260,9 +1260,9 @@ var require_utils2 = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/crypto/cert-signatures.js
+// node_modules/pg/lib/crypto/cert-signatures.js
 var require_cert_signatures = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/crypto/cert-signatures.js"(exports2, module2) {
+  "node_modules/pg/lib/crypto/cert-signatures.js"(exports2, module2) {
     function x509Error(msg, cert) {
       return new Error("SASL channel binding: " + msg + " when parsing public certificate " + cert.toString("base64"));
     }
@@ -1374,9 +1374,9 @@ var require_cert_signatures = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/crypto/sasl.js
+// node_modules/pg/lib/crypto/sasl.js
 var require_sasl = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/crypto/sasl.js"(exports2, module2) {
+  "node_modules/pg/lib/crypto/sasl.js"(exports2, module2) {
     "use strict";
     var crypto = require_utils2();
     var { signatureAlgorithmHashFromCertificate } = require_cert_signatures();
@@ -1470,21 +1470,21 @@ var require_sasl = __commonJS({
         throw new Error("SASL: SCRAM-SERVER-FINAL-MESSAGE: server signature does not match");
       }
     }
-    function isPrintableChars(text18) {
-      if (typeof text18 !== "string") {
+    function isPrintableChars(text21) {
+      if (typeof text21 !== "string") {
         throw new TypeError("SASL: text must be a string");
       }
-      return text18.split("").map((_, i) => text18.charCodeAt(i)).every((c) => c >= 33 && c <= 43 || c >= 45 && c <= 126);
+      return text21.split("").map((_, i) => text21.charCodeAt(i)).every((c) => c >= 33 && c <= 43 || c >= 45 && c <= 126);
     }
-    function isBase64(text18) {
-      return /^(?:[a-zA-Z0-9+/]{4})*(?:[a-zA-Z0-9+/]{2}==|[a-zA-Z0-9+/]{3}=)?$/.test(text18);
+    function isBase64(text21) {
+      return /^(?:[a-zA-Z0-9+/]{4})*(?:[a-zA-Z0-9+/]{2}==|[a-zA-Z0-9+/]{3}=)?$/.test(text21);
     }
-    function parseAttributePairs(text18) {
-      if (typeof text18 !== "string") {
+    function parseAttributePairs(text21) {
+      if (typeof text21 !== "string") {
         throw new TypeError("SASL: attribute pairs text must be a string");
       }
       return new Map(
-        text18.split(",").map((attrValue) => {
+        text21.split(",").map((attrValue) => {
           if (!/^.=/.test(attrValue)) {
             throw new Error("SASL: Invalid attribute pair entry");
           }
@@ -1561,9 +1561,9 @@ var require_sasl = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/type-overrides.js
+// node_modules/pg/lib/type-overrides.js
 var require_type_overrides = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/type-overrides.js"(exports2, module2) {
+  "node_modules/pg/lib/type-overrides.js"(exports2, module2) {
     "use strict";
     var types2 = require_pg_types();
     function TypeOverrides2(userTypes) {
@@ -1596,26 +1596,26 @@ var require_type_overrides = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-connection-string/index.js
+// node_modules/pg-connection-string/index.js
 var require_pg_connection_string = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-connection-string/index.js"(exports2, module2) {
+  "node_modules/pg-connection-string/index.js"(exports2, module2) {
     "use strict";
-    function parse(str, options = {}) {
-      if (str.charAt(0) === "/") {
-        const config2 = str.split(" ");
+    function parse(str2, options = {}) {
+      if (str2.charAt(0) === "/") {
+        const config2 = str2.split(" ");
         return { host: config2[0], database: config2[1] };
       }
       const config = /* @__PURE__ */ Object.create(null);
       let result2;
       let dummyHost = false;
-      if (/ |%[^a-f0-9]|%[a-f0-9][^a-f0-9]/i.test(str)) {
-        str = encodeURI(str).replace(/%25(\d\d)/g, "%$1");
+      if (/ |%[^a-f0-9]|%[a-f0-9][^a-f0-9]/i.test(str2)) {
+        str2 = encodeURI(str2).replace(/%25(\d\d)/g, "%$1");
       }
       try {
         try {
-          result2 = new URL(str, "postgres://base");
+          result2 = new URL(str2, "postgres://base");
         } catch (e) {
-          result2 = new URL(str.replace("@/", "@___DUMMY___/"), "postgres://base");
+          result2 = new URL(str2.replace("@/", "@___DUMMY___/"), "postgres://base");
           dummyHost = true;
         }
       } catch (err) {
@@ -1761,8 +1761,8 @@ var require_pg_connection_string = __commonJS({
       }, /* @__PURE__ */ Object.create(null));
       return poolConfig;
     }
-    function parseIntoClientConfig(str) {
-      return toClientConfig(parse(str));
+    function parseIntoClientConfig(str2) {
+      return toClientConfig(parse(str2));
     }
     function deprecatedSslModeWarning(sslmode) {
       if (!deprecatedSslModeWarning.warned && typeof process !== "undefined" && process.emitWarning) {
@@ -1784,9 +1784,9 @@ See https://www.postgresql.org/docs/current/libpq-ssl.html for libpq SSL mode de
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/connection-parameters.js
+// node_modules/pg/lib/connection-parameters.js
 var require_connection_parameters = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/connection-parameters.js"(exports2, module2) {
+  "node_modules/pg/lib/connection-parameters.js"(exports2, module2) {
     "use strict";
     var dns = require("dns");
     var defaults2 = require_defaults();
@@ -1936,9 +1936,9 @@ var require_connection_parameters = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/result.js
+// node_modules/pg/lib/result.js
 var require_result = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/result.js"(exports2, module2) {
+  "node_modules/pg/lib/result.js"(exports2, module2) {
     "use strict";
     var types2 = require_pg_types();
     var matchRegexp = /^([A-Za-z]+)(?: (\d+))?(?: (\d+))?/;
@@ -2027,9 +2027,9 @@ var require_result = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/query.js
+// node_modules/pg/lib/query.js
 var require_query = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/query.js"(exports2, module2) {
+  "node_modules/pg/lib/query.js"(exports2, module2) {
     "use strict";
     var { EventEmitter } = require("events");
     var Result2 = require_result();
@@ -2229,9 +2229,9 @@ var require_query = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/messages.js
+// node_modules/pg-protocol/dist/messages.js
 var require_messages = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/messages.js"(exports2) {
+  "node_modules/pg-protocol/dist/messages.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.NoticeMessage = exports2.DataRowMessage = exports2.CommandCompleteMessage = exports2.ReadyForQueryMessage = exports2.NotificationResponseMessage = exports2.BackendKeyDataMessage = exports2.AuthenticationMD5Password = exports2.ParameterStatusMessage = exports2.ParameterDescriptionMessage = exports2.RowDescriptionMessage = exports2.Field = exports2.CopyResponse = exports2.CopyDataMessage = exports2.DatabaseError = exports2.copyDone = exports2.emptyQuery = exports2.replicationStart = exports2.portalSuspended = exports2.noData = exports2.closeComplete = exports2.bindComplete = exports2.parseComplete = void 0;
@@ -2367,9 +2367,9 @@ var require_messages = __commonJS({
     };
     exports2.ReadyForQueryMessage = ReadyForQueryMessage;
     var CommandCompleteMessage = class {
-      constructor(length, text18) {
+      constructor(length, text21) {
         this.length = length;
-        this.text = text18;
+        this.text = text21;
         this.name = "commandComplete";
       }
     };
@@ -2394,9 +2394,9 @@ var require_messages = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/buffer-writer.js
+// node_modules/pg-protocol/dist/buffer-writer.js
 var require_buffer_writer = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/buffer-writer.js"(exports2) {
+  "node_modules/pg-protocol/dist/buffer-writer.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.Writer = void 0;
@@ -2416,18 +2416,18 @@ var require_buffer_writer = __commonJS({
           oldBuffer.copy(this.buffer, 0, 0, this.offset);
         }
       }
-      addInt32(num) {
+      addInt32(num2) {
         this.ensure(4);
-        this.buffer[this.offset++] = num >>> 24 & 255;
-        this.buffer[this.offset++] = num >>> 16 & 255;
-        this.buffer[this.offset++] = num >>> 8 & 255;
-        this.buffer[this.offset++] = num >>> 0 & 255;
+        this.buffer[this.offset++] = num2 >>> 24 & 255;
+        this.buffer[this.offset++] = num2 >>> 16 & 255;
+        this.buffer[this.offset++] = num2 >>> 8 & 255;
+        this.buffer[this.offset++] = num2 >>> 0 & 255;
         return this;
       }
-      addInt16(num) {
+      addInt16(num2) {
         this.ensure(2);
-        this.buffer[this.offset++] = num >>> 8 & 255;
-        this.buffer[this.offset++] = num >>> 0 & 255;
+        this.buffer[this.offset++] = num2 >>> 8 & 255;
+        this.buffer[this.offset++] = num2 >>> 0 & 255;
         return this;
       }
       addCString(string2) {
@@ -2507,9 +2507,9 @@ var require_buffer_writer = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/serializer.js
+// node_modules/pg-protocol/dist/serializer.js
 var require_serializer = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/serializer.js"(exports2) {
+  "node_modules/pg-protocol/dist/serializer.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.serialize = void 0;
@@ -2550,8 +2550,8 @@ var require_serializer = __commonJS({
         /* code.startup */
       );
     };
-    var query2 = (text18) => {
-      return writer.addCString(text18).flush(
+    var query2 = (text21) => {
+      return writer.addCString(text21).flush(
         81
         /* code.query */
       );
@@ -2668,8 +2668,8 @@ var require_serializer = __commonJS({
       return msg.name ? cstringMessage(68, `${msg.type}${msg.name || ""}`) : msg.type === "P" ? emptyDescribePortal : emptyDescribeStatement;
     };
     var close = (msg) => {
-      const text18 = `${msg.type}${msg.name || ""}`;
-      return cstringMessage(67, text18);
+      const text21 = `${msg.type}${msg.name || ""}`;
+      return cstringMessage(67, text21);
     };
     var copyData = (chunk) => {
       return writer.add(chunk).flush(
@@ -2721,9 +2721,9 @@ var require_serializer = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/buffer-reader.js
+// node_modules/pg-protocol/dist/buffer-reader.js
 var require_buffer_reader = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/buffer-reader.js"(exports2) {
+  "node_modules/pg-protocol/dist/buffer-reader.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.BufferReader = void 0;
@@ -2780,9 +2780,9 @@ var require_buffer_reader = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/parser.js
+// node_modules/pg-protocol/dist/parser.js
 var require_parser = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/parser.js"(exports2) {
+  "node_modules/pg-protocol/dist/parser.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.Parser = void 0;
@@ -2941,8 +2941,8 @@ var require_parser = __commonJS({
       return new messages_1.ReadyForQueryMessage(LATEINIT_LENGTH, status);
     };
     var parseCommandCompleteMessage = (reader) => {
-      const text18 = reader.cstring();
-      return new messages_1.CommandCompleteMessage(LATEINIT_LENGTH, text18);
+      const text21 = reader.cstring();
+      return new messages_1.CommandCompleteMessage(LATEINIT_LENGTH, text21);
     };
     var parseCopyData = (reader, length) => {
       const chunk = reader.bytes(length - 4);
@@ -3087,9 +3087,9 @@ var require_parser = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/index.js
+// node_modules/pg-protocol/dist/index.js
 var require_dist = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-protocol/dist/index.js"(exports2) {
+  "node_modules/pg-protocol/dist/index.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.DatabaseError = exports2.serialize = void 0;
@@ -3111,18 +3111,18 @@ var require_dist = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-cloudflare/dist/empty.js
+// node_modules/pg-cloudflare/dist/empty.js
 var require_empty = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-cloudflare/dist/empty.js"(exports2) {
+  "node_modules/pg-cloudflare/dist/empty.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.default = {};
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/stream.js
+// node_modules/pg/lib/stream.js
 var require_stream = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/stream.js"(exports2, module2) {
+  "node_modules/pg/lib/stream.js"(exports2, module2) {
     var { getStream, getSecureStream } = getStreamFuncs();
     module2.exports = {
       /**
@@ -3186,9 +3186,9 @@ var require_stream = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/connection.js
+// node_modules/pg/lib/connection.js
 var require_connection = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/connection.js"(exports2, module2) {
+  "node_modules/pg/lib/connection.js"(exports2, module2) {
     "use strict";
     var EventEmitter = require("events").EventEmitter;
     var { parse, serialize } = require_dist();
@@ -3329,8 +3329,8 @@ var require_connection = __commonJS({
         }
         return this.stream.write(buffer);
       }
-      query(text18) {
-        this._send(serialize.query(text18));
+      query(text21) {
+        this._send(serialize.query(text21));
       }
       // send parse message
       parse(query2) {
@@ -3388,9 +3388,9 @@ var require_connection = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/split2/index.js
+// node_modules/split2/index.js
 var require_split2 = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/split2/index.js"(exports2, module2) {
+  "node_modules/split2/index.js"(exports2, module2) {
     "use strict";
     var { Transform } = require("stream");
     var { StringDecoder } = require("string_decoder");
@@ -3490,9 +3490,9 @@ var require_split2 = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pgpass/lib/helper.js
+// node_modules/pgpass/lib/helper.js
 var require_helper = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pgpass/lib/helper.js"(exports2, module2) {
+  "node_modules/pgpass/lib/helper.js"(exports2, module2) {
     "use strict";
     var path5 = require("path");
     var Stream = require("stream").Stream;
@@ -3661,9 +3661,9 @@ var require_helper = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pgpass/lib/index.js
+// node_modules/pgpass/lib/index.js
 var require_lib = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pgpass/lib/index.js"(exports2, module2) {
+  "node_modules/pgpass/lib/index.js"(exports2, module2) {
     "use strict";
     var path5 = require("path");
     var fs = require("fs");
@@ -3682,9 +3682,9 @@ var require_lib = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/client.js
+// node_modules/pg/lib/client.js
 var require_client = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/client.js"(exports2, module2) {
+  "node_modules/pg/lib/client.js"(exports2, module2) {
     var EventEmitter = require("events").EventEmitter;
     var utils = require_utils();
     var nodeUtils = require("util");
@@ -4190,11 +4190,11 @@ var require_client = __commonJS({
       // escapeIdentifier and escapeLiteral moved to utility functions & exported
       // on PG
       // re-exported here for backwards compatibility
-      escapeIdentifier(str) {
-        return utils.escapeIdentifier(str);
+      escapeIdentifier(str2) {
+        return utils.escapeIdentifier(str2);
       }
-      escapeLiteral(str) {
-        return utils.escapeLiteral(str);
+      escapeLiteral(str2) {
+        return utils.escapeLiteral(str2);
       }
       _pulseQueryQueue() {
         if (this.pipeline) {
@@ -4379,9 +4379,9 @@ var require_client = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg-pool/index.js
+// node_modules/pg-pool/index.js
 var require_pg_pool = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg-pool/index.js"(exports2, module2) {
+  "node_modules/pg-pool/index.js"(exports2, module2) {
     "use strict";
     var EventEmitter = require("events").EventEmitter;
     var NOOP = function() {
@@ -4726,9 +4726,9 @@ var require_pg_pool = __commonJS({
         this._idle.push(new IdleItem(client, idleListener, tid));
         this._pulseQueue();
       }
-      query(text18, values, cb) {
-        if (typeof text18 === "function") {
-          const response2 = promisify(this.Promise, text18);
+      query(text21, values, cb) {
+        if (typeof text21 === "function") {
+          const response2 = promisify(this.Promise, text21);
           setImmediate(function() {
             return response2.callback(new Error("Passing a function as the first parameter to pool.query is not supported"));
           });
@@ -4756,7 +4756,7 @@ var require_pg_pool = __commonJS({
           client.once("error", onError);
           this.log("dispatching query");
           try {
-            client.query(text18, values, (err2, res) => {
+            client.query(text21, values, (err2, res) => {
               this.log("query dispatched");
               client.removeListener("error", onError);
               if (clientReleased) {
@@ -4805,9 +4805,9 @@ var require_pg_pool = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/native/query.js
+// node_modules/pg/lib/native/query.js
 var require_query2 = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/native/query.js"(exports2, module2) {
+  "node_modules/pg/lib/native/query.js"(exports2, module2) {
     "use strict";
     var EventEmitter = require("events").EventEmitter;
     var util = require("util");
@@ -4951,9 +4951,9 @@ var require_query2 = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/native/client.js
+// node_modules/pg/lib/native/client.js
 var require_client2 = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/native/client.js"(exports2, module2) {
+  "node_modules/pg/lib/native/client.js"(exports2, module2) {
     var nodeUtils = require("util");
     var Native;
     try {
@@ -5293,17 +5293,17 @@ var require_client2 = __commonJS({
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/native/index.js
+// node_modules/pg/lib/native/index.js
 var require_native = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/native/index.js"(exports2, module2) {
+  "node_modules/pg/lib/native/index.js"(exports2, module2) {
     "use strict";
     module2.exports = require_client2();
   }
 });
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/index.js
+// node_modules/pg/lib/index.js
 var require_lib2 = __commonJS({
-  "D:/Agent Basement/Milogin-s-prospector/node_modules/pg/lib/index.js"(exports2, module2) {
+  "node_modules/pg/lib/index.js"(exports2, module2) {
     "use strict";
     var Client2 = require_client();
     var defaults2 = require_defaults();
@@ -5506,8 +5506,8 @@ function occurrence(value2) {
   const parts = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?(Z|[+-](\d{2}):(\d{2}))$/.exec(value2);
   if (!parts)
     return false;
-  const day = /* @__PURE__ */ new Date(`${parts[1]}-${parts[2]}-${parts[3]}T00:00:00Z`), stamp = Date.parse(value2);
-  return day.getUTCFullYear() === Number(parts[1]) && day.getUTCMonth() + 1 === Number(parts[2]) && day.getUTCDate() === Number(parts[3]) && Number(parts[4]) < TIME_LIMITS.hours && Number(parts[5]) < TIME_LIMITS.minutes && Number(parts[6]) < TIME_LIMITS.seconds && (parts[8] === void 0 || Number(parts[8]) < TIME_LIMITS.hours && Number(parts[9]) < TIME_LIMITS.minutes) && Number.isFinite(stamp) && stamp <= Date.now() + FOLLOWUP_TIME_LIMITS.future_skew_seconds * MILLISECONDS_PER_SECOND;
+  const day2 = /* @__PURE__ */ new Date(`${parts[1]}-${parts[2]}-${parts[3]}T00:00:00Z`), stamp = Date.parse(value2);
+  return day2.getUTCFullYear() === Number(parts[1]) && day2.getUTCMonth() + 1 === Number(parts[2]) && day2.getUTCDate() === Number(parts[3]) && Number(parts[4]) < TIME_LIMITS.hours && Number(parts[5]) < TIME_LIMITS.minutes && Number(parts[6]) < TIME_LIMITS.seconds && (parts[8] === void 0 || Number(parts[8]) < TIME_LIMITS.hours && Number(parts[9]) < TIME_LIMITS.minutes) && Number.isFinite(stamp) && stamp <= Date.now() + FOLLOWUP_TIME_LIMITS.future_skew_seconds * MILLISECONDS_PER_SECOND;
 }
 function contactMailEvent(value2) {
   if (!value2 || typeof value2 !== "object" || Array.isArray(value2))
@@ -5600,13 +5600,13 @@ function createSendAcceptanceService(repository, tokens) {
       token,
       value2,
       sendAuthorization,
-      (hash, input) => repository.authorizeSend(hash, input)
+      (hash2, input) => repository.authorizeSend(hash2, input)
     ),
     accept: (token, value2) => run2(
       token,
       value2,
       sendAcceptance,
-      (hash, input) => repository.acceptSend(hash, input)
+      (hash2, input) => repository.acceptSend(hash2, input)
     )
   };
 }
@@ -6016,7 +6016,7 @@ function createContactSharingHandler(service) {
   };
 }
 
-// D:/Agent Basement/Milogin-s-prospector/node_modules/pg/esm/index.mjs
+// node_modules/pg/esm/index.mjs
 var import_lib = __toESM(require_lib2(), 1);
 var Client = import_lib.default.Client;
 var Pool = import_lib.default.Pool;
@@ -6341,8 +6341,8 @@ function sqlCode(error) {
     return error.code;
   return "UNKNOWN";
 }
-function literalSearch(text18) {
-  return `%${text18.replace(/[\\%_]/g, "\\$&")}%`;
+function literalSearch(text21) {
+  return `%${text21.replace(/[\\%_]/g, "\\$&")}%`;
 }
 var PostgresCrmRepository = class {
   constructor(pool, log) {
@@ -6970,14 +6970,14 @@ var PostgresAdminRepository = class {
   migrate() {
     return this.execute(() => this.tx(async (c) => {
       await c.query("SELECT pg_advisory_xact_lock($1)", [ADMIN_LOCK]);
-      const hash = (0, import_node_crypto3.createHash)("sha256").update(ADMIN_SQL).digest("hex");
+      const hash2 = (0, import_node_crypto3.createHash)("sha256").update(ADMIN_SQL).digest("hex");
       const existing = await c.query("SELECT checksum FROM crm_schema_migrations WHERE version=$1", [ADMIN_VERSION]);
       if (existing.rows.length) {
-        if (existing.rows[0].checksum !== hash)
+        if (existing.rows[0].checksum !== hash2)
           return failure("CONFLICT", "\u7BA1\u7406\u8FC1\u79FB\u6821\u9A8C\u4E0D\u4E00\u81F4");
       } else {
         await c.query(ADMIN_SQL);
-        await c.query("INSERT INTO crm_schema_migrations(version,checksum) VALUES($1,$2)", [ADMIN_VERSION, hash]);
+        await c.query("INSERT INTO crm_schema_migrations(version,checksum) VALUES($1,$2)", [ADMIN_VERSION, hash2]);
         this.log.write("INFO", "management.migrate", `\u8FC1\u79FB\u5B8C\u6210 version=${ADMIN_VERSION}`);
       }
       const lifecycleHash = (0, import_node_crypto3.createHash)("sha256").update(USER_LIFECYCLE_SQL).digest("hex");
@@ -7010,29 +7010,29 @@ var PostgresAdminRepository = class {
       return success(void 0);
     }));
   }
-  async actor(c, hash) {
+  async actor(c, hash2) {
     const result2 = await c.query(`SELECT u.user_id AS "userId",u.identity_admin AS "identityAdmin",a.scope,
    COALESCE(a.active,true) AS enabled,a.capabilities,
    ARRAY(SELECT role FROM public.identity_product_grants g WHERE g.user_id=u.user_id AND g.product_id='crm' AND g.active ORDER BY role) AS roles
    FROM public.identity_sessions s JOIN public.identity_users u USING(user_id) LEFT JOIN public.identity_product_access a ON a.user_id=u.user_id AND a.product_id='crm'
-   WHERE s.token_hash=$1 AND s.client='browser' AND s.revoked_at IS NULL AND s.expires_at>now() AND u.active AND NOT u.must_change_password AND s.security_revision=u.security_revision`, [hash]);
+   WHERE s.token_hash=$1 AND s.client='browser' AND s.revoked_at IS NULL AND s.expires_at>now() AND u.active AND NOT u.must_change_password AND s.security_revision=u.security_revision`, [hash2]);
     const row2 = result2.rows[0];
     if (!row2)
       return null;
     return { ...row2, scope: row2.scope ?? (row2.roles.includes("admin") ? "summary" : row2.roles.includes("operations") ? "shared" : "own"), roles: row2.enabled ? row2.roles : [], capabilities: row2.enabled ? effectiveCapabilitiesFor(row2.roles, row2.capabilities) : [] };
   }
-  async read(hash, action) {
+  async read(hash2, action) {
     return this.execute(() => this.tx(async (c) => {
       await c.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
-      const actor = await this.actor(c, hash);
+      const actor = await this.actor(c, hash2);
       return actor ? action(c, actor) : failure("UNAUTHORIZED", "\u7BA1\u7406\u4F1A\u8BDD\u5931\u6548");
     }));
   }
-  dataTables(hash) {
-    return this.read(hash, async (_c, actor) => canReadAdminData(actor) ? success(ADMIN_DATA_TABLES.map(adminDataTableInfo)) : failure("FORBIDDEN", "\u4EC5\u8D85\u7EA7\u7BA1\u7406\u5458\u53EF\u6D4F\u89C8\u4E2D\u5FC3\u6570\u636E\u5E93"));
+  dataTables(hash2) {
+    return this.read(hash2, async (_c, actor) => canReadAdminData(actor) ? success(ADMIN_DATA_TABLES.map(adminDataTableInfo)) : failure("FORBIDDEN", "\u4EC5\u8D85\u7EA7\u7BA1\u7406\u5458\u53EF\u6D4F\u89C8\u4E2D\u5FC3\u6570\u636E\u5E93"));
   }
-  dataPage(hash, q) {
-    return this.read(hash, async (c, actor) => {
+  dataPage(hash2, q) {
+    return this.read(hash2, async (c, actor) => {
       if (!canReadAdminData(actor))
         return failure("FORBIDDEN", "\u4EC5\u8D85\u7EA7\u7BA1\u7406\u5458\u53EF\u6D4F\u89C8\u4E2D\u5FC3\u6570\u636E\u5E93");
       if (!Number.isSafeInteger(q.limit) || q.limit < 1 || q.limit > ADMIN_DATA_BROWSER_LIMITS.pageMax || !Number.isSafeInteger(q.offset) || q.offset < 0)
@@ -7067,8 +7067,8 @@ var PostgresAdminRepository = class {
       return success({ table: adminDataTableInfo(table), columns, rows: selected.rows.map((row2) => Object.fromEntries(Object.entries(row2).map(([key2, value2]) => [key2, databaseValue(value2)]))), total: Number(count2.rows[0]?.n ?? 0), limit: q.limit, offset: q.offset, search, sort, direction, keyColumn: table.keyColumn });
     });
   }
-  users(hash, q) {
-    return this.read(hash, async (c, actor) => {
+  users(hash2, q) {
+    return this.read(hash2, async (c, actor) => {
       if (!actor.identityAdmin && (q.productId !== "crm" || !actor.capabilities.includes("members.read")))
         return failure("FORBIDDEN", "\u65E0\u6210\u5458\u8BFB\u53D6\u6743\u9650");
       const state = q.state ?? "active";
@@ -7086,14 +7086,14 @@ var PostgresAdminRepository = class {
       return success({ items: rows.rows.map(managed), total: count2.rows[0].n });
     });
   }
-  products(hash) {
-    return this.read(hash, async (c, actor) => {
+  products(hash2) {
+    return this.read(hash2, async (c, actor) => {
       const rows = await c.query('SELECT product_id AS "productId",name,connected,description FROM public.identity_products ORDER BY product_id');
       return success(rows.rows.map((row2) => ({ ...row2, capabilities: row2.productId === "crm" ? actor.capabilities : [], roles: row2.productId === "crm" ? actor.roles : [], scope: row2.productId === "crm" ? actor.scope : "own" })));
     });
   }
-  dashboard(hash) {
-    return this.read(hash, async (c, actor) => {
+  dashboard(hash2) {
+    return this.read(hash2, async (c, actor) => {
       if (!canReadManagementDashboard(actor))
         return failure("FORBIDDEN", "\u65E0\u6570\u636E\u770B\u677F\u6743\u9650");
       const [users, customers, tasks, pending, imports, deliveries, batchReceipts, eventReceipts, taskReceipts, mailEvents, mailAnalyses, mailSuggestions, analysisReceipts] = await Promise.all([
@@ -7112,20 +7112,20 @@ var PostgresAdminRepository = class {
         c.query("SELECT analysis_id::text AS id,created_at,source,confidence,requires_action,human_locked FROM crm_contact_mail_analyses WHERE is_current ORDER BY created_at DESC,analysis_id LIMIT $1", [DASHBOARD_LIMITS.receipts])
       ]);
       const value2 = (r) => Number(r.rows[0]?.n ?? 0);
-      const iso7 = (v) => v instanceof Date ? v.toISOString() : typeof v === "string" ? new Date(v).toISOString() : null;
+      const iso10 = (v) => v instanceof Date ? v.toISOString() : typeof v === "string" ? new Date(v).toISOString() : null;
       const customerCount = value2(customers), taskCount = value2(tasks), pendingCount = value2(pending), overdueCount = Number(tasks.rows[0]?.overdue ?? 0), staleCount = Number(pending.rows[0]?.stale ?? 0);
       const mailEventCount = value2(mailEvents), mailAnalysisCount = value2(mailAnalyses), mailActionCount = Number(mailAnalyses.rows[0]?.actions ?? 0), humanLockedCount = Number(mailAnalyses.rows[0]?.human_locked ?? 0), mailSuggestionCount = value2(mailSuggestions), suggestedCount = Number(mailSuggestions.rows[0]?.suggested ?? 0);
       const databases = [
         { id: "identity", name: "\u8EAB\u4EFD\u6570\u636E\u533A", kind: "\u4E2D\u5FC3 PostgreSQL \xB7 public.identity_*", state: "healthy", records: value2(users), updatedAt: null, detail: "\u4E0E\u4E1A\u52A1\u533A\u5171\u7528 public schema\uFF1B\u8D26\u53F7\u8868\u4F7F\u7528 identity_ \u524D\u7F00", recordLabel: "\u542F\u7528\u8D26\u53F7" },
-        { id: "crm", name: "Prospector \u4E1A\u52A1\u6570\u636E\u533A", kind: "\u4E2D\u5FC3 PostgreSQL \xB7 public", state: "healthy", records: customerCount, updatedAt: iso7(customers.rows[0]?.updated_at), detail: "\u5BA2\u6237\u3001\u8054\u7CFB\u4EBA\u3001\u8DDF\u8FDB\u4E0E\u534F\u4F5C\u4E8B\u4EF6\uFF1B\u65F6\u95F4\u4E3A\u6700\u8FD1\u5BA2\u6237\u521B\u5EFA\u65F6\u95F4", recordLabel: "\u5BA2\u6237" },
-        { id: "mail-analysis", name: "Prospector \u90AE\u4EF6\u5206\u6790\u533A", kind: "\u4E2D\u5FC3 PostgreSQL \xB7 \u90AE\u4EF6\u4E8B\u4EF6\u4E0E\u5206\u6790", state: mailEventCount > 0 && mailAnalysisCount === 0 ? "attention" : "healthy", records: mailEventCount, updatedAt: iso7(mailAnalyses.rows[0]?.updated_at) ?? iso7(mailEvents.rows[0]?.updated_at), detail: `${mailAnalysisCount} \u5C01\u5F53\u524D\u5206\u6790\uFF0C${mailActionCount} \u5C01\u9700\u8981\u52A8\u4F5C\uFF0C${humanLockedCount} \u5C01\u4EBA\u5DE5\u9501\u5B9A`, recordLabel: "\u90AE\u4EF6\u4E8B\u4EF6" },
+        { id: "crm", name: "Prospector \u4E1A\u52A1\u6570\u636E\u533A", kind: "\u4E2D\u5FC3 PostgreSQL \xB7 public", state: "healthy", records: customerCount, updatedAt: iso10(customers.rows[0]?.updated_at), detail: "\u5BA2\u6237\u3001\u8054\u7CFB\u4EBA\u3001\u8DDF\u8FDB\u4E0E\u534F\u4F5C\u4E8B\u4EF6\uFF1B\u65F6\u95F4\u4E3A\u6700\u8FD1\u5BA2\u6237\u521B\u5EFA\u65F6\u95F4", recordLabel: "\u5BA2\u6237" },
+        { id: "mail-analysis", name: "Prospector \u90AE\u4EF6\u5206\u6790\u533A", kind: "\u4E2D\u5FC3 PostgreSQL \xB7 \u90AE\u4EF6\u4E8B\u4EF6\u4E0E\u5206\u6790", state: mailEventCount > 0 && mailAnalysisCount === 0 ? "attention" : "healthy", records: mailEventCount, updatedAt: iso10(mailAnalyses.rows[0]?.updated_at) ?? iso10(mailEvents.rows[0]?.updated_at), detail: `${mailAnalysisCount} \u5C01\u5F53\u524D\u5206\u6790\uFF0C${mailActionCount} \u5C01\u9700\u8981\u52A8\u4F5C\uFF0C${humanLockedCount} \u5C01\u4EBA\u5DE5\u9501\u5B9A`, recordLabel: "\u90AE\u4EF6\u4E8B\u4EF6" },
         { id: "local", name: "\u684C\u9762\u4E2A\u4EBA\u6570\u636E", kind: "SQLite", state: "not_connected", records: null, updatedAt: null, detail: "\u5C1A\u672A\u63A5\u5165\u4E2D\u5FC3\u9065\u6D4B", recordLabel: "\u8BB0\u5F55" }
       ];
       const flows = [
-        { id: "import", label: "\u5BFC\u5165 \u2192 \u5BA2\u6237\u5E93", state: "healthy", records: value2(imports), updatedAt: iso7(imports.rows[0]?.updated_at), detail: "\u5DF2\u8BB0\u5F55\u7684\u4E2D\u5FC3\u5BFC\u5165\u6279\u6B21", recordLabel: "\u5BFC\u5165\u6279\u6B21", timeLabel: "\u6700\u8FD1\u5BFC\u5165", stages: ["\u6587\u4EF6\u89E3\u6790", "\u5B57\u6BB5\u6821\u9A8C", "\u5BA2\u6237\u5165\u5E93"] },
-        { id: "events", label: "\u4E1A\u52A1\u4E8B\u4EF6 \u2192 \u901A\u77E5", state: staleCount > 0 ? "attention" : "healthy", records: value2(deliveries), updatedAt: iso7(deliveries.rows[0]?.updated_at), detail: pendingCount > 0 ? `\u6709 ${pendingCount} \u6761\u4E8B\u4EF6\u7B49\u5F85\u5904\u7406\uFF0C${staleCount} \u6761\u8D85\u8FC7\u4E00\u5206\u949F` : "\u5F85\u5904\u7406\u961F\u5217\u4E3A\u7A7A", recordLabel: "\u901A\u77E5\u8BB0\u5F55", timeLabel: "\u6700\u8FD1\u6295\u9012", stages: ["\u4E1A\u52A1\u4E8B\u4EF6", "\u6743\u9650\u6295\u5F71", "\u901A\u77E5\u6295\u9012"] },
-        { id: "tasks", label: "\u8DDF\u8FDB\u4EFB\u52A1 \u2192 \u5230\u671F\u63D0\u9192", state: overdueCount > 0 ? "attention" : "healthy", records: taskCount, updatedAt: iso7(tasks.rows[0]?.next_due), detail: `${taskCount} \u6761\u5F00\u653E\u4EFB\u52A1\uFF0C${overdueCount} \u6761\u5DF2\u5230\u671F`, recordLabel: "\u5F00\u653E\u4EFB\u52A1", timeLabel: "\u6700\u8FD1\u5230\u671F", stages: ["\u4EFB\u52A1\u521B\u5EFA", "\u5230\u671F\u626B\u63CF", "\u63D0\u9192\u6295\u9012"] },
-        { id: "mail-analysis", label: "\u5BA2\u6237\u90AE\u4EF6 \u2192 AI \u5206\u6790 \u2192 \u5F85\u529E\u5EFA\u8BAE", state: mailEventCount > 0 && mailAnalysisCount === 0 ? "attention" : "healthy", records: mailAnalysisCount, updatedAt: iso7(mailAnalyses.rows[0]?.updated_at), detail: `${mailActionCount} \u5C01\u9700\u8981\u52A8\u4F5C\uFF0C${humanLockedCount} \u5C01\u4EBA\u5DE5\u9501\u5B9A\uFF0C${suggestedCount} \u6761\u5EFA\u8BAE\u5F85\u786E\u8BA4`, recordLabel: "\u5F53\u524D\u5206\u6790", timeLabel: "\u6700\u8FD1\u5206\u6790", stages: ["\u90AE\u4EF6\u4E8B\u4EF6", "\u89C4\u5219/AI \u5206\u62E3", "\u4EBA\u5DE5\u4FEE\u6B63", "\u4EFB\u52A1\u5EFA\u8BAE"] }
+        { id: "import", label: "\u5BFC\u5165 \u2192 \u5BA2\u6237\u5E93", state: "healthy", records: value2(imports), updatedAt: iso10(imports.rows[0]?.updated_at), detail: "\u5DF2\u8BB0\u5F55\u7684\u4E2D\u5FC3\u5BFC\u5165\u6279\u6B21", recordLabel: "\u5BFC\u5165\u6279\u6B21", timeLabel: "\u6700\u8FD1\u5BFC\u5165", stages: ["\u6587\u4EF6\u89E3\u6790", "\u5B57\u6BB5\u6821\u9A8C", "\u5BA2\u6237\u5165\u5E93"] },
+        { id: "events", label: "\u4E1A\u52A1\u4E8B\u4EF6 \u2192 \u901A\u77E5", state: staleCount > 0 ? "attention" : "healthy", records: value2(deliveries), updatedAt: iso10(deliveries.rows[0]?.updated_at), detail: pendingCount > 0 ? `\u6709 ${pendingCount} \u6761\u4E8B\u4EF6\u7B49\u5F85\u5904\u7406\uFF0C${staleCount} \u6761\u8D85\u8FC7\u4E00\u5206\u949F` : "\u5F85\u5904\u7406\u961F\u5217\u4E3A\u7A7A", recordLabel: "\u901A\u77E5\u8BB0\u5F55", timeLabel: "\u6700\u8FD1\u6295\u9012", stages: ["\u4E1A\u52A1\u4E8B\u4EF6", "\u6743\u9650\u6295\u5F71", "\u901A\u77E5\u6295\u9012"] },
+        { id: "tasks", label: "\u8DDF\u8FDB\u4EFB\u52A1 \u2192 \u5230\u671F\u63D0\u9192", state: overdueCount > 0 ? "attention" : "healthy", records: taskCount, updatedAt: iso10(tasks.rows[0]?.next_due), detail: `${taskCount} \u6761\u5F00\u653E\u4EFB\u52A1\uFF0C${overdueCount} \u6761\u5DF2\u5230\u671F`, recordLabel: "\u5F00\u653E\u4EFB\u52A1", timeLabel: "\u6700\u8FD1\u5230\u671F", stages: ["\u4EFB\u52A1\u521B\u5EFA", "\u5230\u671F\u626B\u63CF", "\u63D0\u9192\u6295\u9012"] },
+        { id: "mail-analysis", label: "\u5BA2\u6237\u90AE\u4EF6 \u2192 AI \u5206\u6790 \u2192 \u5F85\u529E\u5EFA\u8BAE", state: mailEventCount > 0 && mailAnalysisCount === 0 ? "attention" : "healthy", records: mailAnalysisCount, updatedAt: iso10(mailAnalyses.rows[0]?.updated_at), detail: `${mailActionCount} \u5C01\u9700\u8981\u52A8\u4F5C\uFF0C${humanLockedCount} \u5C01\u4EBA\u5DE5\u9501\u5B9A\uFF0C${suggestedCount} \u6761\u5EFA\u8BAE\u5F85\u786E\u8BA4`, recordLabel: "\u5F53\u524D\u5206\u6790", timeLabel: "\u6700\u8FD1\u5206\u6790", stages: ["\u90AE\u4EF6\u4E8B\u4EF6", "\u89C4\u5219/AI \u5206\u62E3", "\u4EBA\u5DE5\u4FEE\u6B63", "\u4EFB\u52A1\u5EFA\u8BAE"] }
       ];
       const alerts = [
         ...staleCount > 0 ? [{ id: "pending-events", level: "warning", title: "\u4E8B\u4EF6\u7B49\u5F85\u8D85\u8FC7\u4E00\u5206\u949F", detail: `${staleCount} \u6761\u4E8B\u4EF6\u5C1A\u672A\u5B8C\u6210\u6D88\u8D39\uFF1B\u6D88\u8D39\u56DE\u6267\u4E0D\u7B49\u4E8E\u7528\u6237\u5DF2\u8BFB` }] : [],
@@ -7134,16 +7134,16 @@ var PostgresAdminRepository = class {
         { id: "local-telemetry", level: "warning", title: "\u684C\u9762\u4E2A\u4EBA\u6570\u636E\u672A\u63A5\u5165", detail: "\u90AE\u4EF6\u5E93\u3001\u8FD0\u4EF7\u955C\u50CF\u7B49\u672C\u5730\u6570\u636E\u6682\u4E0D\u7EB3\u5165\u4E2D\u5FC3\u5065\u5EB7\u5224\u65AD" }
       ];
       const receipts = [
-        ...batchReceipts.rows.map((r) => ({ id: r.id, flowId: "import", createdAt: iso7(r.created_at), status: r.review ? "\u5F85\u6838\u5BF9" : r.total ? "\u5DF2\u6709\u56DE\u6267" : "\u6682\u65E0\u884C\u56DE\u6267", detail: `${r.total} \u884C\uFF1A\u65B0\u589E ${r.created}\uFF0C\u91CD\u590D ${r.duplicate}\uFF0C\u5F85\u6838\u5BF9 ${r.review}` })),
-        ...eventReceipts.rows.map((r) => ({ id: r.id, flowId: "events", createdAt: iso7(r.created_at), status: r.consumed_at ? "\u5DF2\u6D88\u8D39" : "\u5F85\u6D88\u8D39", detail: `${r.deliveries} \u4EFD\u901A\u77E5\u6295\u5F71\uFF1B\u6D88\u8D39\u4E0D\u4EE3\u8868\u5DF2\u8BFB` })),
-        ...taskReceipts.rows.map((r) => ({ id: r.id, flowId: "tasks", createdAt: iso7(r.created_at), status: r.status === "completed" ? "\u5DF2\u5B8C\u6210" : r.reminded ? "\u63D0\u9192\u5DF2\u5165\u961F" : "\u5F00\u653E", detail: `\u5230\u671F ${iso7(r.due_at)}\uFF1B\u5F53\u524D\u7248\u672C${r.reminded ? "\u6709" : "\u65E0"}\u63D0\u9192\u56DE\u6267` })),
-        ...analysisReceipts.rows.map((r) => ({ id: r.id, flowId: "mail-analysis", createdAt: iso7(r.created_at), status: r.human_locked ? "\u4EBA\u5DE5\u9501\u5B9A" : r.requires_action ? "\u9700\u8981\u52A8\u4F5C" : "\u5DF2\u5206\u6790", detail: `${r.source} \xB7 \u7F6E\u4FE1\u5EA6 ${Math.round(Number(r.confidence ?? 0) * 100)}%` }))
+        ...batchReceipts.rows.map((r) => ({ id: r.id, flowId: "import", createdAt: iso10(r.created_at), status: r.review ? "\u5F85\u6838\u5BF9" : r.total ? "\u5DF2\u6709\u56DE\u6267" : "\u6682\u65E0\u884C\u56DE\u6267", detail: `${r.total} \u884C\uFF1A\u65B0\u589E ${r.created}\uFF0C\u91CD\u590D ${r.duplicate}\uFF0C\u5F85\u6838\u5BF9 ${r.review}` })),
+        ...eventReceipts.rows.map((r) => ({ id: r.id, flowId: "events", createdAt: iso10(r.created_at), status: r.consumed_at ? "\u5DF2\u6D88\u8D39" : "\u5F85\u6D88\u8D39", detail: `${r.deliveries} \u4EFD\u901A\u77E5\u6295\u5F71\uFF1B\u6D88\u8D39\u4E0D\u4EE3\u8868\u5DF2\u8BFB` })),
+        ...taskReceipts.rows.map((r) => ({ id: r.id, flowId: "tasks", createdAt: iso10(r.created_at), status: r.status === "completed" ? "\u5DF2\u5B8C\u6210" : r.reminded ? "\u63D0\u9192\u5DF2\u5165\u961F" : "\u5F00\u653E", detail: `\u5230\u671F ${iso10(r.due_at)}\uFF1B\u5F53\u524D\u7248\u672C${r.reminded ? "\u6709" : "\u65E0"}\u63D0\u9192\u56DE\u6267` })),
+        ...analysisReceipts.rows.map((r) => ({ id: r.id, flowId: "mail-analysis", createdAt: iso10(r.created_at), status: r.human_locked ? "\u4EBA\u5DE5\u9501\u5B9A" : r.requires_action ? "\u9700\u8981\u52A8\u4F5C" : "\u5DF2\u5206\u6790", detail: `${r.source} \xB7 \u7F6E\u4FE1\u5EA6 ${Math.round(Number(r.confidence ?? 0) * 100)}%` }))
       ];
       return success({ generatedAt: (/* @__PURE__ */ new Date()).toISOString(), overview: { databases: databases.length, healthy: databases.filter((row2) => row2.state === "healthy").length, activeUsers: value2(users), customers: customerCount, openTasks: taskCount, pendingEvents: pendingCount, mailAnalyses: mailAnalysisCount, mailActions: mailActionCount, humanLockedMail: humanLockedCount }, databases, flows, alerts, receipts });
     });
   }
-  operations(hash) {
-    return this.read(hash, async (c, actor) => {
+  operations(hash2) {
+    return this.read(hash2, async (c, actor) => {
       if (!canReadManagementDashboard(actor))
         return failure("FORBIDDEN", "\u65E0\u7CFB\u7EDF\u8FD0\u884C\u8BFB\u53D6\u6743\u9650");
       const [database, disk, version4] = await Promise.all([
@@ -7165,16 +7165,16 @@ var PostgresAdminRepository = class {
       });
     });
   }
-  sessions(hash, userId) {
-    return this.read(hash, async (c, actor) => {
+  sessions(hash2, userId) {
+    return this.read(hash2, async (c, actor) => {
       if (!actor.identityAdmin && actor.userId !== userId)
         return failure("FORBIDDEN", "\u65E0\u4F1A\u8BDD\u7BA1\u7406\u6743\u9650");
       const rows = await c.query(`SELECT session_id AS "sessionId",client,created_at AS "createdAt",expires_at AS "expiresAt",(revoked_at IS NOT NULL OR expires_at<=now()) AS revoked FROM public.identity_sessions WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2`, [userId, MAX_AUDIT_ROWS]);
       return success(rows.rows.map((row2) => ({ ...row2, createdAt: row2.createdAt.toISOString(), expiresAt: row2.expiresAt.toISOString() })));
     });
   }
-  audit(hash, productId, userId) {
-    return this.read(hash, async (c, actor) => {
+  audit(hash2, productId, userId) {
+    return this.read(hash2, async (c, actor) => {
       if (productId === void 0 && !actor.identityAdmin)
         return failure("FORBIDDEN", "\u65E0\u8EAB\u4EFD\u5BA1\u8BA1\u6743\u9650");
       if (productId === "navigator" && !actor.identityAdmin && !actor.capabilities.includes("audit.read"))
@@ -7185,12 +7185,12 @@ var PostgresAdminRepository = class {
       return success(rows.rows.map((row2) => ({ ...row2, createdAt: row2.createdAt.toISOString() })));
     });
   }
-  mutate(hash, cmd, challenge, initialPasswordHash) {
+  mutate(hash2, cmd, challenge, initialPasswordHash) {
     return this.execute(() => this.tx(async (c) => {
       if (cmd.action === "product.update" && cmd.role !== void 0)
         cmd = { ...cmd, ...productPermissionsFor(cmd.role) };
       await c.query("SELECT pg_advisory_xact_lock($1)", [ADMIN_LOCK]);
-      const actor = await this.actor(c, hash);
+      const actor = await this.actor(c, hash2);
       if (!actor)
         return failure("UNAUTHORIZED", "\u7BA1\u7406\u4F1A\u8BDD\u5931\u6548");
       if (cmd.action === "product.update") {
@@ -7339,10 +7339,10 @@ var PostgresAdminRepository = class {
       return success(void 0);
     }));
   }
-  consume(hash, passwordHash) {
+  consume(hash2, passwordHash) {
     return this.execute(() => this.tx(async (c) => {
       await c.query("SELECT pg_advisory_xact_lock($1)", [ADMIN_LOCK]);
-      const challenges = await c.query(`SELECT c.* FROM public.identity_management_challenges c JOIN public.identity_users issuer ON issuer.user_id=c.issuer_id WHERE c.token_hash=$1 AND c.consumed_at IS NULL AND c.expires_at>now() AND issuer.active AND issuer.identity_admin FOR UPDATE OF c`, [hash]);
+      const challenges = await c.query(`SELECT c.* FROM public.identity_management_challenges c JOIN public.identity_users issuer ON issuer.user_id=c.issuer_id WHERE c.token_hash=$1 AND c.consumed_at IS NULL AND c.expires_at>now() AND issuer.active AND issuer.identity_admin FOR UPDATE OF c`, [hash2]);
       const challenge = challenges.rows[0];
       if (!challenge)
         return failure("UNAUTHORIZED", "\u94FE\u63A5\u5DF2\u5931\u6548\u6216\u5DF2\u4F7F\u7528");
@@ -8269,12 +8269,12 @@ var PostgresAuthRepository = class {
       return success(void 0);
     }));
   }
-  changePassword(hash, expectedHash, revision, newHash, clientType = "browser") {
+  changePassword(hash2, expectedHash, revision, newHash, clientType = "browser") {
     return this.execute(() => this.tx(async (client) => {
       await client.query("SELECT pg_advisory_xact_lock($1)", [ADMIN_LOCK]);
       const actor = await client.query(`SELECT u.user_id FROM public.identity_sessions s JOIN public.identity_users u USING(user_id) JOIN public.identity_credentials c USING(user_id)
         WHERE s.token_hash=$1 AND s.client=$4 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.active AND u.security_revision=s.security_revision
-        AND u.security_revision=$2 AND c.password_hash=$3 FOR UPDATE OF u,c`, [hash, revision, expectedHash, clientType]);
+        AND u.security_revision=$2 AND c.password_hash=$3 FOR UPDATE OF u,c`, [hash2, revision, expectedHash, clientType]);
       if (!actor.rows.length)
         return failure("UNAUTHORIZED", "\u4F1A\u8BDD\u6216\u5BC6\u7801\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
       const id = actor.rows[0].user_id;
@@ -8342,13 +8342,13 @@ var PasswordAdapter = class {
     const salt = (0, import_node_crypto5.randomBytes)(SALT_BYTES), key2 = await this.derive(password, salt);
     return `${HASH_PREFIX}$${salt.toString("hex")}$${key2.toString("hex")}`;
   }
-  async verify(password, hash) {
-    const match = HASH_PATTERN.exec(hash);
+  async verify(password, hash2) {
+    const match = HASH_PATTERN.exec(hash2);
     if (match) {
       const actual = await this.derive(password, Buffer.from(match[1], "hex"));
       return (0, import_node_crypto5.timingSafeEqual)(actual, Buffer.from(match[2], "hex"));
     }
-    const legacy = LEGACY_HASH_PATTERN.exec(hash);
+    const legacy = LEGACY_HASH_PATTERN.exec(hash2);
     if (legacy) {
       const iterations = Number(legacy[1]);
       if (!Number.isSafeInteger(iterations) || iterations < LEGACY_MIN_ITERATIONS || iterations > LEGACY_MAX_ITERATIONS)
@@ -8580,7 +8580,7 @@ function normalizeAccountProfilePatch(value2) {
 var MILLISECONDS_PER_SECOND5 = 1e3;
 var EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 var TOKEN_PATTERN = /^[A-Za-z0-9_-]+$/;
-function createAuthService(repo, passwords, tokens, clock, ttlSeconds) {
+function createAuthService(repo, passwords, tokens, clock, ttlSeconds2) {
   const unauthorized2 = () => failure("UNAUTHORIZED", "\u4F1A\u8BDD\u5DF2\u5931\u6548\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
   const accountNotFound2 = () => failure("ACCOUNT_NOT_FOUND", "\u8BE5\u90AE\u7BB1\u5C1A\u672A\u5728\u4E2D\u5FC3\u6CE8\u518C\uFF0C\u8BF7\u68C0\u67E5\u90AE\u7BB1\u6216\u521B\u5EFA\u8D26\u53F7");
   const accountNotConfigured2 = () => failure("ACCOUNT_NOT_CONFIGURED", "\u8BE5\u8D26\u53F7\u5C1A\u672A\u8BBE\u7F6E\u4E2D\u5FC3\u767B\u5F55\u5BC6\u7801\uFF0C\u8BF7\u8054\u7CFB\u8D85\u7EA7\u7BA1\u7406\u5458\u91CD\u7F6E\u5BC6\u7801");
@@ -8629,7 +8629,7 @@ function createAuthService(repo, passwords, tokens, clock, ttlSeconds) {
         return invalidCredentials2();
       if (credential.data.mustChangePassword && client === "api")
         return failure("PASSWORD_CHANGE_REQUIRED", "\u8BF7\u5148\u5728\u7BA1\u7406\u9875\u9762\u4FEE\u6539\u521D\u59CB\u5BC6\u7801");
-      const token = tokens.create(), expiresAt = new Date(clock.now() + ttlSeconds * MILLISECONDS_PER_SECOND5).toISOString();
+      const token = tokens.create(), expiresAt = new Date(clock.now() + ttlSeconds2 * MILLISECONDS_PER_SECOND5).toISOString();
       const session = await repo.createSession({ tokenHash: tokens.hash(token), userId: credential.data.userId, securityRevision: credential.data.securityRevision, expiresAt, client });
       if (!session.ok)
         return session;
@@ -9842,28 +9842,28 @@ function contactStateForMail(kind, direction, fromEmail, primaryEmail) {
     return "replied";
   return null;
 }
-function containsAny(text18, words) {
-  return words.find((word) => text18.includes(word)) ?? null;
+function containsAny(text21, words) {
+  return words.find((word) => text21.includes(word)) ?? null;
 }
-function detectedIntent(text18) {
+function detectedIntent(text21) {
   for (const rule of INTENT_RULES) {
-    const evidence2 = containsAny(text18, rule.words);
+    const evidence2 = containsAny(text21, rule.words);
     if (evidence2)
       return { code: rule.code, label: rule.label, evidence: evidence2, confidence: evidence2.length >= 5 ? 0.9 : 0.82 };
   }
   return null;
 }
 function mechanicalMailAnalysis(input) {
-  const text18 = `${input.subject}
+  const text21 = `${input.subject}
 ${input.preview}`.toLocaleLowerCase();
-  const vendor = containsAny(text18, VENDOR_WORDS);
-  const spam = containsAny(text18, SPAM_WORDS);
-  const internal = input.internal || !!containsAny(text18, INTERNAL_WORDS);
+  const vendor = containsAny(text21, VENDOR_WORDS);
+  const spam = containsAny(text21, SPAM_WORDS);
+  const internal = input.internal || !!containsAny(text21, INTERNAL_WORDS);
   const classification = input.kind === "bounced" ? "bounced" : input.kind === "autoreply" ? "autoreply" : input.kind === "replied" ? "replied" : "other";
   const personalReply = input.kind !== "replied" || input.direction === "inbound" && !!input.primaryEmail && input.fromEmail.trim().toLowerCase() === input.primaryEmail.trim().toLowerCase();
   const relevance = internal ? "internal" : spam ? "spam" : vendor ? "vendor" : mailRelevanceFor({ classification, matchedContact: input.matchedContact && personalReply, internal: false, ccOnly: input.kind === "cc" });
   const contactState = contactStateForMail(input.kind, input.direction, input.fromEmail, input.primaryEmail);
-  const intent = relevance === "customer_business" ? detectedIntent(text18) : null;
+  const intent = relevance === "customer_business" ? detectedIntent(text21) : null;
   const confidence2 = relevance === "customer_business" ? input.kind === "sent" || input.kind === "replied" || input.kind === "bounced" || input.kind === "autoreply" ? 0.99 : intent?.confidence ?? 0.7 : 0.95;
   const signals2 = intent ? [{
     code: intent.code,
@@ -10248,9 +10248,9 @@ function validTaskTime(value2) {
   const p = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?(Z|[+-](\d{2}):(\d{2}))$/.exec(value2);
   if (!p)
     return false;
-  const [, year, month, day, hour, minute, second, , oh, om] = p;
-  const d = /* @__PURE__ */ new Date(`${year}-${month}-${day}T00:00:00Z`);
-  return d.getUTCFullYear() === Number(year) && d.getUTCMonth() + 1 === Number(month) && d.getUTCDate() === Number(day) && Number(hour) < TIME_LIMITS2.hours && Number(minute) < TIME_LIMITS2.minutes && Number(second) < TIME_LIMITS2.seconds && (oh === void 0 || Number(oh) < TIME_LIMITS2.hours && Number(om) < TIME_LIMITS2.minutes) && Number.isFinite(Date.parse(value2));
+  const [, year, month, day2, hour, minute, second, , oh, om] = p;
+  const d = /* @__PURE__ */ new Date(`${year}-${month}-${day2}T00:00:00Z`);
+  return d.getUTCFullYear() === Number(year) && d.getUTCMonth() + 1 === Number(month) && d.getUTCDate() === Number(day2) && Number(hour) < TIME_LIMITS2.hours && Number(minute) < TIME_LIMITS2.minutes && Number(second) < TIME_LIMITS2.seconds && (oh === void 0 || Number(oh) < TIME_LIMITS2.hours && Number(om) < TIME_LIMITS2.minutes) && Number.isFinite(Date.parse(value2));
 }
 
 // server/adapters/postgres/task-schema.ts
@@ -10391,13 +10391,13 @@ var PostgresTaskRepository = class {
       db?.release();
     }
   }
-  async actor(db, hash) {
-    const u = await db.query(`SELECT u.user_id FROM public.identity_sessions s JOIN public.identity_users u USING(user_id) WHERE s.token_hash=$1 AND s.client='api' AND s.revoked_at IS NULL AND s.expires_at>now() AND u.active AND NOT u.must_change_password AND s.security_revision=u.security_revision`, [hash]);
+  async actor(db, hash2) {
+    const u = await db.query(`SELECT u.user_id FROM public.identity_sessions s JOIN public.identity_users u USING(user_id) WHERE s.token_hash=$1 AND s.client='api' AND s.revoked_at IS NULL AND s.expires_at>now() AND u.active AND NOT u.must_change_password AND s.security_revision=u.security_revision`, [hash2]);
     return u.rows.length ? access(db, u.rows[0].user_id) : null;
   }
-  async authorized(hash, fn) {
+  async authorized(hash2, fn) {
     return this.tx(async (db) => {
-      const a = await this.actor(db, hash);
+      const a = await this.actor(db, hash2);
       return a ? fn(db, a) : failure("UNAUTHORIZED", "CRM\u4F1A\u8BDD\u6216\u4EA7\u54C1\u51C6\u5165\u5DF2\u5931\u6548");
     });
   }
@@ -10430,18 +10430,18 @@ var PostgresTaskRepository = class {
   async migrate() {
     return this.tx(async (db) => {
       const old = await db.query("SELECT checksum FROM crm_schema_migrations WHERE version=$1", [TASK_VERSION]);
-      const hash = (0, import_node_crypto10.createHash)("sha256").update(TASK_SQL).digest("hex");
-      if (old.rows.length && old.rows[0].checksum !== hash)
+      const hash2 = (0, import_node_crypto10.createHash)("sha256").update(TASK_SQL).digest("hex");
+      if (old.rows.length && old.rows[0].checksum !== hash2)
         return failure("CONFLICT", "\u4EFB\u52A1\u8FC1\u79FB\u6821\u9A8C\u4E0D\u4E00\u81F4");
       if (!old.rows.length) {
         await db.query(TASK_SQL);
-        await db.query("INSERT INTO crm_schema_migrations(version,checksum) VALUES($1,$2)", [TASK_VERSION, hash]);
+        await db.query("INSERT INTO crm_schema_migrations(version,checksum) VALUES($1,$2)", [TASK_VERSION, hash2]);
       }
       return migrateTaskCancellationSchema(db);
     });
   }
-  create(hash, input) {
-    return this.authorized(hash, async (db, a) => {
+  create(hash2, input) {
+    return this.authorized(hash2, async (db, a) => {
       const c = await this.customer(db, input.customerId);
       if (!c || !canSee(a, c))
         return failure("NOT_FOUND", "\u5BA2\u6237\u4E0D\u5B58\u5728");
@@ -10475,8 +10475,8 @@ var PostgresTaskRepository = class {
       });
     });
   }
-  list(hash, input) {
-    return this.authorized(hash, async (db, a) => {
+  list(hash2, input) {
+    return this.authorized(hash2, async (db, a) => {
       const owner = a.capabilities.includes("leads.develop"), ops = operations(a);
       const scopeVisibility = administrator(a) ? "($1::uuid IS NOT NULL)" : ops ? `(c.origin='operations'${owner ? " OR c.owner_user_id=$1" : ""})` : owner ? "c.owner_user_id=$1" : "FALSE AND $1::uuid IS NOT NULL";
       const visibility2 = input.mine ? `(${scopeVisibility}) AND COALESCE(c.owner_user_id,c.created_by)=$1` : scopeVisibility;
@@ -10494,11 +10494,11 @@ var PostgresTaskRepository = class {
       }), total: count2.rows[0].n });
     });
   }
-  detail(hash, id) {
-    return this.authorized(hash, (db, a) => this.one(db, id, a));
+  detail(hash2, id) {
+    return this.authorized(hash2, (db, a) => this.one(db, id, a));
   }
-  reschedule(hash, input) {
-    return this.authorized(hash, async (db, a) => {
+  reschedule(hash2, input) {
+    return this.authorized(hash2, async (db, a) => {
       const existing = await this.one(db, input.taskId, a, true);
       if (!existing.ok)
         return existing;
@@ -10512,8 +10512,8 @@ var PostgresTaskRepository = class {
       });
     });
   }
-  complete(hash, input) {
-    return this.authorized(hash, async (db, a) => {
+  complete(hash2, input) {
+    return this.authorized(hash2, async (db, a) => {
       const existing = await this.one(db, input.taskId, a, true);
       if (!existing.ok)
         return existing;
@@ -10527,8 +10527,8 @@ var PostgresTaskRepository = class {
       });
     });
   }
-  cancel(hash, input) {
-    return this.authorized(hash, async (db, a) => {
+  cancel(hash2, input) {
+    return this.authorized(hash2, async (db, a) => {
       const existing = await this.one(db, input.taskId, a, true);
       if (!existing.ok)
         return existing;
@@ -11076,10 +11076,10 @@ var PostgresCustomerStatusRepository = class {
     this.pool = pool;
     this.log = log;
   }
-  async run(hash, action) {
+  async run(hash2, action) {
     const client = await this.pool.connect();
     try {
-      const actor = await authorizeLeadActor(client, hash);
+      const actor = await authorizeLeadActor(client, hash2);
       if (!actor)
         return failure("UNAUTHORIZED", "CRM \u4F1A\u8BDD\u5DF2\u5931\u6548");
       await client.query("BEGIN");
@@ -11097,16 +11097,16 @@ var PostgresCustomerStatusRepository = class {
       client.release();
     }
   }
-  view(hash, customerId) {
-    return this.run(hash, async (client, actor) => {
+  view(hash2, customerId) {
+    return this.run(hash2, async (client, actor) => {
       const customer2 = (await client.query("SELECT customer_id,created_by,owner_user_id,origin FROM crm_customers WHERE customer_id=$1", [customerId])).rows[0];
       if (!customer2 || !canReadLead(actor, { ...customer2, state: "owned" }))
         return failure("NOT_FOUND", "\u5BA2\u6237\u4E0D\u5B58\u5728");
       return success({ state: await customerStatusStateIn(client, customerId), events: await customerStatusEventsIn(client, customerId, 50) });
     });
   }
-  correct(hash, input) {
-    return this.run(hash, async (client, actor) => {
+  correct(hash2, input) {
+    return this.run(hash2, async (client, actor) => {
       const customer2 = (await client.query("SELECT customer_id,created_by,owner_user_id,origin FROM crm_customers WHERE customer_id=$1 FOR UPDATE", [input.customerId])).rows[0];
       if (!customer2 || !canCorrect(actor, customer2))
         return failure("FORBIDDEN", "\u6CA1\u6709\u7EA0\u6B63\u5BA2\u6237\u72B6\u6001\u6743\u9650");
@@ -11138,8 +11138,8 @@ var PostgresCustomerStatusRepository = class {
       return saved ? success(saved) : failure("DATABASE_ERROR", "\u72B6\u6001\u7EA0\u6B63\u672A\u4FDD\u5B58");
     });
   }
-  resumeAi(hash, input) {
-    return this.run(hash, async (client, actor) => {
+  resumeAi(hash2, input) {
+    return this.run(hash2, async (client, actor) => {
       const customer2 = (await client.query("SELECT customer_id,created_by,owner_user_id,origin FROM crm_customers WHERE customer_id=$1 FOR UPDATE", [input.customerId])).rows[0];
       if (!customer2 || !canCorrect(actor, customer2))
         return failure("FORBIDDEN", "\u6CA1\u6709\u6062\u590D\u5BA2\u6237\u72B6\u6001\u6743\u9650");
@@ -11449,10 +11449,10 @@ var PostgresSalesCaseRepository = class {
       client.release();
     }
   }
-  async actor(db, hash) {
+  async actor(db, hash2) {
     const result2 = await db.query(`SELECT u.user_id,u.identity_admin,ARRAY(SELECT g.role FROM public.identity_product_grants g WHERE g.user_id=u.user_id AND g.product_id='crm' AND g.active ORDER BY g.role) AS roles
       FROM public.identity_sessions s JOIN public.identity_users u USING(user_id)
-      WHERE s.token_hash=$1 AND s.client='api' AND s.revoked_at IS NULL AND s.expires_at>now() AND u.active AND NOT u.must_change_password AND s.security_revision=u.security_revision`, [hash]);
+      WHERE s.token_hash=$1 AND s.client='api' AND s.revoked_at IS NULL AND s.expires_at>now() AND u.active AND NOT u.must_change_password AND s.security_revision=u.security_revision`, [hash2]);
     return result2.rows.length ? { userId: String(result2.rows[0].user_id), identityAdmin: Boolean(result2.rows[0].identity_admin), roles: result2.rows[0].roles || [] } : null;
   }
   canSee(actor, scope) {
@@ -11462,10 +11462,10 @@ var PostgresSalesCaseRepository = class {
       return true;
     return [scope.ownerUserId, scope.createdBy].includes(actor.userId);
   }
-  async list(hash, limit, offset) {
+  async list(hash2, limit, offset) {
     const client = await this.pool.connect();
     try {
-      const actor = await this.actor(client, hash);
+      const actor = await this.actor(client, hash2);
       if (!actor)
         return failure("UNAUTHORIZED", "CRM \u4F1A\u8BDD\u5DF2\u5931\u6548");
       const admin = actor.identityAdmin || actor.roles.includes("admin");
@@ -11481,10 +11481,10 @@ var PostgresSalesCaseRepository = class {
       client.release();
     }
   }
-  async detail(hash, caseId) {
+  async detail(hash2, caseId) {
     const client = await this.pool.connect();
     try {
-      const actor = await this.actor(client, hash);
+      const actor = await this.actor(client, hash2);
       if (!actor)
         return failure("UNAUTHORIZED", "CRM \u4F1A\u8BDD\u5DF2\u5931\u6548");
       const result2 = await client.query(`SELECT ${CASE_COLUMNS},customer.origin,customer.owner_user_id,customer.created_by FROM crm_sales_cases c JOIN crm_customers customer USING(customer_id) WHERE c.case_id=$1`, [caseId]);
@@ -11501,10 +11501,10 @@ var PostgresSalesCaseRepository = class {
       client.release();
     }
   }
-  async detailWithProposals(hash, caseId) {
+  async detailWithProposals(hash2, caseId) {
     const client = await this.pool.connect();
     try {
-      const actor = await this.actor(client, hash);
+      const actor = await this.actor(client, hash2);
       if (!actor)
         return failure("UNAUTHORIZED", "CRM \u4F1A\u8BDD\u5DF2\u5931\u6548");
       const row2 = (await client.query(
@@ -11531,10 +11531,10 @@ var PostgresSalesCaseRepository = class {
       client.release();
     }
   }
-  async ensure(hash, contactId, customerId, source = "inquiry") {
+  async ensure(hash2, contactId, customerId, source = "inquiry") {
     const client = await this.pool.connect();
     try {
-      const actor = await this.actor(client, hash);
+      const actor = await this.actor(client, hash2);
       if (!actor)
         return failure("UNAUTHORIZED", "CRM \u4F1A\u8BDD\u5DF2\u5931\u6548");
       const contact2 = (await client.query(
@@ -11564,10 +11564,10 @@ var PostgresSalesCaseRepository = class {
       client.release();
     }
   }
-  async listProposals(hash, caseId, status) {
+  async listProposals(hash2, caseId, status) {
     const client = await this.pool.connect();
     try {
-      const actor = await this.actor(client, hash);
+      const actor = await this.actor(client, hash2);
       if (!actor)
         return failure("UNAUTHORIZED", "CRM \u4F1A\u8BDD\u5DF2\u5931\u6548");
       const caseRow = (await client.query(
@@ -11591,17 +11591,17 @@ var PostgresSalesCaseRepository = class {
       client.release();
     }
   }
-  async proposal(hash, caseId, proposalId) {
-    const proposals = await this.listProposals(hash, caseId);
+  async proposal(hash2, caseId, proposalId) {
+    const proposals = await this.listProposals(hash2, caseId);
     if (!proposals.ok)
       return proposals;
     const found = proposals.data.find((item) => item.proposalId === proposalId);
     return found ? success(found) : failure("NOT_FOUND", "\u5EFA\u8BAE\u4E0D\u5B58\u5728");
   }
-  async createProposal(hash, caseId, input) {
+  async createProposal(hash2, caseId, input) {
     const client = await this.pool.connect();
     try {
-      const actor = await this.actor(client, hash);
+      const actor = await this.actor(client, hash2);
       if (!actor)
         return failure("UNAUTHORIZED", "CRM \u4F1A\u8BDD\u5DF2\u5931\u6548");
       const caseRow = (await client.query(
@@ -11669,10 +11669,10 @@ var PostgresSalesCaseRepository = class {
       return failure("DATABASE_ERROR", "Case \u4E8B\u4EF6\u5199\u5165\u5931\u8D25");
     }
   }
-  async transition(hash, caseId, input) {
+  async transition(hash2, caseId, input) {
     const client = await this.pool.connect();
     try {
-      const actor = await this.actor(client, hash);
+      const actor = await this.actor(client, hash2);
       if (!actor)
         return failure("UNAUTHORIZED", "CRM \u4F1A\u8BDD\u5DF2\u5931\u6548");
       await client.query("BEGIN");
@@ -11711,10 +11711,10 @@ var PostgresSalesCaseRepository = class {
       client.release();
     }
   }
-  async actProposal(hash, caseId, proposalId, action, payload) {
+  async actProposal(hash2, caseId, proposalId, action, payload) {
     const client = await this.pool.connect();
     try {
-      const actor = await this.actor(client, hash);
+      const actor = await this.actor(client, hash2);
       if (!actor)
         return failure("UNAUTHORIZED", "CRM \u4F1A\u8BDD\u5DF2\u5931\u6548");
       await client.query("BEGIN");
@@ -12212,8 +12212,8 @@ var NOTIFICATION_VALUE_MAX = 240;
 function notificationValue(value2) {
   if (value2 === void 0 || value2 === null || value2 === "")
     return null;
-  const text18 = Array.isArray(value2) ? value2.join("\u3001") : typeof value2 === "object" ? JSON.stringify(value2) : String(value2);
-  return text18.length > NOTIFICATION_VALUE_MAX ? `${text18.slice(0, NOTIFICATION_VALUE_MAX)}\u2026` : text18;
+  const text21 = Array.isArray(value2) ? value2.join("\u3001") : typeof value2 === "object" ? JSON.stringify(value2) : String(value2);
+  return text21.length > NOTIFICATION_VALUE_MAX ? `${text21.slice(0, NOTIFICATION_VALUE_MAX)}\u2026` : text21;
 }
 function contactFieldValue(ct, key2) {
   const values = { email: ct.email, firstName: ct.firstName, lastName: ct.lastName, title: ct.title, phone: ct.phone, whatsapp: ct.whatsapp, sourceLevel1: ct.sourceLevel1, sourceLevel2: ct.sourceLevel2, linkedinUrl: ct.linkedinUrl, country: ct.country, language: ct.language, stage: ct.stage, status: ct.status, tags: ct.tags, preferences: ct.extra?.preferences };
@@ -12828,12 +12828,12 @@ function normalizeSourceDate(value2) {
     return void 0;
   const year = Number(match[1] ?? match[4]);
   const month = Number(match[2] ?? match[5]);
-  const day = Number(match[3] ?? match[6]);
+  const day2 = Number(match[3] ?? match[6]);
   if (!year)
     return void 0;
-  const calendar = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  const calendar = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day2).padStart(2, "0")}`;
   const date = /* @__PURE__ */ new Date(`${calendar}T00:00:00Z`);
-  if (!Number.isFinite(date.getTime()) || date.getUTCFullYear() !== year || date.getUTCMonth() + 1 !== month || date.getUTCDate() !== day)
+  if (!Number.isFinite(date.getTime()) || date.getUTCFullYear() !== year || date.getUTCMonth() + 1 !== month || date.getUTCDate() !== day2)
     return void 0;
   if (!match[7])
     return date.toISOString();
@@ -14574,11 +14574,11 @@ async function deleteContactsIn(c, a, input) {
 }
 
 // server/adapters/postgres/lead-repository.ts
-async function authorizeLeadActor(c, hash) {
+async function authorizeLeadActor(c, hash2) {
   const r = await c.query(`SELECT u.user_id AS "userId",a.scope,a.capabilities,
  ARRAY(SELECT g.role FROM public.identity_product_grants g WHERE g.user_id=u.user_id AND g.product_id='crm' AND g.active ORDER BY role) AS roles
  FROM public.identity_sessions s JOIN public.identity_users u USING(user_id) JOIN public.identity_product_access a ON a.user_id=u.user_id AND a.product_id='crm' AND a.active
- WHERE s.token_hash=$1 AND s.client='api' AND s.revoked_at IS NULL AND s.expires_at>now() AND u.active AND NOT u.must_change_password AND s.security_revision=u.security_revision`, [hash]);
+ WHERE s.token_hash=$1 AND s.client='api' AND s.revoked_at IS NULL AND s.expires_at>now() AND u.active AND NOT u.must_change_password AND s.security_revision=u.security_revision`, [hash2]);
   const a = r.rows[0];
   if (!a || !a.roles.length)
     return null;
@@ -14635,13 +14635,13 @@ var PostgresLeadRepository = class {
   migrate() {
     return this.tx(async (c) => {
       await c.query("SELECT pg_advisory_xact_lock($1)", [LEAD_LOCK]);
-      const hash = (0, import_node_crypto24.createHash)("sha256").update(LEAD_SQL).digest("hex");
+      const hash2 = (0, import_node_crypto24.createHash)("sha256").update(LEAD_SQL).digest("hex");
       const old = await c.query("SELECT checksum FROM crm_schema_migrations WHERE version=$1", [LEAD_VERSION]);
-      if (old.rows.length && old.rows[0].checksum !== hash)
+      if (old.rows.length && old.rows[0].checksum !== hash2)
         return failure("CONFLICT", "\u7EBF\u7D22\u8FC1\u79FB\u6821\u9A8C\u4E0D\u4E00\u81F4");
       if (!old.rows.length) {
         await c.query(LEAD_SQL);
-        await c.query("INSERT INTO crm_schema_migrations(version,checksum) VALUES($1,$2)", [LEAD_VERSION, hash]);
+        await c.query("INSERT INTO crm_schema_migrations(version,checksum) VALUES($1,$2)", [LEAD_VERSION, hash2]);
       }
       const nextHash = (0, import_node_crypto24.createHash)("sha256").update(CUSTOMER_SQL).digest("hex");
       const next = await c.query("SELECT checksum FROM crm_schema_migrations WHERE version=$1", [CUSTOMER_VERSION]);
@@ -14754,56 +14754,56 @@ var PostgresLeadRepository = class {
       return migrateLeadMatchSchema(c);
     });
   }
-  resolveLeadIngress(hash, input) {
-    return this.authorized(hash, (c, a) => resolveLeadIngressIn(c, a, input));
+  resolveLeadIngress(hash2, input) {
+    return this.authorized(hash2, (c, a) => resolveLeadIngressIn(c, a, input));
   }
-  leadIngressDecision(hash, input) {
-    return this.authorized(hash, (c, a) => leadIngressDecisionIn(c, a, input.source, input.idempotencyKey));
+  leadIngressDecision(hash2, input) {
+    return this.authorized(hash2, (c, a) => leadIngressDecisionIn(c, a, input.source, input.idempotencyKey));
   }
-  authorizeSend(hash, input) {
-    return this.authorized(hash, (c, a) => authorizeSendIn(c, a, input));
+  authorizeSend(hash2, input) {
+    return this.authorized(hash2, (c, a) => authorizeSendIn(c, a, input));
   }
-  acceptSend(hash, input) {
-    return this.authorized(hash, (c, a) => acceptSendIn(c, a, input));
+  acceptSend(hash2, input) {
+    return this.authorized(hash2, (c, a) => acceptSendIn(c, a, input));
   }
-  shares(hash, input) {
-    return this.authorized(hash, (c, a) => sharesIn(c, a, input));
+  shares(hash2, input) {
+    return this.authorized(hash2, (c, a) => sharesIn(c, a, input));
   }
-  createShare(hash, input) {
-    return this.authorized(hash, (c, a) => createShareIn(c, a, input));
+  createShare(hash2, input) {
+    return this.authorized(hash2, (c, a) => createShareIn(c, a, input));
   }
-  shareTeam(hash, input) {
-    return this.authorized(hash, (c, a) => shareTeamIn(c, a, input));
+  shareTeam(hash2, input) {
+    return this.authorized(hash2, (c, a) => shareTeamIn(c, a, input));
   }
-  decideShare(hash, action, input) {
-    return this.authorized(hash, (c, a) => decideShareIn(c, a, action, input));
+  decideShare(hash2, action, input) {
+    return this.authorized(hash2, (c, a) => decideShareIn(c, a, action, input));
   }
-  updateShare(hash, input) {
-    return this.authorized(hash, (c, a) => updateShareIn(c, a, input));
+  updateShare(hash2, input) {
+    return this.authorized(hash2, (c, a) => updateShareIn(c, a, input));
   }
-  shareMembers(hash) {
-    return this.authorized(hash, (c, a) => shareMembersIn(c, a));
+  shareMembers(hash2) {
+    return this.authorized(hash2, (c, a) => shareMembersIn(c, a));
   }
-  deleteContacts(hash, input) {
-    return this.authorized(hash, (c, a) => deleteContactsIn(c, a, input));
+  deleteContacts(hash2, input) {
+    return this.authorized(hash2, (c, a) => deleteContactsIn(c, a, input));
   }
-  createCompany(hash, input) {
-    return this.authorized(hash, (c, a) => createCompanyIn(c, a, input));
+  createCompany(hash2, input) {
+    return this.authorized(hash2, (c, a) => createCompanyIn(c, a, input));
   }
-  deleteCompany(hash, input) {
-    return this.authorized(hash, (c, a) => deleteCompanyIn(c, a, input));
+  deleteCompany(hash2, input) {
+    return this.authorized(hash2, (c, a) => deleteCompanyIn(c, a, input));
   }
-  companies(hash, input) {
-    return this.authorized(hash, (c, a) => companiesIn(c, a, input));
+  companies(hash2, input) {
+    return this.authorized(hash2, (c, a) => companiesIn(c, a, input));
   }
-  companyDetail(hash, input) {
-    return this.authorized(hash, (c, a) => companyDetailIn(c, a, input));
+  companyDetail(hash2, input) {
+    return this.authorized(hash2, (c, a) => companyDetailIn(c, a, input));
   }
-  authorized(hash, action) {
+  authorized(hash2, action) {
     return this.tx(async (c) => {
       await c.query("SELECT pg_advisory_xact_lock($1)", [ADMIN_LOCK]);
       await c.query("SELECT pg_advisory_xact_lock($1)", [LEAD_LOCK]);
-      const a = await authorizeLeadActor(c, hash);
+      const a = await authorizeLeadActor(c, hash2);
       return a ? action(c, a) : failure("UNAUTHORIZED", "CRM\u4F1A\u8BDD\u6216\u4EA7\u54C1\u51C6\u5165\u5DF2\u5931\u6548");
     });
   }
@@ -14835,8 +14835,8 @@ var PostgresLeadRepository = class {
   async event(c, a, id, version4, type, activityId) {
     await c.query("INSERT INTO public.identity_outbox(event_type,user_id,product_id,revision,customer_id,payload) VALUES($1,$2,$3,$4,$5,$6)", [type, a.userId, "crm", version4, id, JSON.stringify({ customerId: id, version: version4, ...activityId ? { activityId } : {} })]);
   }
-  createCustomer(hash, input) {
-    return this.authorized(hash, async (c, a) => {
+  createCustomer(hash2, input) {
+    return this.authorized(hash2, async (c, a) => {
       if (!a.capabilities.includes("leads.create") || !a.capabilities.includes("leads.develop"))
         return failure("FORBIDDEN", "\u65E0\u5BA2\u6237\u521B\u5EFA\u6743\u9650");
       return this.cached(c, a, "create", input, async () => {
@@ -14855,8 +14855,8 @@ var PostgresLeadRepository = class {
       });
     });
   }
-  updateCustomer(hash, input) {
-    return this.authorized(hash, async (c, a) => {
+  updateCustomer(hash2, input) {
+    return this.authorized(hash2, async (c, a) => {
       if (!a.capabilities.includes("leads.develop"))
         return failure("FORBIDDEN", "\u65E0\u5BA2\u6237\u4FEE\u6539\u6743\u9650");
       const rows = await c.query("SELECT * FROM crm_customers WHERE customer_id=$1 FOR UPDATE", [input.customerId]);
@@ -14920,8 +14920,8 @@ var PostgresLeadRepository = class {
    ORDER BY u.display_name,u.user_id FOR SHARE OF u,pa`);
     return rows.rows.filter((x) => x.roles.length).map((x) => ({ ...x, capabilities: effectiveCapabilitiesFor(x.roles, x.capabilities) })).filter((x) => x.capabilities.length);
   }
-  members(hash, q) {
-    return this.authorized(hash, async (c, a) => {
+  members(hash2, q) {
+    return this.authorized(hash2, async (c, a) => {
       const managementDirectory = a.capabilities.includes("members.read") && a.capabilities.includes("leads.assign") && (operational2(a) || administrator3(a));
       if (!managementDirectory && !a.capabilities.includes("leads.develop"))
         return failure("FORBIDDEN", "\u65E0\u5206\u914D\u6210\u5458\u76EE\u5F55\u6743\u9650");
@@ -14930,18 +14930,18 @@ var PostgresLeadRepository = class {
       return success({ items: rows.slice(q.offset, q.offset + q.limit).map((x) => ({ userId: x.userId, displayName: x.displayName, assignable: isContactAssignmentTarget(x, a.userId), email: x.email, teamNames: x.teamNames ?? [], supervisorNames: x.supervisorNames ?? [], isSupervisor: !!x.isSupervisor })), total: rows.length });
     });
   }
-  assign(hash, _input) {
-    return this.authorized(hash, async () => failure("CONFLICT", "\u8BF7\u4F7F\u7528\u8054\u7CFB\u4EBA\u5206\u914D\u8BF7\u6C42\u5E76\u7B49\u5F85\u63A5\u6536"));
+  assign(hash2, _input) {
+    return this.authorized(hash2, async () => failure("CONFLICT", "\u8BF7\u4F7F\u7528\u8054\u7CFB\u4EBA\u5206\u914D\u8BF7\u6C42\u5E76\u7B49\u5F85\u63A5\u6536"));
   }
-  bootstrap(hash) {
-    return this.authorized(hash, async (c, a) => {
+  bootstrap(hash2) {
+    return this.authorized(hash2, async (c, a) => {
       const counts2 = await c.query(`SELECT count(*) FILTER(WHERE state='published')::int AS pool,count(*) FILTER(WHERE owner_user_id=$1)::int AS mine FROM crm_customers`, [a.userId]);
       const head = await c.query("SELECT COALESCE((SELECT delivery_seq FROM crm_feed_heads WHERE user_id=$1),0)::text AS cursor", [a.userId]);
       return success({ userId: a.userId, capabilities: a.capabilities, scope: a.scope, summary: { pool: a.capabilities.includes("leads.claim") ? counts2.rows[0].pool : 0, mine: a.capabilities.includes("leads.develop") ? counts2.rows[0].mine : 0 }, feedCursor: head.rows[0].cursor });
     });
   }
-  importWorkbook(hash, input) {
-    return this.authorized(hash, async (c, a) => {
+  importWorkbook(hash2, input) {
+    return this.authorized(hash2, async (c, a) => {
       const personal = !operationsOrigin(a);
       input = { ...input, kind: personal ? "personal" : "operations" };
       if (personal ? !a.capabilities.includes("leads.create") || !a.capabilities.includes("leads.develop") : !administrator3(a) && (!a.capabilities.includes("leads.import") || !operational2(a)))
@@ -14949,8 +14949,8 @@ var PostgresLeadRepository = class {
       return this.cached(c, a, "workbook-import", input, () => importWorkbookIn(c, a, input));
     });
   }
-  importRows(hash, input) {
-    return this.authorized(hash, async (c, a) => {
+  importRows(hash2, input) {
+    return this.authorized(hash2, async (c, a) => {
       const personal = !operationsOrigin(a);
       input = { ...input, kind: personal ? "personal" : "operations", source: input.companyMatching && personal ? `${input.source}:${a.userId}` : input.source };
       if (personal ? !a.capabilities.includes("leads.create") || !a.capabilities.includes("leads.develop") : !administrator3(a) && (!a.capabilities.includes("leads.import") || !operational2(a)))
@@ -14958,8 +14958,8 @@ var PostgresLeadRepository = class {
       return this.cached(c, a, "import", input, async () => success(await importFlatLeadsIn(c, a, input)));
     });
   }
-  publish(hash, batchId, input) {
-    return this.authorized(hash, async (c, a) => {
+  publish(hash2, batchId, input) {
+    return this.authorized(hash2, async (c, a) => {
       if (!a.capabilities.includes("leads.publish") || !operational2(a))
         return failure("FORBIDDEN", "\u65E0\u53D1\u5E03\u6743\u9650");
       const batch = await c.query("SELECT * FROM crm_import_batches WHERE batch_id=$1 FOR UPDATE", [batchId]);
@@ -14983,53 +14983,53 @@ var PostgresLeadRepository = class {
       });
     });
   }
-  listContacts(hash, q) {
-    return this.authorized(hash, (c, a) => listContactsIn(c, a, q));
+  listContacts(hash2, q) {
+    return this.authorized(hash2, (c, a) => listContactsIn(c, a, q));
   }
-  listContactGroups(hash, q) {
-    return this.authorized(hash, (c, a) => listContactGroupsIn(c, a, q));
+  listContactGroups(hash2, q) {
+    return this.authorized(hash2, (c, a) => listContactGroupsIn(c, a, q));
   }
-  recordContactMailEvent(hash, input) {
-    return this.authorized(hash, (c, a) => recordContactMailEventIn(c, a, input));
+  recordContactMailEvent(hash2, input) {
+    return this.authorized(hash2, (c, a) => recordContactMailEventIn(c, a, input));
   }
-  contactDetail(hash, input) {
-    return this.authorized(hash, (c, a) => contactDetailIn(c, a, input));
+  contactDetail(hash2, input) {
+    return this.authorized(hash2, (c, a) => contactDetailIn(c, a, input));
   }
-  contactMonitorDetail(hash, input) {
-    return this.authorized(hash, (c, a) => contactMonitorDetailIn(c, a, input));
+  contactMonitorDetail(hash2, input) {
+    return this.authorized(hash2, (c, a) => contactMonitorDetailIn(c, a, input));
   }
-  companyUpdate(hash, input) {
-    return this.authorized(hash, (c, a) => companyUpdateIn(c, a, input));
+  companyUpdate(hash2, input) {
+    return this.authorized(hash2, (c, a) => companyUpdateIn(c, a, input));
   }
-  contactUpdate(hash, input) {
-    return this.authorized(hash, (c, a) => contactUpdateIn(c, a, input));
+  contactUpdate(hash2, input) {
+    return this.authorized(hash2, (c, a) => contactUpdateIn(c, a, input));
   }
-  contactFollowup(hash, input) {
-    return this.authorized(hash, (c, a) => contactFollowupIn(c, a, input));
+  contactFollowup(hash2, input) {
+    return this.authorized(hash2, (c, a) => contactFollowupIn(c, a, input));
   }
-  contactAssignments(hash, input) {
-    return this.authorized(hash, (c, a) => contactAssignmentsIn(c, a, input));
+  contactAssignments(hash2, input) {
+    return this.authorized(hash2, (c, a) => contactAssignmentsIn(c, a, input));
   }
-  contactAssignmentGroups(hash, input) {
-    return this.authorized(hash, (c, a) => contactAssignmentGroupsIn(c, a, input));
+  contactAssignmentGroups(hash2, input) {
+    return this.authorized(hash2, (c, a) => contactAssignmentGroupsIn(c, a, input));
   }
-  createContactAssignments(hash, input) {
-    return this.authorized(hash, (c, a) => createContactAssignmentsIn(c, a, input));
+  createContactAssignments(hash2, input) {
+    return this.authorized(hash2, (c, a) => createContactAssignmentsIn(c, a, input));
   }
-  decideContactAssignment(hash, action, input) {
-    return this.authorized(hash, (c, a) => decideContactAssignmentIn(c, a, action, input));
+  decideContactAssignment(hash2, action, input) {
+    return this.authorized(hash2, (c, a) => decideContactAssignmentIn(c, a, action, input));
   }
-  decideContactAssignmentGroup(hash, action, input) {
-    return this.authorized(hash, (c, a) => decideContactAssignmentGroupIn(c, a, action, input));
+  decideContactAssignmentGroup(hash2, action, input) {
+    return this.authorized(hash2, (c, a) => decideContactAssignmentGroupIn(c, a, action, input));
   }
-  transferContactAssignment(hash, input) {
-    return this.authorized(hash, (c, a) => transferContactAssignmentIn(c, a, input));
+  transferContactAssignment(hash2, input) {
+    return this.authorized(hash2, (c, a) => transferContactAssignmentIn(c, a, input));
   }
-  processExpiredAssignments(hash, input) {
-    return this.authorized(hash, (c, a) => processExpiredAssignmentsIn(c, a, input));
+  processExpiredAssignments(hash2, input) {
+    return this.authorized(hash2, (c, a) => processExpiredAssignmentsIn(c, a, input));
   }
-  list(hash, q) {
-    return this.authorized(hash, async (c, a) => {
+  list(hash2, q) {
+    return this.authorized(hash2, async (c, a) => {
       if (q.view === "all" && !administrator3(a) || q.view === "operations" && !operational2(a) || q.view === "pool" && !a.capabilities.includes("leads.claim") || ["mine", "personal", "assigned"].includes(q.view) && !a.capabilities.includes("leads.develop"))
         return failure("FORBIDDEN", "\u65E0\u5217\u8868\u6743\u9650");
       const where = q.view === "all" ? "($1::uuid IS NOT NULL)" : q.view === "operations" ? "($1::uuid IS NOT NULL) AND c.origin='operations'" : q.view === "pool" ? `($1::uuid IS NOT NULL) AND c.state='published'` : q.view === "personal" ? `c.owner_user_id=$1 AND c.origin='personal'` : q.view === "assigned" ? `c.owner_user_id=$1 AND c.origin='operations'` : `c.owner_user_id=$1`;
@@ -15081,14 +15081,14 @@ var PostgresLeadRepository = class {
     delete v.development_restriction;
     return success({ ...v, contacts: contacts2.rows, activities: activities.rows.map((x) => ({ ...x, createdAt: x.createdAt.toISOString(), occurredAt: x.occurredAt.toISOString(), recordedAt: x.recordedAt.toISOString() })) });
   }
-  detail(hash, id) {
-    return this.authorized(hash, (c, a) => this.detailIn(c, a, id));
+  detail(hash2, id) {
+    return this.authorized(hash2, (c, a) => this.detailIn(c, a, id));
   }
-  claim(hash, _input) {
-    return this.authorized(hash, async () => failure("CONFLICT", "\u8BF7\u901A\u8FC7\u8054\u7CFB\u4EBA\u5206\u914D\u8BF7\u6C42\u63A5\u6536\u7EBF\u7D22"));
+  claim(hash2, _input) {
+    return this.authorized(hash2, async () => failure("CONFLICT", "\u8BF7\u901A\u8FC7\u8054\u7CFB\u4EBA\u5206\u914D\u8BF7\u6C42\u63A5\u6536\u7EBF\u7D22"));
   }
-  followup(hash, input) {
-    return this.authorized(hash, async (c, a) => {
+  followup(hash2, input) {
+    return this.authorized(hash2, async (c, a) => {
       if (!a.capabilities.includes("leads.develop"))
         return failure("FORBIDDEN", "\u65E0\u8DDF\u8FDB\u6743\u9650");
       const row2 = await c.query("SELECT * FROM crm_customers WHERE customer_id=$1 FOR UPDATE", [input.customerId]);
@@ -15241,9 +15241,9 @@ function validOccurrence(value2) {
   const parts = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?(Z|[+-](\d{2}):(\d{2}))$/.exec(value2);
   if (!parts)
     return false;
-  const [, year, month, day, hour, minute, second, , offsetHour, offsetMinute] = parts;
-  const date = /* @__PURE__ */ new Date(`${year}-${month}-${day}T00:00:00Z`);
-  return date.getUTCFullYear() === Number(year) && date.getUTCMonth() + 1 === Number(month) && date.getUTCDate() === Number(day) && Number(hour) < ISO_TIME_PART_LIMITS.hours && Number(minute) < ISO_TIME_PART_LIMITS.minutes && Number(second) < ISO_TIME_PART_LIMITS.seconds && (offsetHour === void 0 || Number(offsetHour) < ISO_TIME_PART_LIMITS.hours && Number(offsetMinute) < ISO_TIME_PART_LIMITS.minutes) && Number.isFinite(Date.parse(value2)) && Date.parse(value2) <= Date.now() + FOLLOWUP_TIME_LIMITS.future_skew_seconds * MILLISECONDS_PER_SECOND9;
+  const [, year, month, day2, hour, minute, second, , offsetHour, offsetMinute] = parts;
+  const date = /* @__PURE__ */ new Date(`${year}-${month}-${day2}T00:00:00Z`);
+  return date.getUTCFullYear() === Number(year) && date.getUTCMonth() + 1 === Number(month) && date.getUTCDate() === Number(day2) && Number(hour) < ISO_TIME_PART_LIMITS.hours && Number(minute) < ISO_TIME_PART_LIMITS.minutes && Number(second) < ISO_TIME_PART_LIMITS.seconds && (offsetHour === void 0 || Number(offsetHour) < ISO_TIME_PART_LIMITS.hours && Number(offsetMinute) < ISO_TIME_PART_LIMITS.minutes) && Number.isFinite(Date.parse(value2)) && Date.parse(value2) <= Date.now() + FOLLOWUP_TIME_LIMITS.future_skew_seconds * MILLISECONDS_PER_SECOND9;
 }
 function profile(v) {
   return (v.customerType === void 0 || v.customerType === "" || v.customerType === "\u4EE3\u7406" || v.customerType === "\u76F4\u5BA2") && ["businessType", "developmentRestriction"].every((k) => v[k] === void 0 || text6(v[k], LEAD_LIMITS.text, 0)) && (v.sourceCreatedAt === void 0 || typeof v.sourceCreatedAt === "string" && (v.sourceCreatedAt === "" || normalizeSourceDate(v.sourceCreatedAt) !== void 0));
@@ -15837,20 +15837,20 @@ function visible(a, c, eventType) {
 }
 function notificationChange(row2) {
   const eventType = String(row2.event_type ?? "");
-  const text18 = (value2) => typeof value2 === "string" && value2.trim() ? value2.trim() : null;
+  const text21 = (value2) => typeof value2 === "string" && value2.trim() ? value2.trim() : null;
   const changes = Array.isArray(row2.payload?.changes) ? row2.payload.changes.filter((value2) => !!value2 && typeof value2 === "object" && !Array.isArray(value2) && typeof value2.field === "string" && (value2.from === null || typeof value2.from === "string") && (value2.to === null || typeof value2.to === "string")) : [];
   if ((eventType === "crm.lead.followup" || eventType === "crm.contact.followup") && row2.mail_event_id)
-    return { kind: "mail", direction: text18(row2.mail_direction), from: text18(row2.mail_from_email), method: "email", note: text18(row2.mail_subject) || text18(row2.mail_preview) };
+    return { kind: "mail", direction: text21(row2.mail_direction), from: text21(row2.mail_from_email), method: "email", note: text21(row2.mail_subject) || text21(row2.mail_preview) };
   if (eventType === "crm.lead.followup" || eventType === "crm.contact.followup")
-    return { kind: "followup", changes, stage: text18(row2.activity_stage), contactStatus: text18(row2.activity_contact_status), method: text18(row2.activity_method), note: text18(row2.activity_note) };
+    return { kind: "followup", changes, stage: text21(row2.activity_stage), contactStatus: text21(row2.activity_contact_status), method: text21(row2.activity_method), note: text21(row2.activity_note) };
   if (eventType === "crm.contact.updated")
     return { kind: "fields", fields: Array.isArray(row2.payload?.fields) ? row2.payload.fields.filter((value2) => typeof value2 === "string") : [], changes };
   if (eventType === TASK_DUE_EVENT)
-    return { kind: "task", title: text18(row2.task_title) };
+    return { kind: "task", title: text21(row2.task_title) };
   if (eventType === DEAL_WON_EVENT)
-    return { kind: "deal_won", title: "AI \u5DF2\u8BB0\u5F55\u6210\u4EA4\uFF0C\u8BF7\u6838\u5BF9", note: text18(row2.payload?.summary) };
+    return { kind: "deal_won", title: "AI \u5DF2\u8BB0\u5F55\u6210\u4EA4\uFF0C\u8BF7\u6838\u5BF9", note: text21(row2.payload?.summary) };
   if (OPPORTUNITY_EVENT_TYPES.includes(eventType))
-    return { kind: "opportunity", title: text18(row2.opportunity_title) };
+    return { kind: "opportunity", title: text21(row2.opportunity_title) };
   if (eventType.startsWith("crm.contact.assignment."))
     return { kind: "assignment" };
   if (eventType.startsWith("crm.contact.share."))
@@ -15906,8 +15906,8 @@ var PostgresNotificationRepository = class {
       return success(void 0);
     });
   }
-  async actor(db, hash) {
-    const user = await db.query(`SELECT u.user_id,u.must_change_password FROM public.identity_sessions s JOIN public.identity_users u USING(user_id) WHERE s.token_hash=$1 AND s.client='api' AND s.revoked_at IS NULL AND s.expires_at>now() AND u.active AND s.security_revision=u.security_revision FOR SHARE OF s,u`, [hash]);
+  async actor(db, hash2) {
+    const user = await db.query(`SELECT u.user_id,u.must_change_password FROM public.identity_sessions s JOIN public.identity_users u USING(user_id) WHERE s.token_hash=$1 AND s.client='api' AND s.revoked_at IS NULL AND s.expires_at>now() AND u.active AND s.security_revision=u.security_revision FOR SHARE OF s,u`, [hash2]);
     if (!user.rows.length)
       return failure("UNAUTHORIZED", "\u4F1A\u8BDD\u5DF2\u5931\u6548");
     if (user.rows[0].must_change_password)
@@ -15950,18 +15950,18 @@ var PostgresNotificationRepository = class {
     const value2 = row2.rows[0];
     return { canOpen: value2?.canOpen === true, version: Number(value2?.version ?? 0), contactId: Number.isSafeInteger(value2?.contactId) ? Number(value2.contactId) : null, contactName: typeof value2?.contactName === "string" ? value2.contactName : null };
   }
-  async watermark(hash) {
+  async watermark(hash2) {
     return this.tx(async (db) => {
-      const a = await this.actor(db, hash);
+      const a = await this.actor(db, hash2);
       if (!a.ok)
         return a;
       const rows = await db.query("SELECT delivery_seq::text FROM crm_feed_heads WHERE user_id=$1", [a.data.userId]);
       return success(rows.rows[0]?.delivery_seq ?? "0");
     });
   }
-  async feed(hash, q) {
+  async feed(hash2, q) {
     return this.tx(async (db) => {
-      const actor = await this.actor(db, hash);
+      const actor = await this.actor(db, hash2);
       if (!actor.ok)
         return actor;
       const a = actor.data;
@@ -16053,9 +16053,9 @@ var PostgresNotificationRepository = class {
       return success({ items, nextCursor: cursor, hasMore: BigInt(cursor) < BigInt(high) });
     });
   }
-  async read(hash, id) {
+  async read(hash2, id) {
     return this.tx(async (db) => {
-      const actor = await this.actor(db, hash);
+      const actor = await this.actor(db, hash2);
       if (!actor.ok)
         return actor;
       const rows = await db.query("SELECT c.*,d.event_type,o.recipient_user_ids,o.payload FROM crm_event_deliveries d JOIN crm_customers c USING(customer_id) JOIN public.identity_outbox o ON o.event_id=d.event_id WHERE d.delivery_id=$1 AND d.recipient_user_id=$2 FOR SHARE OF c", [id, actor.data.userId]);
@@ -16081,9 +16081,9 @@ var PostgresNotificationRepository = class {
       return success(void 0);
     });
   }
-  async readAll(hash) {
+  async readAll(hash2) {
     return this.tx(async (db) => {
-      const actor = await this.actor(db, hash);
+      const actor = await this.actor(db, hash2);
       if (!actor.ok)
         return actor;
       const result2 = await db.query(`INSERT INTO crm_notification_reads(user_id,delivery_id) SELECT $1,delivery_id FROM (SELECT delivery_id FROM crm_event_deliveries WHERE recipient_user_id=$1 ORDER BY delivery_seq DESC LIMIT $2) latest ON CONFLICT DO NOTHING`, [actor.data.userId, NOTIFICATION_LIMITS.history]);
@@ -16373,7 +16373,7 @@ function handoffTokenRequest(input) {
   const value2 = object2(input, ["handoffToken"]);
   return value2 && validToken(value2.handoffToken) ? { handoffToken: value2.handoffToken } : null;
 }
-function createDesktopSessionService(repo, passwords, tokens, clock, ttlSeconds, offlineIssuer) {
+function createDesktopSessionService(repo, passwords, tokens, clock, ttlSeconds2, offlineIssuer) {
   const date = (seconds) => new Date(clock.now() + seconds * MILLISECONDS_PER_SECOND11).toISOString();
   function loginResponse(token, refreshToken, expiresAt, identity, absoluteExpiresAt) {
     try {
@@ -16393,7 +16393,7 @@ function createDesktopSessionService(repo, passwords, tokens, clock, ttlSeconds,
     return success(identity.data);
   }
   function handoffSessionDraft() {
-    const token = tokens.create(), refreshToken = tokens.create(), expiresAt = date(ttlSeconds);
+    const token = tokens.create(), refreshToken = tokens.create(), expiresAt = date(ttlSeconds2);
     return {
       token,
       refreshToken,
@@ -16451,7 +16451,7 @@ function createDesktopSessionService(repo, passwords, tokens, clock, ttlSeconds,
       } catch {
         return failure("UNAVAILABLE", "\u767B\u5F55\u6821\u9A8C\u6682\u4E0D\u53EF\u7528");
       }
-      const token = tokens.create(), refreshToken = tokens.create(), expiresAt = date(ttlSeconds);
+      const token = tokens.create(), refreshToken = tokens.create(), expiresAt = date(ttlSeconds2);
       const absoluteExpiresAt = date(DESKTOP_SESSION_LIMITS.absolute_seconds);
       const session = await repo.createDesktopSession({ tokenHash: tokens.hash(token), refreshHash: tokens.hash(refreshToken), userId: credential.data.userId, securityRevision: credential.data.securityRevision, expiresAt, idleExpiresAt: date(DESKTOP_SESSION_LIMITS.idle_seconds), absoluteExpiresAt, ...desktop ? { desktop } : {} });
       return !session.ok ? session : session.data ? loginResponse(token, refreshToken, expiresAt, session.data, absoluteExpiresAt) : unauthorized();
@@ -16460,7 +16460,7 @@ function createDesktopSessionService(repo, passwords, tokens, clock, ttlSeconds,
       const value2 = object2(input, ["refreshToken"]);
       if (!value2 || !validToken(value2.refreshToken))
         return failure("INVALID_INPUT", "\u7EED\u671F\u53C2\u6570\u65E0\u6548");
-      const token = tokens.create(), refreshToken = tokens.create(), expiresAt = date(ttlSeconds);
+      const token = tokens.create(), refreshToken = tokens.create(), expiresAt = date(ttlSeconds2);
       const session = await repo.rotateDesktopSession(tokens.hash(value2.refreshToken), { tokenHash: tokens.hash(token), refreshHash: tokens.hash(refreshToken), expiresAt, idleExpiresAt: date(DESKTOP_SESSION_LIMITS.idle_seconds) });
       return !session.ok ? session : session.data ? loginResponse(token, refreshToken, session.data.expiresAt, session.data.identity, session.data.absoluteExpiresAt) : unauthorized();
     },
@@ -16928,9 +16928,9 @@ var PostgresOpportunityRepository = class {
       db?.release();
     }
   }
-  authorized(hash, fn) {
+  authorized(hash2, fn) {
     return this.tx(async (db) => {
-      const a = await authorizeLeadActor(db, hash);
+      const a = await authorizeLeadActor(db, hash2);
       return a ? fn(db, a) : failure("UNAUTHORIZED", "CRM\u4F1A\u8BDD\u6216\u4EA7\u54C1\u51C6\u5165\u5DF2\u5931\u6548");
     });
   }
@@ -16975,19 +16975,19 @@ var PostgresOpportunityRepository = class {
   }
   migrate() {
     return this.tx(async (db) => {
-      const hash = (0, import_node_crypto28.createHash)("sha256").update(OPPORTUNITY_SQL).digest("hex"), old = await db.query("SELECT checksum FROM crm_schema_migrations WHERE version=$1", [OPPORTUNITY_VERSION]);
-      if (old.rows.length && old.rows[0].checksum !== hash)
+      const hash2 = (0, import_node_crypto28.createHash)("sha256").update(OPPORTUNITY_SQL).digest("hex"), old = await db.query("SELECT checksum FROM crm_schema_migrations WHERE version=$1", [OPPORTUNITY_VERSION]);
+      if (old.rows.length && old.rows[0].checksum !== hash2)
         return failure("CONFLICT", "\u5546\u673A\u8FC1\u79FB\u6821\u9A8C\u4E0D\u4E00\u81F4");
       if (!old.rows.length) {
         await db.query(OPPORTUNITY_SQL);
-        await db.query("INSERT INTO crm_schema_migrations(version,checksum) VALUES($1,$2)", [OPPORTUNITY_VERSION, hash]);
+        await db.query("INSERT INTO crm_schema_migrations(version,checksum) VALUES($1,$2)", [OPPORTUNITY_VERSION, hash2]);
         this.log.write("INFO", "opportunities.migrate", `\u8FC1\u79FB\u5B8C\u6210 version=${OPPORTUNITY_VERSION}`);
       }
       return migrateCustomerStatusSchemaIn(db);
     });
   }
-  create(hash, input) {
-    return this.authorized(hash, async (db, a) => {
+  create(hash2, input) {
+    return this.authorized(hash2, async (db, a) => {
       const c = await this.customer(db, input.customerId);
       if (!c || !canSee2(a, c))
         return failure("NOT_FOUND", "\u5BA2\u6237\u4E0D\u5B58\u5728");
@@ -17005,8 +17005,8 @@ var PostgresOpportunityRepository = class {
       });
     });
   }
-  list(hash, input) {
-    return this.authorized(hash, async (db, a) => {
+  list(hash2, input) {
+    return this.authorized(hash2, async (db, a) => {
       const c = await this.customer(db, input.customerId);
       if (!c || !canSee2(a, c))
         return failure("NOT_FOUND", "\u5BA2\u6237\u4E0D\u5B58\u5728");
@@ -17017,11 +17017,11 @@ var PostgresOpportunityRepository = class {
       return success({ items, total: count2.rows[0].n });
     });
   }
-  detail(hash, id) {
-    return this.authorized(hash, (db, a) => this.one(db, id, a));
+  detail(hash2, id) {
+    return this.authorized(hash2, (db, a) => this.one(db, id, a));
   }
-  updateStage(hash, input) {
-    return this.authorized(hash, async (db, a) => {
+  updateStage(hash2, input) {
+    return this.authorized(hash2, async (db, a) => {
       const existing = await this.one(db, input.opportunityId, a, true);
       if (!existing.ok)
         return existing;
@@ -17356,9 +17356,9 @@ var PostgresContactChangeRepository = class {
       return success(void 0);
     });
   }
-  async feed(hash, q) {
+  async feed(hash2, q) {
     return this.tx(async (db) => {
-      const actor = await authorizeLeadActor(db, hash);
+      const actor = await authorizeLeadActor(db, hash2);
       if (!actor)
         return failure("UNAUTHORIZED", "CRM\u4F1A\u8BDD\u6216\u4EA7\u54C1\u51C6\u5165\u5DF2\u5931\u6548");
       const head = await db.query("SELECT COALESCE(max(change_seq),0)::text AS high FROM crm_contact_changes");
@@ -17507,9 +17507,9 @@ var PostgresCampaignRepository = class {
       db?.release();
     }
   }
-  async authorized(hash, fn) {
+  async authorized(hash2, fn) {
     return this.tx(async (db) => {
-      const a = await authorizeLeadActor(db, hash);
+      const a = await authorizeLeadActor(db, hash2);
       return a ? fn(db, a) : failure("UNAUTHORIZED", "CRM\u4F1A\u8BDD\u6216\u4EA7\u54C1\u51C6\u5165\u5DF2\u5931\u6548");
     });
   }
@@ -17521,20 +17521,20 @@ var PostgresCampaignRepository = class {
   }
   async migrate() {
     return this.tx(async (db) => {
-      const hash = (0, import_node_crypto33.createHash)("sha256").update(CAMPAIGN_SQL).digest("hex");
+      const hash2 = (0, import_node_crypto33.createHash)("sha256").update(CAMPAIGN_SQL).digest("hex");
       const old = await db.query("SELECT checksum FROM crm_schema_migrations WHERE version=$1", [CAMPAIGN_VERSION]);
-      if (old.rows.length && old.rows[0].checksum !== hash)
+      if (old.rows.length && old.rows[0].checksum !== hash2)
         return failure("CONFLICT", "\u81EA\u52A8\u5F00\u53D1\u4EFB\u52A1\u8FC1\u79FB\u6821\u9A8C\u4E0D\u4E00\u81F4");
       if (!old.rows.length) {
         await db.query(CAMPAIGN_SQL);
-        await db.query("INSERT INTO crm_schema_migrations(version,checksum) VALUES($1,$2)", [CAMPAIGN_VERSION, hash]);
+        await db.query("INSERT INTO crm_schema_migrations(version,checksum) VALUES($1,$2)", [CAMPAIGN_VERSION, hash2]);
         this.log.write("INFO", "campaign.migrate", `\u8FC1\u79FB\u5B8C\u6210 version=${CAMPAIGN_VERSION}`);
       }
       return success(void 0);
     });
   }
-  create(hash, input) {
-    return this.authorized(hash, async (db, a) => {
+  create(hash2, input) {
+    return this.authorized(hash2, async (db, a) => {
       if (!canManage3(a))
         return failure("FORBIDDEN", "\u65E0\u81EA\u52A8\u5F00\u53D1\u4EFB\u52A1\u6743\u9650");
       const old = await db.query('SELECT campaign_id AS "campaignId" FROM crm_campaigns WHERE created_by=$1 AND idempotency_key=$2', [a.userId, input.idempotencyKey]);
@@ -17544,11 +17544,11 @@ var PostgresCampaignRepository = class {
       return this.one(db, r.rows[0].campaign_id, a);
     });
   }
-  detail(hash, id) {
-    return this.authorized(hash, (db, a) => this.one(db, id, a));
+  detail(hash2, id) {
+    return this.authorized(hash2, (db, a) => this.one(db, id, a));
   }
-  list(hash, input) {
-    return this.authorized(hash, async (db, a) => {
+  list(hash2, input) {
+    return this.authorized(hash2, async (db, a) => {
       if (!canRead(a))
         return failure("FORBIDDEN", "\u65E0\u81EA\u52A8\u5F00\u53D1\u4EFB\u52A1\u8BFB\u53D6\u6743\u9650");
       const params = [a.userId, input.state ?? null, input.limit, input.offset];
@@ -17558,8 +17558,8 @@ var PostgresCampaignRepository = class {
       return success({ items: rows.rows.map(campaignRow), total: Number(count2.rows[0].n) });
     });
   }
-  confirm(hash, input) {
-    return this.authorized(hash, async (db, a) => {
+  confirm(hash2, input) {
+    return this.authorized(hash2, async (db, a) => {
       if (!canManage3(a))
         return failure("FORBIDDEN", "\u65E0\u81EA\u52A8\u5F00\u53D1\u4EFB\u52A1\u6743\u9650");
       const current = await this.one(db, input.campaignId, a, true);
@@ -17575,8 +17575,8 @@ var PostgresCampaignRepository = class {
       return this.one(db, input.campaignId, a);
     });
   }
-  pause(hash, input) {
-    return this.authorized(hash, async (db, a) => {
+  pause(hash2, input) {
+    return this.authorized(hash2, async (db, a) => {
       if (!canManage3(a))
         return failure("FORBIDDEN", "\u65E0\u81EA\u52A8\u5F00\u53D1\u4EFB\u52A1\u6743\u9650");
       const current = await this.one(db, input.campaignId, a, true);
@@ -17592,8 +17592,8 @@ var PostgresCampaignRepository = class {
       return this.one(db, input.campaignId, a);
     });
   }
-  addTargets(hash, input) {
-    return this.authorized(hash, async (db, a) => {
+  addTargets(hash2, input) {
+    return this.authorized(hash2, async (db, a) => {
       if (!canManage3(a))
         return failure("FORBIDDEN", "\u65E0\u81EA\u52A8\u5F00\u53D1\u4EFB\u52A1\u6743\u9650");
       const c = await this.one(db, input.campaignId, a, true);
@@ -17617,8 +17617,8 @@ var PostgresCampaignRepository = class {
       return success(Number(count2.rows[0].n));
     });
   }
-  claimDryRun(hash, input) {
-    return this.authorized(hash, async (db, a) => {
+  claimDryRun(hash2, input) {
+    return this.authorized(hash2, async (db, a) => {
       if (!canRead(a))
         return failure("FORBIDDEN", "\u4EC5\u53D7\u63A7\u4EFB\u52A1Worker\u53EF\u9886\u53D6");
       const rows = await db.query(`SELECT t.target_id AS "targetId",t.campaign_id AS "campaignId",t.contact_id AS "contactId",t.customer_id AS "customerId",t.contact_version AS "contactVersion",t.round,t.state,t.next_touch_at AS "nextTouchAt",t.attempt_count AS "attemptCount",t.last_error AS "lastError",c.created_by AS "createdBy" FROM crm_campaign_targets t JOIN crm_campaigns c USING(campaign_id) WHERE c.state IN ('scheduled','running') AND t.state='pending' AND t.next_touch_at<=clock_timestamp() AND (c.created_by=$2 OR $3) ORDER BY t.next_touch_at,t.target_id LIMIT $1 FOR UPDATE OF t SKIP LOCKED`, [Math.min(input.limit, CAMPAIGN_LIMITS.claimBatchMax), a.userId, canRead(a)]);
@@ -17635,8 +17635,8 @@ var PostgresCampaignRepository = class {
       return success(out);
     });
   }
-  completeDryRun(hash, input) {
-    return this.authorized(hash, async (db, a) => {
+  completeDryRun(hash2, input) {
+    return this.authorized(hash2, async (db, a) => {
       if (!canManage3(a))
         return failure("FORBIDDEN", "\u65E0\u81EA\u52A8\u5F00\u53D1\u4EFB\u52A1\u6743\u9650");
       const attempt = await db.query(`SELECT a.attempt_id,a.target_id,a.state AS attempt_state,t.campaign_id,t.contact_id,t.customer_id,t.contact_version,c.created_by,c.state AS campaign_state,cc.contact_id AS linked_contact_id,ct.crm_contact_version,ct.crm_deleted_at FROM crm_campaign_attempts a JOIN crm_campaign_targets t USING(target_id) JOIN crm_campaigns c USING(campaign_id) LEFT JOIN crm_customer_contacts cc ON cc.customer_id=t.customer_id AND cc.contact_id=t.contact_id LEFT JOIN contacts ct ON ct.id=t.contact_id WHERE a.attempt_id=$1 AND a.execution_key=$2 FOR UPDATE OF a,t`, [input.attemptId, input.executionKey]);
@@ -18146,8 +18146,8 @@ async function resolveModel(repo, feature) {
   const key2 = await repo.modelApiKey(selected.modelId) || readEnvironmentSecret(selected.keyEnv) || readEnvironmentSecret("CENTER_AI_API_KEY");
   return key2 ? { profile: selected, baseUrl: selected.baseUrl.replace(/\/$/, ""), apiKey: key2, model: selected.modelName, wireApi: selected.wireApi, maxOutputTokens: selected.maxOutputTokens } : null;
 }
-function estimateTokens(text18) {
-  return Math.max(1, Math.ceil(text18.length / 4));
+function estimateTokens(text21) {
+  return Math.max(1, Math.ceil(text21.length / 4));
 }
 function usageTokens(payload, input, outputText) {
   const inputTokens = Number(payload?.usage?.prompt_tokens ?? payload?.usage?.input_tokens);
@@ -18220,7 +18220,7 @@ function normalizedResponse(payload) {
   }
   const output = Array.isArray(payload?.output) ? payload.output : [];
   const toolCalls = [];
-  let text18 = "";
+  let text21 = "";
   for (const item of output) {
     if (!item || typeof item !== "object")
       continue;
@@ -18229,15 +18229,15 @@ function normalizedResponse(payload) {
     } else if (item.type === "message") {
       for (const part of Array.isArray(item.content) ? item.content : [])
         if (part?.type === "output_text" && typeof part.text === "string")
-          text18 += part.text;
+          text21 += part.text;
     }
   }
-  if (!text18 && typeof payload?.output_text === "string")
-    text18 = payload.output_text;
-  text18 = text18.replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, "").replace(/<\/?think\b[^>]*>/gi, "").trim();
+  if (!text21 && typeof payload?.output_text === "string")
+    text21 = payload.output_text;
+  text21 = text21.replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, "").replace(/<\/?think\b[^>]*>/gi, "").trim();
   return {
-    choices: [{ message: { role: "assistant", content: text18 || null, ...toolCalls.length ? { tool_calls: toolCalls } : {} }, finish_reason: toolCalls.length ? "tool_calls" : "stop" }],
-    outputText: text18
+    choices: [{ message: { role: "assistant", content: text21 || null, ...toolCalls.length ? { tool_calls: toolCalls } : {} }, finish_reason: toolCalls.length ? "tool_calls" : "stop" }],
+    outputText: text21
   };
 }
 function createAiService(repo) {
@@ -18285,10 +18285,10 @@ function createAiService(repo) {
           body: JSON.stringify(wireApi === "responses" ? { model: cfg.model, input: responsesInput(input.messages), max_output_tokens: maxTokens, ...input.feature === "agent" ? { reasoning: { effort: "none" } } : {}, ...tools?.length ? { tools } : {}, ...toolChoice === void 0 ? {} : { tool_choice: toolChoice } } : { model: cfg.model, messages: input.messages, max_tokens: maxTokens, ...input.temperature === void 0 ? {} : { temperature: input.temperature }, ...tools?.length ? { tools } : {}, ...toolChoice === void 0 ? {} : { tool_choice: toolChoice } }),
           signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS)
         });
-        const text18 = await response.text();
+        const text21 = await response.text();
         let payload = null;
         try {
-          payload = JSON.parse(text18);
+          payload = JSON.parse(text21);
         } catch {
           payload = { error: { message: "\u4E0A\u6E38\u8FD4\u56DE\u975E JSON", type: "bad_upstream_response" } };
         }
@@ -18357,10 +18357,10 @@ function messageText(value2) {
     }
     if (!part || typeof part !== "object" || Array.isArray(part))
       return void 0;
-    const text18 = part.text;
-    if (typeof text18 !== "string")
+    const text21 = part.text;
+    if (typeof text21 !== "string")
       return void 0;
-    parts.push(text18);
+    parts.push(text21);
   }
   return parts.join("");
 }
@@ -18752,7 +18752,7 @@ var PostgresQuoteCaseRepository = class {
     this.pool = pool;
     this.log = log;
   }
-  async actor(client, hash) {
+  async actor(client, hash2) {
     const result2 = await client.query(
       `SELECT u.user_id,u.identity_admin,ARRAY(
          SELECT g.role FROM public.identity_product_grants g
@@ -18762,7 +18762,7 @@ var PostgresQuoteCaseRepository = class {
        WHERE s.token_hash=$1 AND s.client='api' AND s.revoked_at IS NULL
          AND s.expires_at>now() AND u.active AND NOT u.must_change_password
          AND s.security_revision=u.security_revision`,
-      [hash]
+      [hash2]
     );
     return result2.rows.length ? { userId: String(result2.rows[0].user_id), identityAdmin: Boolean(result2.rows[0].identity_admin), roles: result2.rows[0].roles || [] } : null;
   }
@@ -18790,10 +18790,10 @@ var PostgresQuoteCaseRepository = class {
       return failure("NOT_FOUND", "\u62A5\u4EF7\u8349\u7A3F\u4E0D\u5B58\u5728");
     return success({ quoteCase, draft: mapDraft(draftRow, quoteCase) });
   }
-  async list(hash, input) {
+  async list(hash2, input) {
     const client = await this.pool.connect();
     try {
-      const actor = await this.actor(client, hash);
+      const actor = await this.actor(client, hash2);
       if (!actor)
         return failure("UNAUTHORIZED", "CRM \u4F1A\u8BDD\u5DF2\u5931\u6548");
       const admin = actor.identityAdmin || actor.roles.includes("admin");
@@ -18819,10 +18819,10 @@ var PostgresQuoteCaseRepository = class {
       client.release();
     }
   }
-  async detail(hash, quoteCaseId) {
+  async detail(hash2, quoteCaseId) {
     const client = await this.pool.connect();
     try {
-      const actor = await this.actor(client, hash);
+      const actor = await this.actor(client, hash2);
       if (!actor)
         return failure("UNAUTHORIZED", "CRM \u4F1A\u8BDD\u5DF2\u5931\u6548");
       const quote2 = (await client.query("SELECT case_id FROM crm_quote_cases WHERE quote_case_id=$1", [quoteCaseId])).rows[0];
@@ -18836,10 +18836,10 @@ var PostgresQuoteCaseRepository = class {
       client.release();
     }
   }
-  async upsert(hash, input, actorUserId) {
+  async upsert(hash2, input, actorUserId) {
     const client = await this.pool.connect();
     try {
-      const actor = actorUserId ? { userId: actorUserId, identityAdmin: true, roles: ["admin"] } : await this.actor(client, hash);
+      const actor = actorUserId ? { userId: actorUserId, identityAdmin: true, roles: ["admin"] } : await this.actor(client, hash2);
       if (!actor)
         return failure("UNAUTHORIZED", "CRM \u4F1A\u8BDD\u5DF2\u5931\u6548");
       await client.query("BEGIN");
@@ -18930,10 +18930,10 @@ var PostgresQuoteCaseRepository = class {
       client.release();
     }
   }
-  async review(hash, quoteId, input) {
+  async review(hash2, quoteId, input) {
     const client = await this.pool.connect();
     try {
-      const actor = await this.actor(client, hash);
+      const actor = await this.actor(client, hash2);
       if (!actor)
         return failure("UNAUTHORIZED", "CRM \u4F1A\u8BDD\u5DF2\u5931\u6548");
       const quote2 = (await client.query(
@@ -18983,10 +18983,10 @@ var PostgresQuoteCaseRepository = class {
       client.release();
     }
   }
-  async listReviews(hash, status, limit, offset) {
+  async listReviews(hash2, status, limit, offset) {
     const client = await this.pool.connect();
     try {
-      const actor = await this.actor(client, hash);
+      const actor = await this.actor(client, hash2);
       if (!actor)
         return failure("UNAUTHORIZED", "CRM \u4F1A\u8BDD\u5DF2\u5931\u6548");
       const [rows, total] = await Promise.all([
@@ -19014,10 +19014,10 @@ var PostgresQuoteCaseRepository = class {
       client.release();
     }
   }
-  async decideReview(hash, reviewId, action, note) {
+  async decideReview(hash2, reviewId, action, note) {
     const client = await this.pool.connect();
     try {
-      const actor = await this.actor(client, hash);
+      const actor = await this.actor(client, hash2);
       if (!actor)
         return failure("UNAUTHORIZED", "CRM \u4F1A\u8BDD\u5DF2\u5931\u6548");
       await client.query("BEGIN");
@@ -19150,23 +19150,23 @@ function candidates(value2) {
   for (const item of value2) {
     if (!record11(item) || !text12(item.id, 200))
       return null;
-    const optional4 = (key2) => typeof item[key2] === "string" ? String(item[key2]).slice(0, 300) : null;
+    const optional5 = (key2) => typeof item[key2] === "string" ? String(item[key2]).slice(0, 300) : null;
     if (item.price !== null && item.price !== void 0 && (typeof item.price !== "number" || !Number.isFinite(item.price)))
       return null;
     if (!Array.isArray(item.evidence) || item.evidence.length > 20)
       return null;
     result2.push({
       id: item.id.trim(),
-      carrier: optional4("carrier"),
-      pol: optional4("pol"),
-      pod: optional4("pod"),
-      containerType: optional4("containerType"),
+      carrier: optional5("carrier"),
+      pol: optional5("pol"),
+      pod: optional5("pod"),
+      containerType: optional5("containerType"),
       price: typeof item.price === "number" ? item.price : null,
-      currency: optional4("currency"),
-      etd: optional4("etd"),
-      validFrom: optional4("validFrom"),
-      validTo: optional4("validTo"),
-      sourceUpdatedAt: optional4("sourceUpdatedAt"),
+      currency: optional5("currency"),
+      etd: optional5("etd"),
+      validFrom: optional5("validFrom"),
+      validTo: optional5("validTo"),
+      sourceUpdatedAt: optional5("sourceUpdatedAt"),
       evidence: item.evidence
     });
   }
@@ -21187,8 +21187,8 @@ function createTeamEventHub() {
 function record12(value2) {
   return !!value2 && typeof value2 === "object" && !Array.isArray(value2);
 }
-function keys7(value2, allowed, optional4 = []) {
-  const known = /* @__PURE__ */ new Set([...allowed, ...optional4]);
+function keys7(value2, allowed, optional5 = []) {
+  const known = /* @__PURE__ */ new Set([...allowed, ...optional5]);
   return Object.keys(value2).every((key2) => known.has(key2));
 }
 function text13(value2, maximum, minimum = 1) {
@@ -21588,8 +21588,8 @@ function validSampleMailUpload(value2) {
   if (!value2 || typeof value2 !== "object")
     return false;
   const input = value2;
-  const text18 = (key2, max) => typeof input[key2] === "string" && input[key2].trim().length > 0 && input[key2].length <= max;
-  return text18("filename", SAMPLE_MAIL_LIMITS.filename) && typeof input.accountEmail === "string" && /^[^\s@]+@[^\s@]+$/.test(input.accountEmail) && input.accountEmail.length <= SAMPLE_MAIL_LIMITS.accountEmail && Number.isSafeInteger(input.messageCount) && input.messageCount > 0 && input.messageCount <= SAMPLE_MAIL_LIMITS.messageCount && (input.rangeFrom === void 0 || input.rangeFrom === null || typeof input.rangeFrom === "string" && input.rangeFrom.length <= 40) && (input.rangeTo === void 0 || input.rangeTo === null || typeof input.rangeTo === "string" && input.rangeTo.length <= 40) && (input.note === void 0 || typeof input.note === "string" && input.note.length <= SAMPLE_MAIL_LIMITS.note) && typeof input.base64 === "string" && input.base64.length > 0 && input.base64.length <= Math.ceil(SAMPLE_MAIL_LIMITS.packageBytes / 3) * 4 + 4;
+  const text21 = (key2, max) => typeof input[key2] === "string" && input[key2].trim().length > 0 && input[key2].length <= max;
+  return text21("filename", SAMPLE_MAIL_LIMITS.filename) && typeof input.accountEmail === "string" && /^[^\s@]+@[^\s@]+$/.test(input.accountEmail) && input.accountEmail.length <= SAMPLE_MAIL_LIMITS.accountEmail && Number.isSafeInteger(input.messageCount) && input.messageCount > 0 && input.messageCount <= SAMPLE_MAIL_LIMITS.messageCount && (input.rangeFrom === void 0 || input.rangeFrom === null || typeof input.rangeFrom === "string" && input.rangeFrom.length <= 40) && (input.rangeTo === void 0 || input.rangeTo === null || typeof input.rangeTo === "string" && input.rangeTo.length <= 40) && (input.note === void 0 || typeof input.note === "string" && input.note.length <= SAMPLE_MAIL_LIMITS.note) && typeof input.base64 === "string" && input.base64.length > 0 && input.base64.length <= Math.ceil(SAMPLE_MAIL_LIMITS.packageBytes / 3) * 4 + 4;
 }
 
 // server/adapters/postgres/sample-mail-schema.ts
@@ -21907,9 +21907,9 @@ function createContactMailAnalysisService(repo, tokens) {
     return parsed.ok ? action(tokens.hash(token), parsed.data) : Promise.resolve(parsed);
   };
   return {
-    current: (token, value2) => run2(token, value2, contactMailAnalysisQuery, (hash, input) => repo.current(hash, input)),
-    submitAI: (token, value2) => run2(token, value2, contactMailAnalysisSubmission, (hash, input) => repo.submitAI(hash, input)),
-    correct: (token, value2) => run2(token, value2, contactMailAnalysisCorrection, (hash, input) => repo.correct(hash, input))
+    current: (token, value2) => run2(token, value2, contactMailAnalysisQuery, (hash2, input) => repo.current(hash2, input)),
+    submitAI: (token, value2) => run2(token, value2, contactMailAnalysisSubmission, (hash2, input) => repo.submitAI(hash2, input)),
+    correct: (token, value2) => run2(token, value2, contactMailAnalysisCorrection, (hash2, input) => repo.correct(hash2, input))
   };
 }
 
@@ -21979,17 +21979,17 @@ function createCustomerStatusService(repo, tokens) {
   const run2 = (token, action) => /^[A-Za-z0-9_-]{43}$/.test(token) ? action(tokens.hash(token)) : Promise.resolve(failure("UNAUTHORIZED", "\u4F1A\u8BDD\u65E0\u6548"));
   return {
     view(token, customerId) {
-      return UUID17.test(customerId) ? run2(token, (hash) => repo.view(hash, customerId)) : Promise.resolve(failure("NOT_FOUND", "\u5BA2\u6237\u4E0D\u5B58\u5728"));
+      return UUID17.test(customerId) ? run2(token, (hash2) => repo.view(hash2, customerId)) : Promise.resolve(failure("NOT_FOUND", "\u5BA2\u6237\u4E0D\u5B58\u5728"));
     },
     correct(token, input) {
       if (!record14(input) || !UUID17.test(String(input.customerId ?? "")) || !Number.isSafeInteger(input.expectedVersion) || Number(input.expectedVersion) < 0 || !CUSTOMER_STATUSES.includes(input.status) || !text15(input.reason, CUSTOMER_STATUS_LIMITS.reason) || !key(input.idempotencyKey) || input.contactId !== void 0 && (!Number.isSafeInteger(input.contactId) || Number(input.contactId) < 1))
         return Promise.resolve(failure("INVALID_INPUT", "\u5BA2\u6237\u72B6\u6001\u7EA0\u6B63\u53C2\u6570\u65E0\u6548"));
-      return run2(token, (hash) => repo.correct(hash, input));
+      return run2(token, (hash2) => repo.correct(hash2, input));
     },
     resumeAi(token, input) {
       if (!record14(input) || !UUID17.test(String(input.customerId ?? "")) || !Number.isSafeInteger(input.expectedVersion) || Number(input.expectedVersion) < 1 || !key(input.idempotencyKey))
         return Promise.resolve(failure("INVALID_INPUT", "\u6062\u590D AI \u7EF4\u62A4\u53C2\u6570\u65E0\u6548"));
-      return run2(token, (hash) => repo.resumeAi(hash, input));
+      return run2(token, (hash2) => repo.resumeAi(hash2, input));
     }
   };
 }
@@ -22284,17 +22284,17 @@ function createTeamAttentionService(repo, tokens) {
   return {
     list(token, value2) {
       const parsed = query(value2);
-      return parsed ? run2(token, (hash) => repo.list(hash, parsed)) : Promise.resolve(failure("INVALID_INPUT", "\u5173\u6CE8\u9879\u67E5\u8BE2\u53C2\u6570\u65E0\u6548"));
+      return parsed ? run2(token, (hash2) => repo.list(hash2, parsed)) : Promise.resolve(failure("INVALID_INPUT", "\u5173\u6CE8\u9879\u67E5\u8BE2\u53C2\u6570\u65E0\u6548"));
     },
     create(token, value2) {
       const parsed = createInput(value2);
-      return parsed ? run2(token, (hash) => repo.create(hash, parsed)) : Promise.resolve(failure("INVALID_INPUT", "\u5173\u6CE8\u9879\u53C2\u6570\u65E0\u6548"));
+      return parsed ? run2(token, (hash2) => repo.create(hash2, parsed)) : Promise.resolve(failure("INVALID_INPUT", "\u5173\u6CE8\u9879\u53C2\u6570\u65E0\u6548"));
     },
     transition(token, itemId, action, value2) {
       const parsed = transition(value2);
       if (!parsed || !UUID18.test(itemId) || parsed.action !== action)
         return Promise.resolve(failure("INVALID_INPUT", "\u5173\u6CE8\u9879\u72B6\u6001\u53C2\u6570\u65E0\u6548"));
-      return run2(token, (hash) => repo.transition(hash, { ...parsed, itemId }));
+      return run2(token, (hash2) => repo.transition(hash2, { ...parsed, itemId }));
     }
   };
 }
@@ -23330,26 +23330,26 @@ function createTeamMonitoringService(repo, tokens) {
   return {
     overview(token, value2) {
       const parsed = overviewQuery(value2);
-      return parsed ? run2(token, (hash) => repo.overview(hash, parsed)) : Promise.resolve(failure("INVALID_INPUT", "\u56E2\u961F\u76D1\u63A7\u67E5\u8BE2\u53C2\u6570\u65E0\u6548"));
+      return parsed ? run2(token, (hash2) => repo.overview(hash2, parsed)) : Promise.resolve(failure("INVALID_INPUT", "\u56E2\u961F\u76D1\u63A7\u67E5\u8BE2\u53C2\u6570\u65E0\u6548"));
     },
     member(token, userId, value2) {
       const parsed = page(value2);
       if (!UUID19.test(userId) || !parsed)
         return Promise.resolve(failure("INVALID_INPUT", "\u6210\u5458\u76D1\u63A7\u67E5\u8BE2\u53C2\u6570\u65E0\u6548"));
-      return run2(token, (hash) => repo.member(hash, userId, parsed.limit, parsed.offset));
+      return run2(token, (hash2) => repo.member(hash2, userId, parsed.limit, parsed.offset));
     },
     contact(token, contactId, value2) {
       const parsed = contactQuery(value2);
       if (!/^\d+$/.test(contactId) || !Number.isSafeInteger(Number(contactId)) || Number(contactId) < 1 || !parsed) {
         return Promise.resolve(failure("INVALID_INPUT", "\u8054\u7CFB\u4EBA\u76D1\u63A7\u67E5\u8BE2\u53C2\u6570\u65E0\u6548"));
       }
-      return run2(token, (hash) => repo.contact(hash, Number(contactId), parsed.customerId, parsed.limit, parsed.offset));
+      return run2(token, (hash2) => repo.contact(hash2, Number(contactId), parsed.customerId, parsed.limit, parsed.offset));
     },
     mail(token, eventId, value2) {
       const parsed = mailQuery(value2);
       if (!UUID19.test(eventId) || !parsed)
         return Promise.resolve(failure("INVALID_INPUT", "\u90AE\u4EF6\u76D1\u63A7\u67E5\u8BE2\u53C2\u6570\u65E0\u6548"));
-      return run2(token, (hash) => repo.mail(hash, eventId, parsed.contactId, parsed.customerId));
+      return run2(token, (hash2) => repo.mail(hash2, eventId, parsed.contactId, parsed.customerId));
     }
   };
 }
@@ -24300,23 +24300,23 @@ function createSalesPerformanceService(repo, tokens, clock) {
   return {
     performance(token, value2) {
       const parsed = performanceQuery(value2, clock.now());
-      return parsed ? run2(token, (hash) => repo.performance(hash, parsed)) : Promise.resolve(failure("INVALID_INPUT", "\u9500\u552E\u7EE9\u6548\u67E5\u8BE2\u53C2\u6570\u65E0\u6548"));
+      return parsed ? run2(token, (hash2) => repo.performance(hash2, parsed)) : Promise.resolve(failure("INVALID_INPUT", "\u9500\u552E\u7EE9\u6548\u67E5\u8BE2\u53C2\u6570\u65E0\u6548"));
     },
     customerGrades(token, value2) {
       const parsed = gradeQuery(value2, clock.now());
-      return parsed ? run2(token, (hash) => repo.customerGrades(hash, parsed)) : Promise.resolve(failure("INVALID_INPUT", "\u5BA2\u6237\u5206\u7EA7\u67E5\u8BE2\u53C2\u6570\u65E0\u6548"));
+      return parsed ? run2(token, (hash2) => repo.customerGrades(hash2, parsed)) : Promise.resolve(failure("INVALID_INPUT", "\u5BA2\u6237\u5206\u7EA7\u67E5\u8BE2\u53C2\u6570\u65E0\u6548"));
     },
     setCustomerGradeOverride(token, customerId, value2) {
       const parsed = setBody(value2);
       if (!UUID20.test(customerId) || !parsed)
         return Promise.resolve(failure("INVALID_INPUT", "\u5BA2\u6237\u7B49\u7EA7\u8986\u76D6\u53C2\u6570\u65E0\u6548"));
-      return run2(token, (hash) => repo.setCustomerGradeOverride(hash, { customerId, ...parsed, grade: parsed.grade }));
+      return run2(token, (hash2) => repo.setCustomerGradeOverride(hash2, { customerId, ...parsed, grade: parsed.grade }));
     },
     clearCustomerGradeOverride(token, customerId, value2) {
       const parsed = clearBody(value2);
       if (!UUID20.test(customerId) || !parsed)
         return Promise.resolve(failure("INVALID_INPUT", "\u5BA2\u6237\u7B49\u7EA7\u6E05\u9664\u53C2\u6570\u65E0\u6548"));
-      return run2(token, (hash) => repo.clearCustomerGradeOverride(hash, { customerId, ...parsed }));
+      return run2(token, (hash2) => repo.clearCustomerGradeOverride(hash2, { customerId, ...parsed }));
     }
   };
 }
@@ -24448,6 +24448,1153 @@ async function probeSchema(pool, log) {
   }
 }
 
+// server/adapters/tradesparq-client.ts
+var import_node_crypto45 = require("node:crypto");
+var BASE = "https://api.tradesparq.com";
+var TIMEOUT_MS = 2e4;
+var MAX_BODY_CHARS = 8 * 1024 * 1024;
+function tradesparqSignature(uid, secret, timestamp2, payload) {
+  return (0, import_node_crypto45.createHash)("md5").update(`${uid}${timestamp2}${secret}${payload}`, "utf8").digest("hex");
+}
+var str = (value2) => typeof value2 === "string" ? value2 : "";
+var num = (value2) => typeof value2 === "number" ? value2 : Number(value2) || 0;
+var strings = (value2) => Array.isArray(value2) ? value2.filter((item) => typeof item === "string") : typeof value2 === "string" && value2 ? [value2] : [];
+var zh = (value2) => {
+  if (typeof value2 !== "string")
+    return "";
+  try {
+    const parsed = JSON.parse(value2);
+    return str(parsed["zh-cn"]) || str(parsed.en);
+  } catch {
+    return value2;
+  }
+};
+function createTradesparqClient(env = { uid: process.env.TRADESPARQ_API_UID, secret: process.env.TRADESPARQ_API_SECRET }, fetchImpl = fetch) {
+  const uid = env.uid?.trim() ?? "";
+  const secret = env.secret?.trim() ?? "";
+  const configured = uid.length > 0 && secret.length > 0;
+  async function post(path5, body2) {
+    if (!configured)
+      return failure("UNAVAILABLE", "\u5916\u8D38\u516C\u793E\u67E5\u8BE2\u670D\u52A1\u672A\u914D\u7F6E");
+    const payload = JSON.stringify(body2);
+    const timestamp2 = Date.now();
+    const headers = {
+      "Content-Type": "application/json",
+      "X-API-UID": uid,
+      "X-API-REQUEST-TIMESTAMP": String(timestamp2),
+      "X-API-REQUEST-SIGN": tradesparqSignature(uid, secret, timestamp2, payload)
+    };
+    let response;
+    try {
+      response = await fetchImpl(`${BASE}${path5}`, { method: "POST", headers, body: payload, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    } catch (error) {
+      return failure("UNAVAILABLE", error instanceof Error && error.name === "TimeoutError" ? "\u5916\u8D38\u516C\u793E\u54CD\u5E94\u8D85\u65F6" : "\u65E0\u6CD5\u8FDE\u63A5\u5916\u8D38\u516C\u793E");
+    }
+    const raw = await response.text();
+    if (raw.length > MAX_BODY_CHARS)
+      return failure("UNAVAILABLE", "\u5916\u8D38\u516C\u793E\u8FD4\u56DE\u5185\u5BB9\u8FC7\u5927");
+    if (!response.ok) {
+      let detail = "";
+      try {
+        const parsed = JSON.parse(raw);
+        detail = str(parsed.detail) || str(parsed.message) || str(parsed.msg) || str(parsed.error);
+      } catch {
+      }
+      if (response.status === 403 && /illegal ip/i.test(detail))
+        return failure("UNAVAILABLE", "\u5916\u8D38\u516C\u793E\u62D2\u7EDD\u4E86\u5F53\u524D\u51FA\u53E3 IP\uFF0C\u8BF7\u8BA9\u4E3B\u8D26\u53F7\u628A\u4E2D\u5FC3\u51FA\u53E3 IP \u52A0\u5165\u767D\u540D\u5355");
+      if (response.status === 403 && /no user found/i.test(detail))
+        return failure("UNAVAILABLE", "\u5916\u8D38\u516C\u793E\u672A\u8BC6\u522B\u8BE5 API ID\uFF0C\u8BF7\u68C0\u67E5\u5BC6\u94A5\u662F\u5426\u5C5E\u4E8E\u5F53\u524D\u7F51\u5173");
+      if (response.status === 429)
+        return failure("RATE_LIMITED", "\u5916\u8D38\u516C\u793E\u8C03\u7528\u9891\u7387\u8D85\u9650\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5");
+      if (/至少有一个正向严格约束条件/.test(detail))
+        return failure("INVALID_INPUT", "\u8BF7\u586B\u5199\u4EA7\u54C1\u8BCD\u6216\u81F3\u5C11 2 \u4F4D HS \u7F16\u7801");
+      if (/hs_code 长度不能小于 2/.test(detail))
+        return failure("INVALID_INPUT", "HS \u7F16\u7801\u81F3\u5C11 2 \u4F4D");
+      if (/date is out of your authorized range/i.test(detail))
+        return failure("UNAVAILABLE", "\u5F53\u524D\u8D26\u53F7\u672A\u6388\u6743\u8FD9\u4E2A\u65E5\u671F\u8303\u56F4");
+      if (/page_size/.test(detail))
+        return failure("INVALID_INPUT", "\u5206\u9875\u53C2\u6570\u4E0D\u5408\u6CD5");
+      return failure("UNAVAILABLE", detail ? `\u5916\u8D38\u516C\u793E\u62D2\u7EDD\uFF1A${detail}` : `\u5916\u8D38\u516C\u793E\u8FD4\u56DE ${response.status}`);
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+        return failure("UNAVAILABLE", "\u5916\u8D38\u516C\u793E\u8FD4\u56DE\u683C\u5F0F\u5F02\u5E38");
+      return success(parsed);
+    } catch {
+      return failure("UNAVAILABLE", "\u5916\u8D38\u516C\u793E\u8FD4\u56DE\u975E JSON \u5185\u5BB9");
+    }
+  }
+  function record18(row2) {
+    const others = row2.others ?? {};
+    return {
+      id: str(row2.id),
+      date: str(row2.date),
+      buyer: str(row2.buyer),
+      buyerId: str(row2.buyer_id),
+      buyerIsLog: row2.buyer_is_log === true,
+      buyerIsNvl: row2.buyer_is_nvl === true,
+      supplier: str(row2.supplier),
+      supplierId: str(row2.supplier_id),
+      supplierIsLog: row2.supplier_is_log === true,
+      supplierIsNvl: row2.supplier_is_nvl === true,
+      origCountry: str(row2.orig_country),
+      origPort: str(row2.orig_port),
+      destCountry: str(row2.dest_country),
+      destPort: str(row2.dest_port),
+      weight: num(row2.weight),
+      quantity: num(row2.quantity),
+      quantityUnit: str(row2.quantity_unit),
+      teu: num(row2.teu),
+      containerNo: str(row2.container_no),
+      carrier: str(row2.carrier_name),
+      vessel: str(row2.vessel_name),
+      voyage: str(others.voyageNumber),
+      transType: str(row2.trans_type),
+      product: str(row2.prod_desc),
+      dataSource: str(row2.data_source)
+    };
+  }
+  return {
+    configured,
+    async buyerStats(input) {
+      const prefix = input.role === "buyer" ? "buyer" : "supplier";
+      const body2 = {
+        source_type: "1",
+        data_source: [input.dataSource],
+        date: [input.date.start, input.date.end],
+        page: input.page,
+        page_size: input.pageSize
+      };
+      if (input.product)
+        body2.prod_desc = input.product;
+      if (input.hsCode)
+        body2.hs_code = input.hsCode;
+      if (input.destCountry)
+        body2.dest_country = [input.destCountry];
+      if (input.origCountry)
+        body2.orig_country = [input.origCountry];
+      if (input.logistics === "only-log")
+        body2[`${prefix}_is_log`] = true;
+      if (input.logistics === "only-nvl")
+        body2[`${prefix}_is_nvl`] = true;
+      if (input.logistics === "exclude") {
+        body2[`${prefix}_is_log`] = false;
+        body2[`${prefix}_is_nvl`] = false;
+      }
+      const result2 = await post(input.role === "buyer" ? "/cds/search/stats/buyer" : "/cds/search/stats/supplier", body2);
+      if (!result2.ok)
+        return result2;
+      const buckets = Array.isArray(result2.data.buckets) ? result2.data.buckets : [];
+      const items = buckets.filter((row2) => !!row2 && typeof row2 === "object").map((row2) => ({ comId: str(row2.val), name: str(row2.name), count: num(row2.count) })).filter((row2) => row2.comId && row2.name);
+      return success({ hits: num(result2.data.hits), items });
+    },
+    async companyInfo(comId) {
+      const result2 = await post("/cds/company/info", { com_id: comId });
+      if (!result2.ok)
+        return result2;
+      const data = result2.data;
+      return success({
+        comId: str(data.uuid) || comId,
+        name: str(data.name) || str(data.uname),
+        emails: strings(data.email),
+        phones: strings(data.phone),
+        address: str(data.address),
+        country: str(data.country),
+        city: strings(data.city),
+        postalCode: strings(data.postal_code).length ? strings(data.postal_code) : strings(data.postalCode)
+      });
+    },
+    async companyRecords(input) {
+      const body2 = {
+        source_type: "1",
+        com_uid: input.comId,
+        com_role: input.role,
+        date: [input.date.start, input.date.end],
+        page: input.page,
+        page_size: input.pageSize
+      };
+      const result2 = await post("/cds/search/company/record", body2);
+      if (!result2.ok)
+        return result2;
+      const rows = Array.isArray(result2.data.records) ? result2.data.records : [];
+      return success({ hits: num(result2.data.hits), items: rows.filter((row2) => !!row2 && typeof row2 === "object").map(record18) });
+    },
+    async dictionaries() {
+      const [countries, sources, incoterms, transTypes] = await Promise.all([
+        post("/ods/countries/query", {}),
+        post("/ods/data_sources/query", {}),
+        post("/ods/incoterms/query", {}),
+        post("/ods/trans_type_code/query", {})
+      ]);
+      if (!countries.ok)
+        return countries;
+      if (!sources.ok)
+        return sources;
+      if (!incoterms.ok)
+        return incoterms;
+      if (!transTypes.ok)
+        return transTypes;
+      const list = (value2) => Array.isArray(value2) ? value2.filter((row2) => !!row2 && typeof row2 === "object") : [];
+      const map4 = (rows, key2, label, extra) => rows.map((row2) => ({ key: str(row2[key2]), label: label(row2), ...extra?.(row2) })).filter((item) => item.key && item.label);
+      const flow = (row2) => {
+        const ie = str(row2.ie).toUpperCase();
+        return ie === "I" || ie === "E" ? { ie } : {};
+      };
+      return success({
+        countries: map4(list(countries.data.result), "code", (row2) => zh(row2.zhName) || str(row2.enName) || str(row2.code)),
+        dataSources: map4(list(sources.data.result), "new_key", (row2) => zh(row2.info) || str(row2.new_key), flow),
+        incoterms: map4(list(incoterms.data.result), "key", (row2) => zh(row2.remark) || str(row2.key)),
+        transTypes: map4(list(transTypes.data.result), "key", (row2) => zh(row2.remark) || str(row2.key))
+      });
+    }
+  };
+}
+
+// server/services/lead-source.ts
+var import_node_crypto46 = require("node:crypto");
+
+// server/core/lead-source.ts
+var LEAD_SOURCE_ROUTES = {
+  tradesparq: "/api/crm/lead-sources/tradesparq/search"
+};
+var LEAD_SOURCE_LIMITS = {
+  keywordMax: 100,
+  dateSpanYears: 3,
+  pageMax: 100,
+  pageSizeDefault: 20,
+  pageSizeMax: 50,
+  companyBatchMax: 10,
+  perUserPerMinute: 20,
+  cacheTtlSeconds: 3600,
+  companyTtlSeconds: 7 * 24 * 3600,
+  recordTtlSeconds: 24 * 3600,
+  dictionaryTtlSeconds: 24 * 3600,
+  cacheEntries: 200
+};
+var DATE = /^\d{8}$/;
+var COM_ID = /^[a-f0-9]{32}$/i;
+function text18(value2, max) {
+  if (typeof value2 !== "string")
+    return null;
+  const trimmed = value2.trim();
+  if (!trimmed || trimmed.length > max)
+    return null;
+  return trimmed;
+}
+function optional4(value2, max) {
+  if (value2 === void 0 || value2 === null || value2 === "")
+    return void 0;
+  return text18(value2, max);
+}
+function dateRange(value2) {
+  if (!value2 || typeof value2 !== "object" || Array.isArray(value2))
+    return null;
+  const input = value2;
+  const start = input.start;
+  const end = input.end;
+  if (typeof start !== "string" || typeof end !== "string" || !DATE.test(start) || !DATE.test(end) || start > end)
+    return null;
+  const startYear = Number(start.slice(0, 4));
+  const endYear = Number(end.slice(0, 4));
+  if (endYear - startYear > LEAD_SOURCE_LIMITS.dateSpanYears + 1)
+    return null;
+  return { start, end };
+}
+function integer(value2, min, max, fallback) {
+  if (value2 === void 0 || value2 === null)
+    return fallback;
+  return Number.isSafeInteger(value2) && Number(value2) >= min && Number(value2) <= max ? Number(value2) : null;
+}
+function parseTradesparqQuery(value2) {
+  if (!value2 || typeof value2 !== "object" || Array.isArray(value2))
+    return failure("INVALID_INPUT", "\u67E5\u8BE2\u53C2\u6570\u65E0\u6548");
+  const input = value2;
+  if (input.kind === "buyerStats") {
+    const product = optional4(input.product, LEAD_SOURCE_LIMITS.keywordMax);
+    const hsCode = optional4(input.hsCode, 10);
+    const destCountry = optional4(input.destCountry, 2);
+    const origCountry = optional4(input.origCountry, 2);
+    const dataSource = text18(input.dataSource, 8);
+    const date = dateRange(input.date);
+    if (product === null || hsCode === null || destCountry === null || origCountry === null || !dataSource || !date)
+      return failure("INVALID_INPUT", "\u67E5\u8BE2\u6761\u4EF6\u65E0\u6548");
+    if (!product && !hsCode)
+      return failure("INVALID_INPUT", "\u8BF7\u586B\u5199\u4EA7\u54C1\u8BCD\u6216 HS \u7F16\u7801");
+    const role = input.role === "supplier" ? "supplier" : input.role === "buyer" ? "buyer" : null;
+    const logistics = input.logistics === "only-log" || input.logistics === "only-nvl" || input.logistics === "exclude" ? input.logistics : input.logistics === "all" || input.logistics === void 0 ? "all" : null;
+    if (!role || !logistics)
+      return failure("INVALID_INPUT", "\u4F01\u4E1A\u89D2\u8272\u6216\u7269\u6D41\u7B5B\u9009\u65E0\u6548");
+    if (hsCode && hsCode.length < 2)
+      return failure("INVALID_INPUT", "HS \u7F16\u7801\u81F3\u5C11 2 \u4F4D");
+    const page3 = integer(input.page, 1, LEAD_SOURCE_LIMITS.pageMax, 1);
+    const pageSize = integer(input.pageSize, 10, LEAD_SOURCE_LIMITS.pageSizeMax, LEAD_SOURCE_LIMITS.pageSizeDefault);
+    if (page3 === null || pageSize === null)
+      return failure("INVALID_INPUT", "\u5206\u9875\u53C2\u6570\u65E0\u6548");
+    return success({
+      kind: "buyerStats",
+      role,
+      logistics,
+      product,
+      hsCode,
+      destCountry: destCountry?.toUpperCase(),
+      origCountry: origCountry?.toUpperCase(),
+      date,
+      dataSource: dataSource.toUpperCase(),
+      page: page3,
+      pageSize
+    });
+  }
+  if (input.kind === "companyInfo") {
+    const comId = text18(input.comId, 32);
+    if (!comId || !COM_ID.test(comId))
+      return failure("INVALID_INPUT", "\u516C\u53F8 ID \u65E0\u6548");
+    return success({ kind: "companyInfo", comId });
+  }
+  if (input.kind === "companyBatch") {
+    const raw = Array.isArray(input.comIds) ? input.comIds : null;
+    if (!raw || raw.length < 1 || raw.length > LEAD_SOURCE_LIMITS.companyBatchMax)
+      return failure("INVALID_INPUT", "\u6279\u91CF\u516C\u53F8\u6570\u91CF\u65E0\u6548");
+    const comIds = [...new Set(raw.map((value3) => text18(value3, 32)))];
+    if (comIds.some((value3) => !value3 || !COM_ID.test(value3)))
+      return failure("INVALID_INPUT", "\u516C\u53F8 ID \u65E0\u6548");
+    return success({ kind: "companyBatch", comIds });
+  }
+  if (input.kind === "companyRecords") {
+    const comId = text18(input.comId, 32);
+    const date = dateRange(input.date);
+    const role = input.role === "supplier" ? "supplier" : input.role === "buyer" ? "buyer" : null;
+    if (!comId || !COM_ID.test(comId) || !date || !role)
+      return failure("INVALID_INPUT", "\u4F01\u4E1A\u8BB0\u5F55\u53C2\u6570\u65E0\u6548");
+    const page3 = integer(input.page, 1, LEAD_SOURCE_LIMITS.pageMax, 1);
+    const pageSize = integer(input.pageSize, 10, LEAD_SOURCE_LIMITS.pageSizeMax, LEAD_SOURCE_LIMITS.pageSizeDefault);
+    if (page3 === null || pageSize === null)
+      return failure("INVALID_INPUT", "\u5206\u9875\u53C2\u6570\u65E0\u6548");
+    return success({ kind: "companyRecords", comId, role, date, page: page3, pageSize });
+  }
+  if (input.kind === "dictionaries")
+    return success({ kind: "dictionaries" });
+  return failure("INVALID_INPUT", "\u4E0D\u652F\u6301\u7684\u67E5\u8BE2\u7C7B\u578B");
+}
+
+// server/services/lead-source.ts
+var TOKEN13 = /^[A-Za-z0-9_-]{43}$/;
+var MEMORY_ENTRY_LIMIT = LEAD_SOURCE_LIMITS.cacheEntries;
+function hash(value2) {
+  return (0, import_node_crypto46.createHash)("sha256").update(JSON.stringify(value2)).digest("hex");
+}
+function cacheKey(query2) {
+  if (query2.kind === "companyInfo")
+    return `company:${query2.comId}`;
+  if (query2.kind === "dictionaries")
+    return "dictionaries:v1";
+  return `${query2.kind}:${hash(query2)}`;
+}
+function ttlSeconds(query2) {
+  if (query2.kind === "companyInfo" || query2.kind === "companyBatch")
+    return LEAD_SOURCE_LIMITS.companyTtlSeconds;
+  if (query2.kind === "companyRecords")
+    return LEAD_SOURCE_LIMITS.recordTtlSeconds;
+  if (query2.kind === "dictionaries")
+    return LEAD_SOURCE_LIMITS.dictionaryTtlSeconds;
+  return LEAD_SOURCE_LIMITS.cacheTtlSeconds;
+}
+function createLeadSourceService(deps) {
+  const perUser = deps.perUserPerMinute ?? LEAD_SOURCE_LIMITS.perUserPerMinute;
+  const usage = /* @__PURE__ */ new Map();
+  const memory = /* @__PURE__ */ new Map();
+  const allowed = (userId) => {
+    const now = deps.clock.now();
+    const recent = (usage.get(userId) ?? []).filter((at) => now - at < 6e4);
+    if (recent.length >= perUser) {
+      usage.set(userId, recent);
+      return false;
+    }
+    recent.push(now);
+    usage.set(userId, recent);
+    return true;
+  };
+  const remember = (key2, value2, ttl) => {
+    memory.set(key2, { expiresAt: deps.clock.now() + ttl * 1e3, value: value2 });
+    while (memory.size > MEMORY_ENTRY_LIMIT)
+      memory.delete(memory.keys().next().value);
+  };
+  async function read2(key2) {
+    const hit = memory.get(key2);
+    if (hit && hit.expiresAt > deps.clock.now())
+      return { ...hit.value, cached: true };
+    if (!deps.cache)
+      return null;
+    const stored = await deps.cache.get(key2);
+    if (!stored.ok) {
+      deps.log.write("WARN", "lead-source.cache", `\u7F13\u5B58\u8BFB\u53D6\u5931\u8D25 key=${key2.slice(0, 16)} code=${stored.error.code}`);
+      return null;
+    }
+    if (!stored.data)
+      return null;
+    const value2 = stored.data.payload;
+    remember(key2, value2, Math.max(1, Math.floor((Date.parse(stored.data.expiresAt) - deps.clock.now()) / 1e3)));
+    return { ...value2, cached: true };
+  }
+  async function write(key2, query2, value2, ttl) {
+    remember(key2, value2, ttl);
+    if (!deps.cache)
+      return;
+    const stored = await deps.cache.set(key2, query2.kind, query2, value2, new Date(deps.clock.now() + ttl * 1e3));
+    if (!stored.ok)
+      deps.log.write("WARN", "lead-source.cache", `\u7F13\u5B58\u5199\u5165\u5931\u8D25 key=${key2.slice(0, 16)} code=${stored.error.code}`);
+  }
+  function segmentFor(query2) {
+    if (query2.role === "buyer" && query2.logistics === "only-log")
+      return "overseas-agent";
+    return query2.role;
+  }
+  async function rememberAnswer(answer, query2) {
+    if (!deps.pool)
+      return;
+    let stored = null;
+    if (answer.kind === "buyerStats" && query2.kind === "buyerStats") {
+      stored = await deps.pool.rememberHits(answer.items, { role: query2.role, segment: segmentFor(query2), country: query2.destCountry, queryKey: cacheKey(query2) });
+    } else if (answer.kind === "companyInfo") {
+      stored = await deps.pool.rememberInfo(answer.company);
+    } else if (answer.kind === "companyRecords" && query2.kind === "companyRecords") {
+      stored = await deps.pool.rememberRecords(query2.comId, answer.items);
+    }
+    if (stored && !stored.ok)
+      deps.log.write("WARN", "lead-source.pool", `\u516C\u6D77\u5199\u5165\u5931\u8D25 kind=${answer.kind} code=${stored.error.code}`);
+  }
+  async function fetchOne(query2) {
+    const now = deps.clock.now();
+    const fetchedAt = new Date(now).toISOString();
+    if (query2.kind === "buyerStats") {
+      const result3 = await deps.tradesparq.buyerStats(query2);
+      return result3.ok ? success({ kind: "buyerStats", hits: result3.data.hits, items: result3.data.items, page: query2.page, pageSize: query2.pageSize, cached: false, fetchedAt }) : result3;
+    }
+    if (query2.kind === "companyInfo") {
+      const result3 = await deps.tradesparq.companyInfo(query2.comId);
+      return result3.ok ? success({ kind: "companyInfo", company: result3.data, cached: false, fetchedAt }) : result3;
+    }
+    if (query2.kind === "companyRecords") {
+      const result3 = await deps.tradesparq.companyRecords(query2);
+      return result3.ok ? success({ kind: "companyRecords", hits: result3.data.hits, items: result3.data.items, page: query2.page, pageSize: query2.pageSize, cached: false, fetchedAt }) : result3;
+    }
+    const result2 = await deps.tradesparq.dictionaries();
+    return result2.ok ? success({ kind: "dictionaries", dictionaries: result2.data, cached: false, fetchedAt }) : result2;
+  }
+  async function companyBatch(query2, userId) {
+    const found = /* @__PURE__ */ new Map();
+    const missing = [];
+    for (const comId of query2.comIds) {
+      const cached3 = await read2(`company:${comId}`);
+      if (cached3?.kind === "companyInfo")
+        found.set(comId, cached3.company);
+      else
+        missing.push(comId);
+    }
+    if (missing.length && !allowed(userId))
+      return failure("RATE_LIMITED", "\u67E5\u8BE2\u8FC7\u4E8E\u9891\u7E41\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5");
+    for (const comId of missing) {
+      if (!deps.tradesparq.configured)
+        return failure("UNAVAILABLE", "\u5916\u8D38\u516C\u793E\u67E5\u8BE2\u670D\u52A1\u672A\u914D\u7F6E");
+      const result2 = await deps.tradesparq.companyInfo(comId);
+      if (!result2.ok) {
+        deps.log.write("WARN", "lead-source.tradesparq", `\u6279\u91CF\u8865\u8054\u7CFB\u4EBA\u5931\u8D25 com=${comId.slice(0, 8)} code=${result2.error.code}`);
+        continue;
+      }
+      const answer = { kind: "companyInfo", company: result2.data, cached: false, fetchedAt: new Date(deps.clock.now()).toISOString() };
+      await write(`company:${comId}`, { kind: "companyInfo", comId }, answer, LEAD_SOURCE_LIMITS.companyTtlSeconds);
+      found.set(comId, result2.data);
+    }
+    const companies = query2.comIds.map((comId) => found.get(comId)).filter((value2) => Boolean(value2));
+    let statuses3 = [];
+    if (deps.pool) {
+      for (const company of companies) {
+        const stored = await deps.pool.rememberInfo(company);
+        if (!stored.ok)
+          deps.log.write("WARN", "lead-source.pool", `\u6279\u91CF\u8054\u7CFB\u65B9\u5F0F\u5165\u516C\u6D77\u5931\u8D25 com=${company.comId.slice(0, 8)} code=${stored.error.code}`);
+      }
+      const poolStatus = await deps.pool.status(query2.comIds);
+      if (poolStatus.ok)
+        statuses3 = poolStatus.data;
+      else
+        deps.log.write("WARN", "lead-source.pool", `\u6279\u91CF\u72B6\u6001\u8BFB\u53D6\u5931\u8D25 code=${poolStatus.error.code}`);
+    }
+    return success({
+      kind: "companyBatch",
+      companies,
+      statuses: statuses3,
+      failed: query2.comIds.filter((comId) => !found.has(comId)),
+      cached: missing.length === 0,
+      fetchedAt: new Date(deps.clock.now()).toISOString()
+    });
+  }
+  return {
+    async search(token, input) {
+      if (!TOKEN13.test(token))
+        return failure("UNAUTHORIZED", "\u4F1A\u8BDD\u65E0\u6548");
+      const identity = await deps.auth.me(token);
+      if (!identity.ok)
+        return identity;
+      const parsed = parseTradesparqQuery(input);
+      if (!parsed.ok)
+        return parsed;
+      const query2 = parsed.data;
+      if (query2.kind === "companyBatch") {
+        const result2 = await companyBatch(query2, identity.data.userId);
+        deps.log.write(result2.ok ? "INFO" : "WARN", "lead-source.tradesparq", `\u6279\u91CF\u4F01\u4E1A kind=companyBatch user=${identity.data.userId} count=${query2.comIds.length} ok=${result2.ok}`);
+        return result2;
+      }
+      const key2 = cacheKey(query2);
+      const hit = await read2(key2);
+      if (hit) {
+        await rememberAnswer(hit, query2);
+        deps.log.write("INFO", "lead-source.tradesparq", `\u67E5\u8BE2 kind=${query2.kind} user=${identity.data.userId} cache=hit`);
+        return success(hit);
+      }
+      if (!deps.tradesparq.configured)
+        return failure("UNAVAILABLE", "\u5916\u8D38\u516C\u793E\u67E5\u8BE2\u670D\u52A1\u672A\u914D\u7F6E");
+      if (!allowed(identity.data.userId))
+        return failure("RATE_LIMITED", "\u67E5\u8BE2\u8FC7\u4E8E\u9891\u7E41\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5");
+      const started = deps.clock.now();
+      const answer = await fetchOne(query2);
+      const span = deps.clock.now() - started;
+      if (answer.ok) {
+        await write(key2, query2, answer.data, ttlSeconds(query2));
+        await rememberAnswer(answer.data, query2);
+        deps.log.write("INFO", "lead-source.tradesparq", `\u67E5\u8BE2 kind=${query2.kind} user=${identity.data.userId} ms=${span} cache=miss`);
+      } else {
+        deps.log.write("WARN", "lead-source.tradesparq", `\u67E5\u8BE2\u5931\u8D25 kind=${query2.kind} user=${identity.data.userId} ms=${span} code=${answer.error.code}`);
+      }
+      return answer;
+    }
+  };
+}
+
+// server/transport/lead-source-http.ts
+var TOKEN14 = /^Bearer ([A-Za-z0-9_-]{43})$/;
+function createLeadSourceHandler(service) {
+  return async (request2, response) => {
+    const url = new URL(request2.url ?? "/", "http://localhost");
+    if (url.pathname !== LEAD_SOURCE_ROUTES.tradesparq) {
+      send(response, failure("NOT_FOUND", "\u67E5\u8BE2\u63A5\u53E3\u4E0D\u5B58\u5728"));
+      return;
+    }
+    if (request2.method !== "POST") {
+      send(response, failure("INVALID_INPUT", "\u8BF7\u4F7F\u7528 POST"));
+      return;
+    }
+    const token = TOKEN14.exec(request2.headers.authorization ?? "")?.[1] ?? "";
+    if (!token) {
+      send(response, failure("UNAUTHORIZED", "\u8BF7\u5148\u767B\u5F55\u4E2D\u5FC3\u8D26\u53F7"));
+      return;
+    }
+    const input = await body(request2, 16 * 1024);
+    if (!input.ok) {
+      send(response, input);
+      return;
+    }
+    send(response, await service.search(token, input.data));
+  };
+}
+
+// server/adapters/postgres/lead-source-cache-repository.ts
+var iso7 = (value2) => value2 instanceof Date ? value2.toISOString() : String(value2);
+var PostgresLeadSourceCacheRepository = class {
+  constructor(pool, log) {
+    this.pool = pool;
+    this.log = log;
+  }
+  async migrate() {
+    try {
+      await this.pool.query(`
+        CREATE TABLE IF NOT EXISTS crm_lead_source_cache (
+          cache_key text PRIMARY KEY,
+          kind text NOT NULL,
+          query jsonb NOT NULL DEFAULT '{}'::jsonb,
+          payload jsonb NOT NULL,
+          fetched_at timestamptz NOT NULL DEFAULT now(),
+          expires_at timestamptz NOT NULL
+        )`);
+      await this.pool.query(`CREATE INDEX IF NOT EXISTS crm_lead_source_cache_expiry ON crm_lead_source_cache(expires_at)`);
+      await this.pool.query(`DELETE FROM crm_lead_source_cache WHERE expires_at < now()`);
+      return success(void 0);
+    } catch (error) {
+      this.log.write("ERROR", "lead-source-cache.migrate", error instanceof Error ? error.message : String(error));
+      return failure("DATABASE_ERROR", "\u67E5\u8BE2\u7F13\u5B58\u8FC1\u79FB\u5931\u8D25");
+    }
+  }
+  async get(key2) {
+    try {
+      const rows = await this.pool.query(
+        `SELECT payload, fetched_at, expires_at FROM crm_lead_source_cache WHERE cache_key = $1 AND expires_at > now()`,
+        [key2]
+      );
+      const row2 = rows.rows[0];
+      return success(row2 ? { payload: row2.payload, fetchedAt: iso7(row2.fetched_at), expiresAt: iso7(row2.expires_at) } : null);
+    } catch (error) {
+      this.log.write("ERROR", "lead-source-cache.get", error instanceof Error ? error.message : String(error));
+      return failure("DATABASE_ERROR", "\u67E5\u8BE2\u7F13\u5B58\u8BFB\u53D6\u5931\u8D25");
+    }
+  }
+  async set(key2, kind, query2, payload, expiresAt) {
+    try {
+      await this.pool.query(
+        `INSERT INTO crm_lead_source_cache (cache_key, kind, query, payload, fetched_at, expires_at)
+         VALUES ($1, $2, $3::jsonb, $4::jsonb, now(), $5)
+         ON CONFLICT (cache_key) DO UPDATE SET
+           kind = EXCLUDED.kind,
+           query = EXCLUDED.query,
+           payload = EXCLUDED.payload,
+           fetched_at = now(),
+           expires_at = EXCLUDED.expires_at`,
+        [key2, kind, JSON.stringify(query2 ?? {}), JSON.stringify(payload), expiresAt]
+      );
+      return success(void 0);
+    } catch (error) {
+      this.log.write("ERROR", "lead-source-cache.set", error instanceof Error ? error.message : String(error));
+      return failure("DATABASE_ERROR", "\u67E5\u8BE2\u7F13\u5B58\u5199\u5165\u5931\u8D25");
+    }
+  }
+};
+
+// server/adapters/postgres/lead-source-pool-repository.ts
+var iso8 = (value2) => value2 instanceof Date ? value2.toISOString() : String(value2);
+var day = (value2) => value2 ? iso8(value2).slice(0, 10) : void 0;
+function leadNameKey(name) {
+  return name.normalize("NFKC").toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, " ").trim().replace(/\s+/g, " ");
+}
+var countryKey = (country) => (country ?? "").trim().toLowerCase();
+var BASE_SQL = `
+  SELECT p.*,
+    (SELECT count(*)::int FROM crm_lead_source_pool d
+      WHERE d.name_key = p.name_key AND d.country_key = p.country_key AND d.com_id <> p.com_id) AS duplicate_count,
+    (
+      EXISTS (
+        SELECT 1 FROM crm_customers cu
+        JOIN companies co ON co.id = cu.company_id
+        WHERE co.crm_deleted_at IS NULL AND lower(btrim(co.name)) = p.name_key
+      )
+      OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements_text(p.emails) e
+        JOIN contacts c ON lower(btrim(c.email)) = lower(e.value)
+      )
+    ) AS in_crm,
+    (
+      EXISTS (SELECT 1 FROM crm_lead_candidates lc WHERE lc.com_id = p.com_id)
+      OR EXISTS (SELECT 1 FROM crm_lead_candidates lc WHERE lower(btrim(lc.company_name)) = p.name_key)
+      OR EXISTS (
+        SELECT 1 FROM crm_lead_candidates lc
+        WHERE EXISTS (
+          SELECT 1 FROM jsonb_array_elements_text(lc.emails) le
+          WHERE lower(le.value) IN (SELECT lower(e.value) FROM jsonb_array_elements_text(p.emails) e)
+        )
+      )
+    ) AS in_candidates
+  FROM crm_lead_source_pool p
+`;
+var map2 = (row2) => ({
+  comId: row2.com_id,
+  companyName: row2.company_name,
+  country: row2.country ?? void 0,
+  role: row2.role,
+  segment: row2.segment || void 0,
+  emails: row2.emails ?? [],
+  phones: row2.phones ?? [],
+  address: row2.address ?? void 0,
+  shipments: row2.shipments ?? void 0,
+  lastTradeDate: day(row2.last_trade_date),
+  seenCount: Number(row2.seen_count),
+  firstSeenAt: iso8(row2.first_seen_at),
+  lastSeenAt: iso8(row2.last_seen_at),
+  duplicateCount: Number(row2.duplicate_count),
+  inCrm: row2.in_crm,
+  inCandidates: row2.in_candidates
+});
+var PostgresLeadSourcePoolRepository = class {
+  constructor(pool, log) {
+    this.pool = pool;
+    this.log = log;
+  }
+  async migrate() {
+    try {
+      await this.pool.query(`
+        CREATE TABLE IF NOT EXISTS crm_lead_source_pool (
+          com_id text PRIMARY KEY,
+          company_name text NOT NULL,
+          name_key text NOT NULL DEFAULT '',
+          country text,
+          country_key text NOT NULL DEFAULT '',
+          role text NOT NULL DEFAULT 'buyer' CHECK (role IN ('buyer','supplier')),
+          segment text NOT NULL DEFAULT '',
+          emails jsonb NOT NULL DEFAULT '[]'::jsonb,
+          phones jsonb NOT NULL DEFAULT '[]'::jsonb,
+          address text,
+          shipments integer,
+          last_trade_date date,
+          source text NOT NULL DEFAULT 'tradesparq',
+          first_query_key text,
+          last_query_key text,
+          seen_count integer NOT NULL DEFAULT 1,
+          first_seen_at timestamptz NOT NULL DEFAULT now(),
+          last_seen_at timestamptz NOT NULL DEFAULT now(),
+          info_fetched_at timestamptz
+        )`);
+      await this.pool.query(`CREATE INDEX IF NOT EXISTS crm_lead_source_pool_name ON crm_lead_source_pool(name_key, country_key)`);
+      await this.pool.query(`CREATE INDEX IF NOT EXISTS crm_lead_source_pool_country ON crm_lead_source_pool(country_key, segment)`);
+      await this.pool.query(`CREATE INDEX IF NOT EXISTS crm_lead_source_pool_seen ON crm_lead_source_pool(last_seen_at DESC)`);
+      await this.pool.query(`CREATE INDEX IF NOT EXISTS crm_lead_source_pool_emails ON crm_lead_source_pool USING gin(emails)`);
+      return success(void 0);
+    } catch (error) {
+      this.log.write("ERROR", "lead-source-pool.migrate", error instanceof Error ? error.message : String(error));
+      return failure("DATABASE_ERROR", "\u516C\u6D77\u7EBF\u7D22\u5E93\u8FC1\u79FB\u5931\u8D25");
+    }
+  }
+  async rememberHits(items, context) {
+    try {
+      for (const item of items) {
+        await this.pool.query(
+          `INSERT INTO crm_lead_source_pool
+             (com_id, company_name, name_key, country, country_key, role, segment, shipments, source, first_query_key, last_query_key)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'tradesparq',$9,$9)
+           ON CONFLICT (com_id) DO UPDATE SET
+             company_name = EXCLUDED.company_name,
+             name_key = EXCLUDED.name_key,
+             country = COALESCE(crm_lead_source_pool.country, EXCLUDED.country),
+             country_key = CASE WHEN crm_lead_source_pool.country_key = '' THEN EXCLUDED.country_key ELSE crm_lead_source_pool.country_key END,
+             role = EXCLUDED.role,
+             segment = CASE WHEN EXCLUDED.segment <> '' THEN EXCLUDED.segment ELSE crm_lead_source_pool.segment END,
+             shipments = GREATEST(COALESCE(crm_lead_source_pool.shipments, 0), EXCLUDED.shipments),
+             last_query_key = EXCLUDED.last_query_key,
+             seen_count = crm_lead_source_pool.seen_count + 1,
+             last_seen_at = now()`,
+          [item.comId, item.name, leadNameKey(item.name), context.country ?? null, countryKey(context.country), context.role, context.segment, item.count, context.queryKey]
+        );
+      }
+      return success(void 0);
+    } catch (error) {
+      this.log.write("ERROR", "lead-source-pool.hits", error instanceof Error ? error.message : String(error));
+      return failure("DATABASE_ERROR", "\u516C\u6D77\u7EBF\u7D22\u5199\u5165\u5931\u8D25");
+    }
+  }
+  async rememberInfo(info) {
+    try {
+      await this.pool.query(
+        `INSERT INTO crm_lead_source_pool
+           (com_id, company_name, name_key, country, country_key, role, segment, emails, phones, address, source, info_fetched_at)
+         VALUES ($1,$2,$3,$4,$5,'buyer','',$6::jsonb,$7::jsonb,$8,'tradesparq',now())
+         ON CONFLICT (com_id) DO UPDATE SET
+           company_name = EXCLUDED.company_name,
+           name_key = EXCLUDED.name_key,
+           country = COALESCE(crm_lead_source_pool.country, EXCLUDED.country),
+           country_key = CASE WHEN crm_lead_source_pool.country_key = '' THEN EXCLUDED.country_key ELSE crm_lead_source_pool.country_key END,
+           emails = CASE WHEN jsonb_array_length(EXCLUDED.emails) > 0 THEN EXCLUDED.emails ELSE crm_lead_source_pool.emails END,
+           phones = CASE WHEN jsonb_array_length(EXCLUDED.phones) > 0 THEN EXCLUDED.phones ELSE crm_lead_source_pool.phones END,
+           address = COALESCE(EXCLUDED.address, crm_lead_source_pool.address),
+           info_fetched_at = now(),
+           last_seen_at = now()`,
+        [info.comId, info.name, leadNameKey(info.name), info.country || null, countryKey(info.country), JSON.stringify(info.emails), JSON.stringify(info.phones), info.address || null]
+      );
+      return success(void 0);
+    } catch (error) {
+      this.log.write("ERROR", "lead-source-pool.info", error instanceof Error ? error.message : String(error));
+      return failure("DATABASE_ERROR", "\u516C\u6D77\u8054\u7CFB\u65B9\u5F0F\u5199\u5165\u5931\u8D25");
+    }
+  }
+  async rememberRecords(comId, records) {
+    const latest = records.map((record18) => record18.date.slice(0, 10)).filter((value2) => /^\d{4}-\d{2}-\d{2}$/.test(value2)).sort().at(-1);
+    if (!latest)
+      return success(void 0);
+    try {
+      await this.pool.query(
+        `UPDATE crm_lead_source_pool
+         SET last_trade_date = GREATEST(COALESCE(last_trade_date, '0001-01-01'::date), $2::date), last_seen_at = now()
+         WHERE com_id = $1`,
+        [comId, latest]
+      );
+      return success(void 0);
+    } catch (error) {
+      this.log.write("ERROR", "lead-source-pool.records", error instanceof Error ? error.message : String(error));
+      return failure("DATABASE_ERROR", "\u516C\u6D77\u8D38\u6613\u65E5\u671F\u5199\u5165\u5931\u8D25");
+    }
+  }
+  async status(comIds) {
+    if (!comIds.length)
+      return success([]);
+    try {
+      const rows = await this.pool.query(
+        `SELECT com_id, duplicate_count, in_crm, in_candidates FROM (${BASE_SQL}) b WHERE b.com_id = ANY($1::text[])`,
+        [comIds]
+      );
+      return success(rows.rows.map((row2) => ({
+        comId: row2.com_id,
+        duplicateCount: Number(row2.duplicate_count),
+        inCrm: row2.in_crm,
+        inCandidates: row2.in_candidates
+      })));
+    } catch (error) {
+      this.log.write("ERROR", "lead-source-pool.status", error instanceof Error ? error.message : String(error));
+      return failure("DATABASE_ERROR", "\u516C\u6D77\u91CD\u590D\u72B6\u6001\u8BFB\u53D6\u5931\u8D25");
+    }
+  }
+  async list(filter) {
+    try {
+      const clauses = [];
+      const params = [];
+      if (filter.search) {
+        params.push(`%${filter.search}%`);
+        clauses.push(`(company_name ILIKE $${params.length} OR emails::text ILIKE $${params.length} OR phones::text ILIKE $${params.length})`);
+      }
+      if (filter.country) {
+        params.push(filter.country);
+        clauses.push(`(upper(country_key) = $${params.length} OR upper(coalesce(country,'')) = $${params.length})`);
+      }
+      if (filter.segment) {
+        params.push(filter.segment);
+        clauses.push(`segment = $${params.length}`);
+      }
+      if (filter.hasEmail)
+        clauses.push(`jsonb_array_length(emails) > 0`);
+      if (filter.status === "duplicates")
+        clauses.push(`duplicate_count > 0`);
+      if (filter.status === "in-crm")
+        clauses.push(`in_crm`);
+      if (filter.status === "in-candidates")
+        clauses.push(`in_candidates`);
+      if (filter.status === "unique")
+        clauses.push(`duplicate_count = 0`);
+      const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+      const total = await this.pool.query(`SELECT count(*)::text AS count FROM (${BASE_SQL}) b ${where}`, params);
+      const stats = await this.pool.query(
+        `SELECT count(*)::int AS total,
+                (count(*) FILTER (WHERE jsonb_array_length(emails) > 0))::int AS with_email,
+                (count(*) FILTER (WHERE duplicate_count > 0))::int AS duplicates,
+                (count(*) FILTER (WHERE in_crm))::int AS in_crm,
+                (count(*) FILTER (WHERE in_candidates))::int AS in_candidates
+         FROM (${BASE_SQL}) b`
+      );
+      params.push(filter.limit, filter.offset);
+      const rows = await this.pool.query(
+        `SELECT * FROM (${BASE_SQL}) b ${where} ORDER BY last_seen_at DESC, company_name ASC LIMIT $${params.length - 1} OFFSET $${params.length}`,
+        params
+      );
+      const s = stats.rows[0];
+      const stat2 = { total: Number(s?.total ?? 0), withEmail: Number(s?.with_email ?? 0), duplicates: Number(s?.duplicates ?? 0), inCrm: Number(s?.in_crm ?? 0), inCandidates: Number(s?.in_candidates ?? 0) };
+      return success({ items: rows.rows.map(map2), total: Number(total.rows[0]?.count ?? 0), stats: stat2 });
+    } catch (error) {
+      this.log.write("ERROR", "lead-source-pool.list", error instanceof Error ? error.message : String(error));
+      return failure("DATABASE_ERROR", "\u516C\u6D77\u7EBF\u7D22\u5E93\u8BFB\u53D6\u5931\u8D25");
+    }
+  }
+};
+
+// server/adapters/postgres/lead-candidate-repository.ts
+var iso9 = (value2) => value2 instanceof Date ? value2.toISOString() : String(value2);
+var map3 = (row2) => ({
+  id: row2.id,
+  comId: row2.com_id,
+  companyName: row2.company_name,
+  country: row2.country ?? void 0,
+  role: row2.role,
+  segment: row2.segment || (row2.role === "buyer" ? "buyer" : "supplier"),
+  emails: row2.emails ?? [],
+  phones: row2.phones ?? [],
+  address: row2.address ?? void 0,
+  tradeSummary: row2.trade_summary ?? void 0,
+  status: row2.status,
+  createdAt: iso9(row2.created_at),
+  updatedAt: iso9(row2.updated_at)
+});
+var PostgresLeadCandidateRepository = class {
+  constructor(pool, log) {
+    this.pool = pool;
+    this.log = log;
+  }
+  async migrate() {
+    try {
+      await this.pool.query(`
+        CREATE TABLE IF NOT EXISTS crm_lead_candidates (
+          id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+          com_id text NOT NULL,
+          country_key text NOT NULL DEFAULT '',
+          company_name text NOT NULL,
+          country text,
+          role text NOT NULL CHECK (role IN ('buyer','supplier')),
+          segment text NOT NULL DEFAULT '',
+          emails jsonb NOT NULL DEFAULT '[]'::jsonb,
+          phones jsonb NOT NULL DEFAULT '[]'::jsonb,
+          address text,
+          trade_summary jsonb,
+          status text NOT NULL DEFAULT 'new' CHECK (status IN ('new','converted','ignored')),
+          owner_user_id uuid NOT NULL,
+          created_by uuid NOT NULL,
+          created_at timestamptz NOT NULL DEFAULT now(),
+          updated_at timestamptz NOT NULL DEFAULT now()
+        )`);
+      await this.pool.query(`ALTER TABLE crm_lead_candidates ADD COLUMN IF NOT EXISTS segment text NOT NULL DEFAULT ''`);
+      await this.pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS crm_lead_candidates_com ON crm_lead_candidates(com_id, country_key)`);
+      await this.pool.query(`CREATE INDEX IF NOT EXISTS crm_lead_candidates_owner ON crm_lead_candidates(owner_user_id, status, updated_at DESC)`);
+      return success(void 0);
+    } catch (error) {
+      this.log.write("ERROR", "lead-candidate.migrate", error instanceof Error ? error.message : String(error));
+      return failure("DATABASE_ERROR", "\u5019\u9009\u5E93\u8FC1\u79FB\u5931\u8D25");
+    }
+  }
+  async add(ownerId, input) {
+    try {
+      const countryKey2 = (input.country ?? "").trim().toLowerCase();
+      const inserted = await this.pool.query(
+        `INSERT INTO crm_lead_candidates (com_id, country_key, company_name, country, role, segment, emails, phones, address, trade_summary, owner_user_id, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,$10::jsonb,$11,$11)
+         ON CONFLICT (com_id, country_key) DO UPDATE SET
+           segment = EXCLUDED.segment,
+           country = COALESCE(EXCLUDED.country, crm_lead_candidates.country),
+           address = COALESCE(EXCLUDED.address, crm_lead_candidates.address),
+           emails = CASE WHEN jsonb_array_length(EXCLUDED.emails) > 0 THEN EXCLUDED.emails ELSE crm_lead_candidates.emails END,
+           phones = CASE WHEN jsonb_array_length(EXCLUDED.phones) > 0 THEN EXCLUDED.phones ELSE crm_lead_candidates.phones END,
+           trade_summary = COALESCE(EXCLUDED.trade_summary, crm_lead_candidates.trade_summary),
+           updated_at = now()
+         RETURNING *`,
+        [input.comId, countryKey2, input.companyName, input.country ?? null, input.role, input.segment ?? (input.role === "buyer" ? "buyer" : "supplier"), JSON.stringify(input.emails), JSON.stringify(input.phones), input.address ?? null, input.tradeSummary ? JSON.stringify(input.tradeSummary) : null, ownerId]
+      );
+      return success(map3(inserted.rows[0]));
+    } catch (error) {
+      this.log.write("ERROR", "lead-candidate.add", error instanceof Error ? error.message : String(error));
+      return failure("DATABASE_ERROR", "\u5019\u9009\u4FDD\u5B58\u5931\u8D25");
+    }
+  }
+  async list(ownerId, query2) {
+    try {
+      const clauses = ["owner_user_id = $1"];
+      const params = [ownerId];
+      if (query2.status) {
+        params.push(query2.status);
+        clauses.push(`status = $${params.length}`);
+      }
+      if (query2.search) {
+        params.push(`%${query2.search}%`);
+        clauses.push(`company_name ILIKE $${params.length}`);
+      }
+      const where = clauses.join(" AND ");
+      const total = await this.pool.query(`SELECT count(*)::text AS count FROM crm_lead_candidates WHERE ${where}`, params);
+      params.push(query2.limit, query2.offset);
+      const rows = await this.pool.query(
+        `SELECT * FROM crm_lead_candidates WHERE ${where} ORDER BY updated_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
+        params
+      );
+      return success({ items: rows.rows.map(map3), total: Number(total.rows[0]?.count ?? 0) });
+    } catch (error) {
+      this.log.write("ERROR", "lead-candidate.list", error instanceof Error ? error.message : String(error));
+      return failure("DATABASE_ERROR", "\u5019\u9009\u5217\u8868\u8BFB\u53D6\u5931\u8D25");
+    }
+  }
+  async setStatus(ownerId, id, status) {
+    try {
+      const rows = await this.pool.query(
+        `UPDATE crm_lead_candidates SET status = $3, updated_at = now() WHERE id = $1 AND owner_user_id = $2 RETURNING *`,
+        [id, ownerId, status]
+      );
+      return rows.rows[0] ? success(map3(rows.rows[0])) : failure("NOT_FOUND", "\u5019\u9009\u4E0D\u5B58\u5728");
+    } catch (error) {
+      this.log.write("ERROR", "lead-candidate.status", error instanceof Error ? error.message : String(error));
+      return failure("DATABASE_ERROR", "\u5019\u9009\u72B6\u6001\u66F4\u65B0\u5931\u8D25");
+    }
+  }
+};
+
+// server/core/lead-source-pool.ts
+var LEAD_SOURCE_POOL_ROUTES = { list: "/api/crm/lead-source-pool" };
+var LEAD_SOURCE_POOL_LIMITS = {
+  searchMax: 100,
+  countryMax: 40,
+  pageDefault: 50,
+  pageMax: 200
+};
+var STATUSES = ["all", "duplicates", "in-crm", "in-candidates", "unique"];
+var SEGMENTS = /* @__PURE__ */ new Set(["", "overseas-agent", "buyer", "supplier", "company"]);
+var text19 = (value2, max) => typeof value2 === "string" ? value2.trim().slice(0, max) : "";
+function parseLeadSourcePoolFilter(value2) {
+  const input = value2 && typeof value2 === "object" && !Array.isArray(value2) ? value2 : {};
+  const status = text19(input.status, 20) || "all";
+  const segment = text19(input.segment, 30);
+  if (!STATUSES.includes(status) || !SEGMENTS.has(segment))
+    return failure("INVALID_INPUT", "\u516C\u6D77\u7B5B\u9009\u53C2\u6570\u65E0\u6548");
+  const limit = input.limit === void 0 ? LEAD_SOURCE_POOL_LIMITS.pageDefault : Number(input.limit);
+  const offset = input.offset === void 0 ? 0 : Number(input.offset);
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > LEAD_SOURCE_POOL_LIMITS.pageMax || !Number.isSafeInteger(offset) || offset < 0)
+    return failure("INVALID_INPUT", "\u516C\u6D77\u5206\u9875\u53C2\u6570\u65E0\u6548");
+  const hasEmail = input.hasEmail === true || input.hasEmail === "1" || input.hasEmail === "true";
+  return success({
+    search: text19(input.search, LEAD_SOURCE_POOL_LIMITS.searchMax),
+    country: text19(input.country, LEAD_SOURCE_POOL_LIMITS.countryMax).toUpperCase(),
+    segment,
+    hasEmail,
+    status,
+    limit,
+    offset
+  });
+}
+
+// server/services/lead-source-pool.ts
+var TOKEN15 = /^[A-Za-z0-9_-]{43}$/;
+function createLeadSourcePoolService(deps) {
+  return {
+    async list(token, query2) {
+      if (!TOKEN15.test(token))
+        return failure("UNAUTHORIZED", "\u4F1A\u8BDD\u65E0\u6548");
+      const identity = await deps.auth.me(token);
+      if (!identity.ok)
+        return identity;
+      const filter = parseLeadSourcePoolFilter(query2);
+      if (!filter.ok)
+        return filter;
+      return deps.repo.list(filter.data);
+    }
+  };
+}
+
+// server/transport/lead-source-pool-http.ts
+var TOKEN16 = /^Bearer ([A-Za-z0-9_-]{43})$/;
+function createLeadSourcePoolHandler(service) {
+  return async (request2, response) => {
+    const url = new URL(request2.url ?? "/", "http://localhost");
+    const token = TOKEN16.exec(request2.headers.authorization ?? "")?.[1] ?? "";
+    if (!token) {
+      send(response, failure("UNAUTHORIZED", "\u8BF7\u5148\u767B\u5F55\u4E2D\u5FC3\u8D26\u53F7"));
+      return;
+    }
+    if (request2.method === "GET" && url.pathname === LEAD_SOURCE_POOL_ROUTES.list) {
+      send(response, await service.list(token, {
+        search: url.searchParams.get("search") ?? "",
+        country: url.searchParams.get("country") ?? "",
+        segment: url.searchParams.get("segment") ?? "",
+        hasEmail: url.searchParams.get("hasEmail") ?? "",
+        status: url.searchParams.get("status") ?? "all",
+        limit: url.searchParams.get("limit") ?? void 0,
+        offset: url.searchParams.get("offset") ?? void 0
+      }));
+      return;
+    }
+    send(response, failure("NOT_FOUND", "\u516C\u6D77\u7EBF\u7D22\u5E93\u63A5\u53E3\u4E0D\u5B58\u5728"));
+  };
+}
+
+// server/core/lead-candidate.ts
+var LEAD_CANDIDATE_ROUTES = { base: "/api/crm/lead-candidates" };
+var LEAD_CANDIDATE_STATUSES = ["new", "converted", "ignored"];
+var LEAD_CANDIDATE_SEGMENTS = ["overseas-agent", "buyer", "supplier", "company"];
+var LEAD_CANDIDATE_LIMITS = { page: 50, pageMax: 200, text: 300, emails: 20, phones: 20, summary: 2e4 };
+var COM_ID2 = /^[a-f0-9]{32}$/i;
+var text20 = (value2, max) => typeof value2 === "string" && value2.trim() && value2.trim().length <= max ? value2.trim() : null;
+var strings2 = (value2, max) => Array.isArray(value2) && value2.length <= max && value2.every((item) => typeof item === "string" && item.length <= 300) ? value2 : null;
+function parseLeadCandidate(value2) {
+  if (!value2 || typeof value2 !== "object" || Array.isArray(value2))
+    return failure("INVALID_INPUT", "\u5019\u9009\u53C2\u6570\u65E0\u6548");
+  const input = value2;
+  const comId = typeof input.comId === "string" && COM_ID2.test(input.comId) ? input.comId : null;
+  const companyName = text20(input.companyName, LEAD_CANDIDATE_LIMITS.text);
+  const emails = strings2(input.emails ?? [], LEAD_CANDIDATE_LIMITS.emails);
+  const phones = strings2(input.phones ?? [], LEAD_CANDIDATE_LIMITS.phones);
+  if (!comId || !companyName || !emails || !phones)
+    return failure("INVALID_INPUT", "\u5019\u9009\u53C2\u6570\u65E0\u6548");
+  if (input.role !== "buyer" && input.role !== "supplier")
+    return failure("INVALID_INPUT", "\u4F01\u4E1A\u89D2\u8272\u65E0\u6548");
+  const segment = input.segment === void 0 ? void 0 : LEAD_CANDIDATE_SEGMENTS.includes(input.segment) ? input.segment : null;
+  if (segment === null)
+    return failure("INVALID_INPUT", "\u7EBF\u7D22\u7C7B\u578B\u65E0\u6548");
+  const country = input.country === void 0 ? void 0 : text20(input.country, 100) ?? void 0;
+  const address = input.address === void 0 ? void 0 : text20(input.address, 500) ?? void 0;
+  const tradeSummary = input.tradeSummary && typeof input.tradeSummary === "object" && !Array.isArray(input.tradeSummary) ? input.tradeSummary : void 0;
+  if (tradeSummary && JSON.stringify(tradeSummary).length > LEAD_CANDIDATE_LIMITS.summary)
+    return failure("INVALID_INPUT", "\u8D38\u6613\u6458\u8981\u8FC7\u5927");
+  return success({ comId, companyName, country, role: input.role, segment, emails, phones, address, tradeSummary });
+}
+
+// server/services/lead-candidate.ts
+var TOKEN17 = /^[A-Za-z0-9_-]{43}$/;
+var UUID21 = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+function createLeadCandidateService(deps) {
+  async function identity(token) {
+    if (!TOKEN17.test(token))
+      return failure("UNAUTHORIZED", "\u4F1A\u8BDD\u65E0\u6548");
+    return deps.auth.me(token);
+  }
+  return {
+    async add(token, input) {
+      const who = await identity(token);
+      if (!who.ok)
+        return who;
+      const parsed = parseLeadCandidate(input);
+      if (!parsed.ok)
+        return parsed;
+      return deps.repo.add(who.data.userId, parsed.data);
+    },
+    async list(token, query2) {
+      const who = await identity(token);
+      if (!who.ok)
+        return who;
+      const status = query2.status === void 0 || query2.status === "" ? void 0 : LEAD_CANDIDATE_STATUSES.includes(query2.status) ? query2.status : null;
+      const limit = query2.limit ?? LEAD_CANDIDATE_LIMITS.page;
+      const offset = query2.offset ?? 0;
+      const search = typeof query2.search === "string" ? query2.search.trim() : "";
+      if (status === null || !Number.isSafeInteger(limit) || limit < 1 || limit > LEAD_CANDIDATE_LIMITS.pageMax || !Number.isSafeInteger(offset) || offset < 0 || search.length > 100)
+        return failure("INVALID_INPUT", "\u5019\u9009\u67E5\u8BE2\u53C2\u6570\u65E0\u6548");
+      return deps.repo.list(who.data.userId, { status, search, limit, offset });
+    },
+    async setStatus(token, id, status) {
+      const who = await identity(token);
+      if (!who.ok)
+        return who;
+      if (!UUID21.test(id) || typeof status !== "string" || !LEAD_CANDIDATE_STATUSES.includes(status))
+        return failure("INVALID_INPUT", "\u5019\u9009\u72B6\u6001\u53C2\u6570\u65E0\u6548");
+      return deps.repo.setStatus(who.data.userId, id, status);
+    }
+  };
+}
+
+// server/transport/lead-candidate-http.ts
+var TOKEN18 = /^Bearer ([A-Za-z0-9_-]{43})$/;
+var STATUS = /^\/api\/crm\/lead-candidates\/([a-f0-9-]{36})\/status$/i;
+function createLeadCandidateHandler(service) {
+  return async (request2, response) => {
+    const url = new URL(request2.url ?? "/", "http://localhost");
+    const token = TOKEN18.exec(request2.headers.authorization ?? "")?.[1] ?? "";
+    if (!token) {
+      send(response, failure("UNAUTHORIZED", "\u8BF7\u5148\u767B\u5F55\u4E2D\u5FC3\u8D26\u53F7"));
+      return;
+    }
+    if (request2.method === "GET" && url.pathname === LEAD_CANDIDATE_ROUTES.base) {
+      send(response, await service.list(token, {
+        status: url.searchParams.get("status") ?? void 0,
+        search: url.searchParams.get("search") ?? void 0,
+        limit: Number(url.searchParams.get("limit") ?? 50),
+        offset: Number(url.searchParams.get("offset") ?? 0)
+      }));
+      return;
+    }
+    if (request2.method === "POST" && url.pathname === LEAD_CANDIDATE_ROUTES.base) {
+      const input = await body(request2, 64 * 1024);
+      if (!input.ok) {
+        send(response, input);
+        return;
+      }
+      send(response, await service.add(token, input.data));
+      return;
+    }
+    const status = STATUS.exec(url.pathname);
+    if (request2.method === "POST" && status) {
+      const input = await body(request2, 4096);
+      if (!input.ok) {
+        send(response, input);
+        return;
+      }
+      const value2 = input.data && typeof input.data === "object" && "status" in input.data ? input.data.status : void 0;
+      send(response, await service.setStatus(token, status[1], value2));
+      return;
+    }
+    send(response, failure("NOT_FOUND", "\u5019\u9009\u5E93\u63A5\u53E3\u4E0D\u5B58\u5728"));
+  };
+}
+
 // server/online.ts
 var EXIT_FAILED = 1;
 var SHUTDOWN_TIMEOUT_MS = 5e3;
@@ -24552,6 +25699,25 @@ async function main() {
     const contactChanges = createContactChangeHandler(createContactChangeService(contactChangeRepo, tokenAdapter));
     const campaigns = createCampaignHandler(createCampaignService(campaignRepo, tokenAdapter));
     const aiHttp = createAiHandler(auth, ai);
+    const leadCandidateRepo = new PostgresLeadCandidateRepository(pool, serverLog);
+    if (!(await leadCandidateRepo.migrate()).ok)
+      throw new Error("\u5019\u9009\u5E93\u8FC1\u79FB\u88AB\u62D2\u7EDD");
+    const leadCandidates = createLeadCandidateHandler(createLeadCandidateService({ auth, repo: leadCandidateRepo }));
+    const leadSourceCacheRepo = new PostgresLeadSourceCacheRepository(pool, serverLog);
+    if (!(await leadSourceCacheRepo.migrate()).ok)
+      throw new Error("\u67E5\u8BE2\u7F13\u5B58\u8FC1\u79FB\u88AB\u62D2\u7EDD");
+    const leadSourcePoolRepo = new PostgresLeadSourcePoolRepository(pool, serverLog);
+    if (!(await leadSourcePoolRepo.migrate()).ok)
+      throw new Error("\u516C\u6D77\u7EBF\u7D22\u5E93\u8FC1\u79FB\u88AB\u62D2\u7EDD");
+    const leadSource = createLeadSourceHandler(createLeadSourceService({
+      auth,
+      tradesparq: createTradesparqClient(),
+      cache: leadSourceCacheRepo,
+      pool: leadSourcePoolRepo,
+      clock,
+      log: serverLog
+    }));
+    const leadSourcePool = createLeadSourcePoolHandler(createLeadSourcePoolService({ auth, repo: leadSourcePoolRepo }));
     const collaboration = async (request2, response) => {
       const route = new URL(request2.url ?? "/", "http://localhost").pathname;
       if (route === AI_ROUTES.status || route === AI_ROUTES.chat || route === AI_ROUTES.receipts) {
@@ -24628,6 +25794,18 @@ async function main() {
       }
       if (route === CAMPAIGN_ROUTES.campaigns || route.startsWith(`${CAMPAIGN_ROUTES.campaigns}/`)) {
         await campaigns(request2, response);
+        return;
+      }
+      if (route === LEAD_SOURCE_ROUTES.tradesparq) {
+        await leadSource(request2, response);
+        return;
+      }
+      if (route === LEAD_SOURCE_POOL_ROUTES.list) {
+        await leadSourcePool(request2, response);
+        return;
+      }
+      if (route === "/api/crm/lead-candidates" || route.startsWith("/api/crm/lead-candidates/")) {
+        await leadCandidates(request2, response);
         return;
       }
       await (route === NOTIFICATION_ROUTES.events || route === NOTIFICATION_ROUTES.feed || route.startsWith(`${NOTIFICATION_ROUTES.feed}/`) ? notifications : leads)(request2, response);
