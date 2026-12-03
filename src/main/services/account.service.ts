@@ -137,6 +137,10 @@ async function validateImap(host: string, port: number, email: string, password:
       connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 20000,
       tls: { rejectUnauthorized: true }, // P0-3：证书校验开启
     });
+    // 测试连接同样会遭遇 socket 超时；不接 error 会冒成未捕获异常。
+    client.on("error", (error: Error) => {
+      Log.warn("account.imap", `${email} IMAP 连接错误: ${error instanceof Error ? error.message : String(error)}`);
+    });
     await client.connect();              // 触发 IMAP LOGIN，认证失败即抛
     await client.logout();
     return { ok: true };

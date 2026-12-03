@@ -1,5 +1,6 @@
 import { ONLINE_CHANNELS } from '../shared/online-crm';
 import { WEBSITE_BROWSER_CHANNELS } from '../shared/websites';
+import { LEAD_SOURCE_CHANNELS } from '../shared/lead-source';
 const PREFIX = {
   CONTACTS:  "contacts",
   COMPANIES: "companies",
@@ -31,11 +32,13 @@ export const IPC = {
   ONLINE: ONLINE_CHANNELS,
   WEBSITE_BROWSER: WEBSITE_BROWSER_CHANNELS,
   SEARCH: { GLOBAL: chan(PREFIX.SEARCH, "global") },
+  LEAD_SOURCE: LEAD_SOURCE_CHANNELS,
   ASSISTANT: {
     SNAPSHOT: chan(PREFIX.ASSISTANT, "snapshot"),
     QUEUE: chan(PREFIX.ASSISTANT, "queue"),
     RUN: chan(PREFIX.ASSISTANT, "run"),
     DISMISS: chan(PREFIX.ASSISTANT, "dismiss"),
+  DELETE: chan(PREFIX.ASSISTANT, "delete"),
     SETTINGS_UPDATE: chan(PREFIX.ASSISTANT, "settingsUpdate"),
   },
   CONTACTS: {
@@ -170,7 +173,6 @@ export const IPC = {
     STATUS:         chan(PREFIX.AI, "status"),
     GET_KEYS:       chan(PREFIX.AI, "getKeys"),
     SET_KEY:        chan(PREFIX.AI, "setKey"),
-    BACKCHECK:      chan(PREFIX.AI, "backcheck"),
     GENERATE_DRAFT: chan(PREFIX.AI, "generateDraft"),
     SUMMARIZE_EMAIL: chan(PREFIX.AI, "summarizeEmail"),
     /** 模型端点：生效状态 / 列表 / 增删改 / 密钥 / 激活 / 连通性测试 */

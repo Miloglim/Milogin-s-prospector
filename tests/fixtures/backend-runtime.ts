@@ -100,7 +100,7 @@ async function run() {
   await new Promise<void>(resolve => setImmediate(resolve));
   assert.equal((db.prepare("SELECT title FROM contacts WHERE id=2").get() as { title: string }).title, "Operations Manager");
   assert.equal(search("Rotterdam").email.length, 1);
-  // 全局搜索可命中超出常规分类上限的邮件：只附带目标，不取消列表上限。
+  // Legacy listInbox returns the full local set; includeId must not duplicate a row.
   const historicalId = 9000;
   const overLimitMailCount = 501;
   const missingMailId = 999999;
@@ -108,10 +108,10 @@ async function run() {
   const insertMail = db.prepare("INSERT INTO inbox_messages(account_id,from_email,classification,received_at) VALUES(1,'recent@example.test','other','2026-10-10')");
   db.transaction(() => { for (let i = 0; i < overLimitMailCount; i++) insertMail.run(); })();
   const normalList = Inbox.listInbox(); assert.ok(normalList.success);
-  assert.ok(!normalList.data.some(r => r.id === historicalId));
+  assert.equal(normalList.data.filter(r => r.id === historicalId).length, 1);
   const linkedList = Inbox.listInbox({ includeId: historicalId }); assert.ok(linkedList.success);
   assert.equal(linkedList.data.filter(r => r.id === historicalId).length, 1);
-  assert.equal(linkedList.data.length, normalList.data.length + 1);
+  assert.equal(linkedList.data.length, normalList.data.length);
   assert.equal(Inbox.listInbox({ includeId: -1 }).success, false);
   const deletedList = Inbox.listInbox({ includeId: missingMailId }); assert.ok(deletedList.success);
   assert.equal(deletedList.data.length, normalList.data.length);

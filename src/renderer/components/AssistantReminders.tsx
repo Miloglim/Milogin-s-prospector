@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Checkbox, Modal, Segmented, Switch, Tooltip } from 'antd';
 import { EyeOutlined, RightOutlined, SettingOutlined } from '@ant-design/icons';
 import { DiamondLogo } from './DiamondLogo';
@@ -61,6 +62,7 @@ function guidedPrompts(reminders: readonly AssistantReminder[]): string[] {
 
 /** 任务工作台；cards 变体保留给旧对话页和卡片预览。 */
 export function AssistantReminders({ onSend, variant = 'cards' }: { onSend?: (text: string) => void; variant?: 'cards' | 'workspace' }) {
+  const qc = useQueryClient();
   const identity = useOptionalIdentity()?.identity ?? null;
   const userId = identity?.userId ?? null;
   const sharedAssistant = useSharedAssistantPulse();
@@ -141,6 +143,18 @@ export function AssistantReminders({ onSend, variant = 'cards' }: { onSend?: (te
       await loadQueue();
     } catch { void loadQueue(); }
   };
+  const deleteQueueItem = async (item: AssistantReminder) => {
+    try {
+      const result = await window.api.invoke(ASSISTANT_CHANNELS.DELETE, {
+        messageId: item.facts?.messageId,
+        signature: item.reminderId.startsWith('queue:') ? item.reminderId.slice('queue:'.length) : item.reminderId,
+      }) as { success?: boolean; data?: AssistantReminder[] } | null;
+      if (result?.success && Array.isArray(result.data)) setQueue(result.data);
+      else void loadQueue();
+      void qc.invalidateQueries({ queryKey: ['inbox'] });
+      void qc.invalidateQueries({ queryKey: ['inbox-analysis'] });
+    } catch { void loadQueue(); }
+  };
   return <>
     <section className={`w-full flex flex-col ${workspace ? 'h-full min-h-0' : 'gap-4'}`} aria-label={workspace ? '任务工作台' : '助手建议'}>
       {!workspace && <header className="flex items-start gap-3">
@@ -166,6 +180,7 @@ export function AssistantReminders({ onSend, variant = 'cards' }: { onSend?: (te
         onDismiss={dismiss}
         onOpenTarget={jump}
         onComplete={item => { void completeInboxItem(item); }}
+        onDelete={item => { void deleteQueueItem(item); }}
         onSelectCandidate={(item, candidateId) => { void selectQuoteCandidate(item, candidateId); }} />)
         : <>
           {actions.map(action => <AssistantActionCard key={action.reminderId} item={action}

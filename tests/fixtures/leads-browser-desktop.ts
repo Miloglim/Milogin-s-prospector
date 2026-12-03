@@ -28,6 +28,11 @@ const controller = new WebsiteBrowserController({
       mainWindow.webContents.send(EVENTS.WEBSITE_BROWSER_STATE, state);
     }
   },
+  onContacts: payload => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(EVENTS.WEBSITE_BROWSER_CONTACTS, payload);
+    }
+  },
 });
 
 app.whenReady().then(async () => {

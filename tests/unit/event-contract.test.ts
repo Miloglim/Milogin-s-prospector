@@ -12,4 +12,9 @@ describe('renderer event contract', () => {
     expect(EVENTS.WEBSITE_BROWSER_STATE).toBe(WEBSITE_BROWSER_EVENT);
     expect(Object.values(EVENTS)).toContain(WEBSITE_BROWSER_EVENT);
   });
+
+  it('keeps the website contacts push in the preload allowlist source', () => {
+    expect(EVENTS.WEBSITE_BROWSER_CONTACTS).toBe('websiteBrowser:contacts');
+    expect(Object.values(EVENTS)).toContain('websiteBrowser:contacts');
+  });
 });

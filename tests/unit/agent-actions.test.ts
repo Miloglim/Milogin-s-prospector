@@ -44,7 +44,7 @@ function newSandbox(): Driz {
 
 const base = {
   conversationId: "conv-1",
-  toolName: "company_backcheck",
+  toolName: "generate_draft",
   label: "写入公司档案",
   confirm: "把背调结论写入「ACME」",
   diff: [{ field: "backcheck", label: "背调结论", from: "无", to: "进口商（评分 4）" }],
@@ -86,7 +86,7 @@ describe("agent 动作卡注册表", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.approval).toBe("user_clicked");
     expect(rows[0]!.sideEffect).toBe("write");
-    expect(rows[0]!.toolName).toBe("company_backcheck");
+    expect(rows[0]!.toolName).toBe("generate_draft");
   });
 
   it("一次性：同一 actionId 重复执行被拒（防双击重复写入）", async () => {

@@ -31,6 +31,14 @@ test("service 的 Electron require 和非 transport IPC handler 都必须失败"
   assert.equal(hasIpcHandle(`// ipcMain.handle("ignored")\nipcMain.handle("x", () => {});`), true);
 });
 
+test("第三方数据源密钥和上游地址不能出现在客户端源码", () => {
+  const hit = inspectFile("src/main/config.ts", `const uid = process.env.TRADESPARQ_API_UID;`, new Map());
+  assert.equal(hit[0]?.rule, "client-third-party-key");
+
+  const clean = inspectFile("src/main/config.ts", `const x = 1;`, new Map());
+  assert.deepEqual(clean, []);
+});
+
 test("过期或不完整的基线例外必须失败", () => {
   const result = validateBaseline({
     exceptions: [

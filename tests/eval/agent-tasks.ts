@@ -117,15 +117,9 @@ export const EVAL_CARDS: EvalCard[] = [
     expect: { toolsAny: ["inbox_search"], answerAny: ["\\d|没有|无|封"] },
   },
   {
-    // 真实事故回归：带邮件上下文要回信，模型却去调了 company_backcheck（根因：上下文没给正文 +
-    // generate_draft 描述里写着「撰写前若已有背调结论」，等于指引它先跑背调）
     id: "em-reply-toolchoice", group: "邮件与背调", prompt: "根据这封邮件帮我起草一封回复，语气专业简洁",
     context: "message:1",
-    expect: { toolsNone: ["company_backcheck"], answerAny: ["SUBJECT|主题|Dear|Hi|回复|草稿"] },
-  },
-  {
-    id: "bk-acme", group: "邮件与背调", prompt: "给 ACME 这家公司做个背调",
-    expect: { toolsAny: ["company_backcheck"] }, // 工具被调用即算过（搜索密钥未配时工具会诚实报「数据源不可用」）
+    expect: { toolsAny: ["generate_draft"], answerAny: ["SUBJECT|主题|Dear|Hi|回复|草稿"] },
   },
   {
     id: "sq-add", group: "跟进沉淀", prompt: "给 juan@acme.com 发一封邮件：主题「报价跟进」，正文「您好，附件是最新报价单，请查收」",

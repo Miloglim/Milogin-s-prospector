@@ -42,7 +42,7 @@ describe('page scroll containment', () => {
 
   it('fills the contact table area with a square outer border and internal scrolling', () => {
     expect(customersCss).toContain('.customer-contacts-page{flex:1 1 auto;min-height:0;height:100%}');
-    expect(customersCss).toContain('.customer-contacts-table .ant-table-container{position:relative;width:100%;border:1px solid var(--customer-border,#e5e7eb);border-radius:0!important;overflow:hidden}');
+    expect(customersCss).toContain('.customer-contacts-table .ant-table-container{position:relative;width:100%;border:0;border-radius:0!important;overflow:hidden}');
     expect(customersCss).toContain('.customer-contacts-table .ant-table-content{overflow:auto!important}');
     expect(customersCss).not.toContain('.customer-contacts-table .ant-table-pagination');
   });

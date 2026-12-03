@@ -33,6 +33,7 @@ const MAX_CANDIDATES = 24;
 const MAIL_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 const TASK_WINDOW_MS = 24 * 60 * 60 * 1000;
 const STALE_CASE_MS = 2 * 24 * 60 * 60 * 1000;
+const QUEUE_DISMISS_HOLD_MS = 30 * 24 * 60 * 60 * 1000;
 // 询价/报价邮件归“报价确认”卡，不再重复生成客户回复卡。
 const ACTIONABLE_CATEGORIES = "('reply_needed','schedule_request','order_followup','complaint','cooperation')";
 const INBOX_TODO_CATEGORIES = "('price_inquiry','quote_request','schedule_request','order_followup','complaint','cooperation')";
@@ -484,7 +485,15 @@ export function createAssistantService(options: AssistantServiceOptions = {}) {
       stalledCandidates(port, now),
     ]);
     const createdAt = new Date(now).toISOString();
-    return groups.flat().slice(0, 200).map(item => ({
+    let dismissed = new Set<string>();
+    try {
+      const rows = getRawDb().prepare('SELECT signature FROM assistant_queue_dismissals WHERE dismissed_at > ?')
+        .all(new Date(now - QUEUE_DISMISS_HOLD_MS).toISOString()) as Array<{ signature: string }>;
+      dismissed = new Set(rows.map(row => row.signature));
+    } catch (error) {
+      Log.warn('assistant.queue', `读取删除记录失败: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    return groups.flat().filter(item => !dismissed.has(item.signature)).slice(0, 200).map(item => ({
       reminderId: `queue:${item.signature}`,
       kind: item.kind,
       title: item.title,
@@ -495,6 +504,29 @@ export function createAssistantService(options: AssistantServiceOptions = {}) {
       createdAt,
       facts: item.facts,
     }));
+  };
+
+  /** Remove a queue item for good; mail items also lose their local labels and todo state. */
+  const deleteQueueItem = async (input: { messageId?: unknown; signature?: unknown }): Promise<AssistantReminder[]> => {
+    const now = clock();
+    const messageId = Number(input?.messageId);
+    const signature = typeof input?.signature === 'string' ? input.signature.trim() : '';
+    if (!Number.isSafeInteger(messageId) && !signature) throw new Error('删除参数无效');
+    const db = getRawDb();
+    if (Number.isSafeInteger(messageId) && messageId > 0) {
+      db.prepare(`INSERT INTO inbox_todo_states(message_id,state,operation_key,updated_at)
+        VALUES(?,'done',?,CURRENT_TIMESTAMP)
+        ON CONFLICT(message_id) DO UPDATE SET state='done',operation_key=excluded.operation_key,updated_at=CURRENT_TIMESTAMP`)
+        .run(messageId, `assistant-delete-${messageId}-${now}`);
+      db.prepare('DELETE FROM inbox_message_labels WHERE message_id=?').run(messageId);
+      db.prepare('DELETE FROM inbox_label_candidates WHERE message_id=?').run(messageId);
+    }
+    if (signature) {
+      db.prepare(`INSERT INTO assistant_queue_dismissals(signature,dismissed_at) VALUES(?,?)
+        ON CONFLICT(signature) DO UPDATE SET dismissed_at=excluded.dismissed_at`)
+        .run(signature, new Date(now).toISOString());
+    }
+    return queue();
   };
 
   const dismiss = (reminderId: string): AssistantSnapshot => {
@@ -511,7 +543,7 @@ export function createAssistantService(options: AssistantServiceOptions = {}) {
     return snapshot();
   };
 
-  return { snapshot, run, wake, queue, dismiss, updateSettings };
+  return { snapshot, run, wake, queue, dismiss, deleteQueueItem, updateSettings };
 }
 
 export type AssistantService = ReturnType<typeof createAssistantService>;

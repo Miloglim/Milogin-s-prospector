@@ -1,8 +1,8 @@
 // ── Agent 后台长任务服务 ──────────────────────────────────────────
-// 批量背调 / 批量开发信草稿这类活，一轮对话塞不下（maxTurns/看门狗/工具预算都拦着），
+// 批量开发信草稿 / 批量邮件总结这类活，一轮对话塞不下（maxTurns/看门狗/工具预算都拦着），
 // 由 start_batch_task 工具起一个后台任务：串行逐项执行，每步全量推 EVENTS.AGENT_TASK，
 // 渲染端的任务卡原地刷新。
-// 红线：本服务只读（外部搜索 + 本地生成 + 落盘产物）——不引用 send.service、不写业务表，
+// 红线：本服务只读（本地生成 + 落盘产物）——不引用 send.service、不写业务表，
 // 也永远不出现「开始发送」能力。
 import * as crypto from "crypto";
 import { EVENTS } from "../events";
@@ -11,10 +11,10 @@ import { okResult, failResult, type Result } from "../errors";
 import { eq, inArray } from "drizzle-orm";
 import { getDb } from "../db";
 import { inboxMessages } from "../db/schema/inbox";
-import { searchCompany, generateBackcheckReport, generateEmailDraft, summarizeEmail, type BackcheckReport } from "./ai.service";
+import { generateEmailDraft, summarizeEmail } from "./ai.service";
 import { writeArtifact, type ArtifactMeta } from "./artifact.service";
 
-export type BgTaskKind = "backcheck" | "draft" | "email_summary";
+export type BgTaskKind = "draft" | "email_summary";
 export type BgTaskState = "running" | "done" | "failed" | "cancelled";
 export type BgItemState = "pending" | "running" | "done" | "failed";
 
@@ -64,12 +64,12 @@ export function normalizeBatchItems(raw: unknown): Array<{ name: string; country
     .filter((x): x is { name: string; country?: string } => x !== null);
 }
 
-/** kind 同义词归一：email/邮件总结→email_summary；写信·开发信→draft；其余 backcheck */
+/** kind 同义词归一：email/邮件总结→email_summary；写信·开发信→draft */
 export function normalizeBatchKind(raw: unknown): BgTaskKind {
   const s = String(raw ?? "").trim().toLowerCase();
   if (/^(email_summary|email|summary|邮件总结|总结邮件|邮件)$/.test(s)) return "email_summary";
   if (/^(draft|drafts|开发信|写信|信件)$/.test(s)) return "draft";
-  return "backcheck";
+  return "draft";
 }
 
 /** 邮件批量入参归一（纯函数）：取正整数 id、去重、钳 60 封 */
@@ -99,18 +99,6 @@ function pruneFinished(): void {
     if (tasks.size <= MAX_TASKS - 10) break;
     if (t.state !== "running") { tasks.delete(id); cancelFlags.delete(id); }
   }
-}
-
-/** 单家背调：与 company_backcheck 工具同源（搜索 → 报告生成） */
-async function runOneBackcheck(c: { name: string; country?: string }, canContinue: () => boolean): Promise<Result<{ note: string; report: BackcheckReport }>> {
-  const hits = await searchCompany(c.country ? `${c.name} ${c.country}` : c.name);
-  if (!hits.success || !hits.data.length) {
-    return failResult(hits.success ? "没有搜到该公司的公开信息" : (hits.error ?? "搜索失败"));
-  }
-  if (!canContinue()) return failResult('当前离线，后台任务已停止。');
-  const rep = await generateBackcheckReport({ companyName: c.name, country: c.country }, hits.data);
-  if (!rep.success) return failResult(rep.error ?? "报告生成失败");
-  return okResult({ note: `评级 ${rep.data.rating}/5`, report: rep.data });
 }
 
 /** 单家开发信草稿（无具体联系人时按公司写） */
@@ -181,7 +169,7 @@ export function startTask(
   pruneFinished();
 
   const id = crypto.randomUUID();
-  const kindLabel = input.kind === "email_summary" ? "批量邮件总结" : input.kind === "draft" ? "批量开发信草稿" : "批量背调";
+  const kindLabel = input.kind === "email_summary" ? "批量邮件总结" : "批量开发信草稿";
   const unit = isEmail ? "封" : "家";
 
   // 邮件任务：预取主题/发件人做条目标签（缺则退化 邮件 #id）
@@ -229,11 +217,7 @@ export function startTask(
       let ok = false;
       let note = "";
       let text = "";
-      if (task.kind === "backcheck") {
-        const r = await runOneBackcheck({ name: target.name ?? "", country: target.country }, canContinue);
-        if (r.success) { ok = true; note = r.data.note; text = formatBackcheckMd(r.data.report); }
-        else note = r.error ?? "失败";
-      } else if (task.kind === "draft") {
+      if (task.kind === "draft") {
         const r = await runOneDraft({ name: target.name ?? "", country: target.country });
         if (r.success) { ok = true; note = r.data.note; text = r.data.body; }
         else note = r.error ?? "失败";
@@ -263,19 +247,6 @@ export function startTask(
   })();
 
   return okResult({ taskId: id, title: task.title, total: count });
-}
-
-/** 背调报告 → 汇总 md 段落 */
-function formatBackcheckMd(r: BackcheckReport): string {
-  return [
-    `- 评级：${r.rating}/5`,
-    `- 进口活跃度：${r.importActivity}`,
-    `- 主营品类：${r.categories.join("、") || "—"}`,
-    `- 货代契合点：${r.logisticsFit}`,
-    r.risk.length ? `- 风险/注意：${r.risk.join("；")}` : "",
-    ``,
-    r.summary,
-  ].filter(Boolean).join("\n");
 }
 
 /** 任务卡挂载时的初始快照 */

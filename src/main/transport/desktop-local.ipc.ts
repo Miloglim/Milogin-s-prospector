@@ -4,7 +4,8 @@ import type { DesktopLocalScope, LocalScopeFailure } from '../adapters/desktop-l
 
 function localChannels(): string[] {
   return Object.entries(IPC)
-    .filter(([domain]) => domain !== 'ONLINE' && domain !== 'UPDATE' && domain !== 'WEBSITE_BROWSER')
+    // Server-proxied channels are registered by their own transport; the local scope must not claim them.
+    .filter(([domain]) => !['ONLINE', 'UPDATE', 'WEBSITE_BROWSER', 'LEAD_SOURCE'].includes(domain))
     .flatMap(([, channels]) => Object.values(channels));
 }
 

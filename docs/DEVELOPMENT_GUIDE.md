@@ -105,7 +105,6 @@ npm run eval:agent # AI 能力回归评测（需真实端点与 API key）
 | 变量 | 用途 |
 |---|---|
 | 中心登录会话 | 对话、邮件分析、总结、背调和一次结构化调用统一经当前中心会话，不再读取桌面端模型端点或供应商密钥 |
-| `EXA_API_KEY` / `TAVILY_API_KEY` | 联网检索源：公司背调与航线行情调研共用（都不配则这两类能力会明确报「未配置」） |
 | `KB_BASE_URL` / `KB_TOKEN` / `KB_APPLICATION_ID` | 公司内网 KB 中转（可选） |
 | `GH_TOKEN` / `GITHUB_TOKEN` | 读取 releases 与自动更新检查用（私有仓库或限流时需要） |
 | `VITE_PROSPECTOR_EDITION` | 构建期产品入口，`contact-autodev` 只开放现有客户/联系人、发送中心和素材库；默认完整版 |

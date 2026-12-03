@@ -2277,7 +2277,7 @@ export function InboxList() {
     const selected = allItems.find(item => item.id === sid);
     if (!selected) return [];
     const key = inboxConversationKey(selected);
-    return allItems.filter(item => inboxConversationKey(item) === key).sort((left, right) => Date.parse(left.receivedAt) - Date.parse(right.receivedAt));
+    return allItems.filter(item => inboxConversationKey(item) === key).sort((left, right) => Date.parse(right.receivedAt) - Date.parse(left.receivedAt));
   }, [allItems, sid]);
 
   // ── 渲染 ──

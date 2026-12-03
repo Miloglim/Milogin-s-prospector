@@ -1,5 +1,8 @@
+import type { CapturedContactList } from './website-contact-capture';
+
 export const WEBSITE_CATEGORIES = [
   'customer-leads',
+  'communication',
   'freight-agents',
   'carriers-ports',
   'trade-platforms',
@@ -11,6 +14,7 @@ export type WebsiteCategory = (typeof WEBSITE_CATEGORIES)[number];
 
 export const WEBSITE_CATEGORY_LABELS: Record<WebsiteCategory, string> = {
   'customer-leads': '客户线索',
+  communication: '沟通',
   'freight-agents': '货代与代理',
   'carriers-ports': '船司与港口',
   'trade-platforms': '外贸平台',
@@ -50,6 +54,14 @@ export const WEBSITE_CATALOG: readonly WebsiteEntry[] = [
     aliases: ['脸书', 'Meta Facebook'],
     url: 'https://www.facebook.com/',
     category: 'customer-leads',
+  },
+  {
+    id: 'whatsapp',
+    name: 'WhatsApp Web',
+    aliases: ['WhatsApp', 'Whatsapp', 'whatsapp web', '瓦次艾普'],
+    url: 'https://web.whatsapp.com/',
+    category: 'communication',
+    featured: true,
   },
   {
     id: 'wca',
@@ -292,9 +304,14 @@ export function normalizeWebsiteBrowserBounds(
 
 export const WEBSITE_BROWSER_CHANNELS = {
   open: 'websiteBrowser:open',
+  activateTab: 'websiteBrowser:activateTab',
+  closeTab: 'websiteBrowser:closeTab',
   setBounds: 'websiteBrowser:setBounds',
   setVisible: 'websiteBrowser:setVisible',
   command: 'websiteBrowser:command',
+  readContacts: 'websiteBrowser:readContacts',
+  startContactWatch: 'websiteBrowser:startContactWatch',
+  stopContactWatch: 'websiteBrowser:stopContactWatch',
   close: 'websiteBrowser:close',
   openExternal: 'websiteBrowser:openExternal',
 } as const;
@@ -304,9 +321,23 @@ export type WebsiteBrowserChannel =
 
 export const WEBSITE_BROWSER_EVENT = 'websiteBrowser:state';
 
+export interface WebsiteBrowserContactsPayload {
+  siteId: string;
+  capture: CapturedContactList;
+}
+
 export type WebsiteBrowserStatus = 'loading' | 'ready' | 'failed';
 
 export type WebsiteBrowserCommand = 'back' | 'forward' | 'reload' | 'home' | 'stop';
+
+export const WEBSITE_MAX_TABS = 5;
+
+export interface WebsiteTab {
+  id: string;
+  siteId: string;
+  url: string;
+  title: string;
+}
 
 export interface WebsiteBrowserState {
   siteId: string;
@@ -318,6 +349,11 @@ export interface WebsiteBrowserState {
   revision: number;
   blockedHost?: string;
   message?: string;
+  tabs: WebsiteTab[];
+  activeTabId: string | null;
+  maxTabs: number;
+  visible?: boolean;
+  bounds?: WebsiteBrowserBounds;
 }
 
 export type WebsiteBrowserErrorCode =
@@ -331,7 +367,12 @@ export type WebsiteBrowserErrorCode =
   | 'BLOCKED'
   | 'NOT_OPEN'
   | 'NAVIGATION_FAILED'
-  | 'OPEN_EXTERNAL_FAILED';
+  | 'OPEN_EXTERNAL_FAILED'
+  | 'NOT_SUPPORTED'
+  | 'VIEW_NOT_READY'
+  | 'CAPTURE_FAILED'
+  | 'TAB_LIMIT'
+  | 'STALE_MAIN';
 
 export type WebsiteBrowserResult<T = unknown> =
   | { ok: true; data: T }

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
+const writes = vi.hoisted(() => ({ sql: [] as string[] }));
+
 const MAIL_ROWS = [
   { messageId: 43, priority: 'urgent', summary: '客户投诉延误', nextAction: '先确认原因', dueHint: '立即处理', updatedAt: '2026-11-23T00:46:00Z', subject: '[MOCK:complaint] Shipment delay', fromName: 'Diego Tan', fromEmail: 'diego.tan@pacific-cargo.mock', receivedAt: '2026-11-23T00:46:00Z', bodyPreview: 'delay', accountEmail: 'mock.inbox@example.test' },
   { messageId: 47, priority: 'important', summary: '同事请求确认', nextAction: '回复同事', dueHint: null, updatedAt: '2026-11-22T12:46:00Z', subject: '[MOCK:internal_request]', fromName: 'Internal Colleague', fromEmail: 'colleague@yqn.com', receivedAt: '2026-11-22T12:46:00Z', bodyPreview: 'rate', accountEmail: 'mock.inbox@example.test' },
@@ -28,6 +30,7 @@ vi.mock('../../src/main/db', () => ({
         return MAIL_ROWS;
       },
       get: () => undefined,
+      run: (...args: unknown[]) => { writes.sql.push(`${sql} | ${args.join('|')}`); return { changes: 1 }; },
     }),
   }),
 }));
@@ -57,5 +60,23 @@ describe('assistant source queue', () => {
     expect(todo).toMatchObject({ target: 'inbox:37', title: '[MOCK:quote_request] RFQ' });
     expect(todo?.facts?.total).toBe(1);
     expect(queue.every(item => item.reminderId.startsWith('queue:'))).toBe(true);
+  });
+
+  it('deletes a mail item, clears its labels and stops following it', async () => {
+    writes.sql.length = 0;
+    const service = createAssistantService({ now: () => Date.parse('2026-11-23T08:00:00Z'), port: null });
+    await service.deleteQueueItem({ messageId: 37, signature: 'todo:37:x' });
+    expect(writes.sql.some(sql => sql.startsWith('INSERT INTO inbox_todo_states'))).toBe(true);
+    expect(writes.sql.some(sql => sql.startsWith('DELETE FROM inbox_message_labels'))).toBe(true);
+    expect(writes.sql.some(sql => sql.startsWith('DELETE FROM inbox_label_candidates'))).toBe(true);
+    expect(writes.sql.some(sql => sql.startsWith('INSERT INTO assistant_queue_dismissals'))).toBe(true);
+  });
+
+  it('dismisses a bundle without touching mail labels', async () => {
+    writes.sql.length = 0;
+    const service = createAssistantService({ now: () => Date.parse('2026-11-23T08:00:00Z'), port: null });
+    await service.deleteQueueItem({ signature: 'stalled:x' });
+    expect(writes.sql.some(sql => sql.startsWith('DELETE FROM inbox_message_labels'))).toBe(false);
+    expect(writes.sql.some(sql => sql.startsWith('INSERT INTO assistant_queue_dismissals'))).toBe(true);
   });
 });

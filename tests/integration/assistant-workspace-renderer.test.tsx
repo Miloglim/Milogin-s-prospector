@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { App as AntApp } from 'antd';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AssistantReminders } from '../../src/renderer/components/AssistantReminders';
 
 const snapshot = {
@@ -37,7 +38,7 @@ const snapshot = {
 };
 
 describe('assistant workspace', () => {
-  let root: Root; let host: HTMLDivElement;
+  let root: Root; let host: HTMLDivElement; let query: QueryClient;
   const invoke = vi.fn(async (channel: string) => channel === 'assistant:snapshot' ? { success: true, data: snapshot } : { success: true, data: null });
 
   beforeEach(async () => {
@@ -45,9 +46,10 @@ describe('assistant workspace', () => {
     Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }) });
     Object.defineProperty(window, 'api', { configurable: true, value: { invoke, on: () => () => {} } });
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-    await act(async () => root.render(<AntApp><AssistantReminders variant="workspace" /></AntApp>));
+    query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await act(async () => root.render(<QueryClientProvider client={query}><AntApp><AssistantReminders variant="workspace" /></AntApp></QueryClientProvider>));
   });
-  afterEach(async () => { await act(async () => root.unmount()); host.remove(); invoke.mockClear(); });
+  afterEach(async () => { await act(async () => root.unmount()); query.clear(); host.remove(); invoke.mockClear(); });
 
   it('shows a task queue and the selected task detail without a chat input', () => {
     expect(host.querySelector('[aria-label="任务队列"]')).toBeTruthy();

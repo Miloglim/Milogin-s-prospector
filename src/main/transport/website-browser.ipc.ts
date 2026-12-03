@@ -7,12 +7,22 @@ import {
   type WebsiteBrowserCommand,
   type WebsiteBrowserResult,
 } from '../../shared/websites';
-import type { WebsiteBrowserController } from '../adapters/website-browser.adapter';
+import { CAPTURE_SITE_IDS } from '../../shared/website-contact-capture';
+import { WebsiteCaptureError, type WebsiteBrowserController } from '../adapters/website-browser.adapter';
 import { Log } from '../logger';
 
 type WebsiteBrowserHost = Pick<
   WebsiteBrowserController,
-  'open' | 'setBounds' | 'setVisible' | 'command' | 'close'
+  | 'open'
+  | 'activateTab'
+  | 'closeTab'
+  | 'setBounds'
+  | 'setVisible'
+  | 'command'
+  | 'close'
+  | 'readContacts'
+  | 'startContactWatch'
+  | 'stopContactWatch'
 >;
 
 const COMMANDS = new Set<WebsiteBrowserCommand>(['back', 'forward', 'reload', 'home', 'stop']);
@@ -71,6 +81,20 @@ export function registerWebsiteBrowserIpc(controller: WebsiteBrowserHost): void 
     return controller.open(requestedSite, normalizedBounds);
   }));
 
+  ipcMain.handle(WEBSITE_BROWSER_CHANNELS.activateTab, (_event, input: unknown) => guarded(() => {
+    const payload = record(input);
+    const tabId = payload && typeof payload.tabId === 'string' && payload.tabId.trim() ? payload.tabId : null;
+    if (!tabId) return fail('INVALID_INPUT', '标签标识无效');
+    return controller.activateTab(tabId);
+  }));
+
+  ipcMain.handle(WEBSITE_BROWSER_CHANNELS.closeTab, (_event, input: unknown) => guarded(() => {
+    const payload = record(input);
+    const tabId = payload && typeof payload.tabId === 'string' && payload.tabId.trim() ? payload.tabId : null;
+    if (!tabId) return fail('INVALID_INPUT', '标签标识无效');
+    return controller.closeTab(tabId);
+  }));
+
   ipcMain.handle(WEBSITE_BROWSER_CHANNELS.setBounds, (_event, input: unknown) => guarded(() => {
     const normalizedBounds = bounds(input, true);
     if (!normalizedBounds) return fail('INVALID_INPUT', '网页区域参数无效');
@@ -89,6 +113,39 @@ export function registerWebsiteBrowserIpc(controller: WebsiteBrowserHost): void 
       return fail('INVALID_INPUT', '浏览操作无效');
     }
     return controller.command(payload.command as WebsiteBrowserCommand);
+  }));
+
+  ipcMain.handle(WEBSITE_BROWSER_CHANNELS.readContacts, (_event, input: unknown) => guarded(async () => {
+    const payload = record(input);
+    const requestedSite = payload ? siteId(payload.siteId) : null;
+    if (!requestedSite) return fail('INVALID_INPUT', '网站标识无效');
+    if (!CAPTURE_SITE_IDS.includes(requestedSite)) return fail('NOT_SUPPORTED', '该网站不支持读取联系人');
+    try {
+      return ok(await controller.readContacts(requestedSite));
+    } catch (error) {
+      if (error instanceof WebsiteCaptureError) {
+        Log.warn('website-browser.ipc', `读取网页联系人失败: ${error.code} ${error.message}`);
+        return fail(error.code, error.message);
+      }
+      Log.error('website-browser.ipc', `读取网页联系人失败: ${error instanceof Error ? error.message : String(error)}`);
+      return fail('CAPTURE_FAILED', '读取网页联系人失败');
+    }
+  }));
+
+  ipcMain.handle(WEBSITE_BROWSER_CHANNELS.startContactWatch, (_event, input: unknown) => guarded(() => {
+    const payload = record(input);
+    const requestedSite = payload ? siteId(payload.siteId) : null;
+    if (!requestedSite) return fail('INVALID_INPUT', '网站标识无效');
+    if (!CAPTURE_SITE_IDS.includes(requestedSite)) return fail('NOT_SUPPORTED', '该网站不支持读取联系人');
+    return controller.startContactWatch(requestedSite);
+  }));
+
+  ipcMain.handle(WEBSITE_BROWSER_CHANNELS.stopContactWatch, (_event, input: unknown) => guarded(() => {
+    const payload = record(input);
+    const requestedSite = payload ? siteId(payload.siteId) : null;
+    if (!requestedSite) return fail('INVALID_INPUT', '网站标识无效');
+    controller.stopContactWatch();
+    return ok(undefined);
   }));
 
   ipcMain.handle(WEBSITE_BROWSER_CHANNELS.close, () => guarded(() => controller.close()));

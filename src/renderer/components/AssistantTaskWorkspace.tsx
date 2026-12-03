@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { CheckOutlined, ClockCircleOutlined, FileDoneOutlined, InboxOutlined, MailOutlined, RightOutlined, SearchOutlined, UnorderedListOutlined } from '@ant-design/icons';
-import { Input } from 'antd';
+import { CheckOutlined, ClockCircleOutlined, DeleteOutlined, FileDoneOutlined, InboxOutlined, MailOutlined, RightOutlined, SearchOutlined, UnorderedListOutlined } from '@ant-design/icons';
+import { Input, Popconfirm } from 'antd';
 import type { AssistantReminder, AssistantReminderFacts, AssistantReminderKind } from '../../shared/assistant';
 
 export type ReminderKind = AssistantReminderKind;
@@ -99,15 +99,15 @@ function queueMeta(item: AssistantReminder, kind: ReminderKind): string {
   return facts?.maxDays != null ? `停了 ${facts.maxDays} 天` : `${facts?.total ?? 0} 个客户`;
 }
 
-function QueueRow({ item, selected, done, onSelect, onComplete }: {
-  item: AssistantReminder; selected: boolean; done: boolean; onSelect: () => void; onComplete: () => void;
+function QueueRow({ item, selected, done, onSelect, onComplete, onDelete }: {
+  item: AssistantReminder; selected: boolean; done: boolean; onSelect: () => void; onComplete: () => void; onDelete: () => void;
 }) {
   const kind = reminderKind(item);
   const meta = KIND_META[kind];
   const Icon = meta.icon;
   const completable = item.facts?.messageId != null && (kind === 'mail' || kind === 'task');
   const time = queueMeta(item, kind);
-  return <div data-task-row className={`relative flex w-full items-start gap-2.5 py-2.5 pl-3 pr-3 transition-colors ${selected ? 'bg-teal-50/70' : 'hover:bg-gray-50'}`}>
+  return <div data-task-row className={`group relative flex w-full items-start gap-2.5 py-2.5 pl-3 pr-3 transition-colors ${selected ? 'bg-teal-50/70' : 'hover:bg-gray-50'}`}>
     {selected && <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-r bg-teal-700" />}
     {completable
       ? <button type="button" role="checkbox" aria-checked={done} aria-label={`完成 ${queueTitle(item, kind)}`}
@@ -124,17 +124,22 @@ function QueueRow({ item, selected, done, onSelect, onComplete }: {
       </span>
       <span className="mt-0.5 block truncate text-[12px] text-gray-500">{item.facts?.lastAction || queueSummary(item, kind)}</span>
     </button>
+    <button type="button" aria-label={`删除 ${queueTitle(item, kind)}`} title="删除，不再跟进"
+      onClick={event => { event.stopPropagation(); onDelete(); }}
+      className="mt-[2px] flex h-5 w-5 flex-none items-center justify-center rounded text-gray-300 opacity-0 transition-opacity hover:bg-gray-100 hover:text-red-500 focus-visible:opacity-100 group-hover:opacity-100">
+      <DeleteOutlined className="text-[12px]" />
+    </button>
   </div>;
 }
 
-function BundleRow({ item, selected, onSelect }: { item: AssistantReminder; selected: boolean; onSelect: () => void }) {
+function BundleRow({ item, selected, onSelect, onDelete }: { item: AssistantReminder; selected: boolean; onSelect: () => void; onDelete: () => void }) {
   const kind = reminderKind(item);
   const meta = KIND_META[kind];
   const Icon = meta.icon;
   const total = item.facts?.total ?? item.facts?.items?.length ?? 0;
-  return <button type="button" onClick={onSelect} aria-current={selected ? 'true' : undefined}
-    className={`relative flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors ${selected ? 'bg-teal-50/70' : 'hover:bg-gray-50'}`}>
+  return <div className={`group relative flex w-full items-center gap-2.5 px-3 py-2.5 transition-colors ${selected ? 'bg-teal-50/70' : 'hover:bg-gray-50'}`}>
     {selected && <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-r bg-teal-700" />}
+    <button type="button" onClick={onSelect} aria-current={selected ? 'true' : undefined} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
     <Icon className={`flex-none text-[13px] ${meta.iconClass}`} />
     <span className="min-w-0 flex-1">
       <span className="block text-[13px] font-medium text-gray-800">{kind === 'followup' ? '跟进停滞' : '待办到期'}</span>
@@ -144,7 +149,13 @@ function BundleRow({ item, selected, onSelect }: { item: AssistantReminder; sele
       {total} {kind === 'followup' ? '个客户' : '项'}
     </span>
     <RightOutlined className="flex-none text-[10px] text-gray-300" />
-  </button>;
+    </button>
+    <button type="button" aria-label={`删除 ${item.title}`} title="删除，不再跟进"
+      onClick={event => { event.stopPropagation(); onDelete(); }}
+      className="flex h-5 w-5 flex-none items-center justify-center rounded text-gray-300 opacity-0 transition-opacity hover:bg-gray-100 hover:text-red-500 focus-visible:opacity-100 group-hover:opacity-100">
+      <DeleteOutlined className="text-[12px]" />
+    </button>
+  </div>;
 }
 
 function DetailField({ label, value }: { label: string; value?: string | null }) {
@@ -251,7 +262,7 @@ function EmptyDetail() {
   </div>;
 }
 
-export function AssistantTaskWorkspace({ items, busy, onOpen, onDismiss, onOpenTarget, onSelectCandidate, onComplete }: {
+export function AssistantTaskWorkspace({ items, busy, onOpen, onDismiss, onOpenTarget, onSelectCandidate, onComplete, onDelete }: {
   items: readonly AssistantReminder[];
   busy?: boolean;
   onOpen: (item: AssistantReminder) => void;
@@ -259,6 +270,7 @@ export function AssistantTaskWorkspace({ items, busy, onOpen, onDismiss, onOpenT
   onOpenTarget: (target: string) => void;
   onSelectCandidate: (item: AssistantReminder, candidateId: string) => void;
   onComplete: (item: AssistantReminder) => void;
+  onDelete: (item: AssistantReminder) => void;
 }) {
   const [filter, setFilter] = useState<'all' | ReminderKind>('all');
   const [keyword, setKeyword] = useState('');
@@ -356,7 +368,8 @@ export function AssistantTaskWorkspace({ items, busy, onOpen, onDismiss, onOpenT
             <div className="divide-y divide-gray-100">
               {bundles.map(item => <BundleRow key={item.reminderId} item={item}
                 selected={selected?.reminderId === item.reminderId}
-                onSelect={() => setSelectedId(item.reminderId)} />)}
+                onSelect={() => setSelectedId(item.reminderId)}
+                onDelete={() => onDelete(item)} />)}
             </div>
           </section>}
           {groups.map(group => <section key={group.key} aria-label={group.label}>
@@ -370,7 +383,8 @@ export function AssistantTaskWorkspace({ items, busy, onOpen, onDismiss, onOpenT
                 selected={selected?.reminderId === item.reminderId}
                 done={doneIds.includes(item.reminderId)}
                 onSelect={() => setSelectedId(item.reminderId)}
-                onComplete={() => complete(item)} />)}
+                onComplete={() => complete(item)}
+                onDelete={() => onDelete(item)} />)}
             </div>
           </section>)}
           </>}
@@ -389,6 +403,13 @@ export function AssistantTaskWorkspace({ items, busy, onOpen, onDismiss, onOpenT
             <p className="mt-1 truncate text-[12.5px] text-gray-500">{detailSubtitle}</p>
           </div>
           <div className="flex flex-none items-center gap-2 pt-0.5">
+            <Popconfirm
+              title={selected.facts?.messageId != null ? '删除后不再跟进这封邮件，并清除它的标签' : '不再显示这条待办'}
+              okText="删除" cancelText="取消" onConfirm={() => onDelete(selected)}>
+              <button type="button" className="rounded-md px-2.5 py-1.5 text-[12px] text-gray-400 transition-colors hover:bg-gray-100 hover:text-red-600">
+                删除
+              </button>
+            </Popconfirm>
             {canFinish && <button type="button" onClick={() => complete(selected)} disabled={doneIds.includes(selected.reminderId)}
               className="rounded-md px-2.5 py-1.5 text-[12px] text-gray-500 transition-colors hover:bg-gray-100 disabled:text-gray-300">
               {doneIds.includes(selected.reminderId) ? '已标记完成' : '标记完成'}

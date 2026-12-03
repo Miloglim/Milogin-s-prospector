@@ -135,7 +135,7 @@ describe('sidebar account, search and messages footer', () => {
     expect(state.navigate).toHaveBeenCalledWith({ to: '/customers' });
   });
 
-  it('opens the leads group with a navigation site and a disabled query entry', async () => {
+  it('opens the leads group with navigation and query entries', async () => {
     await mount();
     const leadsItem = host.querySelector<HTMLElement>('li[data-nav-key="/leads"]')!;
     await act(async () => { leadsItem.click(); await new Promise(resolve => setTimeout(resolve, 20)); });
@@ -143,11 +143,11 @@ describe('sidebar account, search and messages footer', () => {
 
     const menu = host.querySelector('[aria-label="线索子页面"]')!;
     const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('.sidebar-team-subitem'));
-    expect(items.map(item => item.textContent)).toEqual(['导航网站', '查询器']);
+    expect(items.map(item => item.textContent)).toEqual(['导航网站', '查询器', '公海线索库', '候选库']);
     expect(items[0]?.disabled).toBe(false);
-    expect(items[1]?.disabled).toBe(true);
-    expect(items[1]?.getAttribute('title')).toBe('暂未开放');
-    expect(items[1]?.getAttribute('aria-label')).toContain('暂未开放');
+    expect(items[1]?.disabled).toBe(false);
+    expect(items[1]?.getAttribute('title')).toBeNull();
+    expect(items[1]?.getAttribute('aria-label')).toBeNull();
   });
 
   it('toggles the open leads submenu while already inside leads', async () => {

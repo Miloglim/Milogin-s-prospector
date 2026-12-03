@@ -164,6 +164,16 @@
 
 迁移版本 `065-lead-scope-overlaps`，运行 SQL 在 `server/adapters/postgres/lead-overlap-schema.ts`，公司库模板在 `deployment-templates/company-postgres-lead-overlap-065.sql`。导入不因跨范围相同邮箱失败，只记录重叠；同范围仍由现线索冲突流程判重。成交 `closed_won` 生成幂等通知，不修改历史归属。
 
+## 2026-12-02 外贸公社缓存、公海与候选库
+
+| 对象 | 变更 |
+|---|---|
+| `crm_lead_candidates` | 新增 `segment`（`overseas-agent/buyer/supplier/company`），与 `role` 分开；原有 `new/converted/ignored` 状态不变 |
+| `crm_lead_source_cache` | 查询缓存：`cache_key` 主键、`kind`、原始 `query`、`payload`、`fetched_at`、`expires_at`；按查询条件或 `comId` 共享，不按账号隔离 |
+| `crm_lead_source_pool` | 公海线索：`com_id` 主键、公司名/名称键、国家、类型、邮箱、电话、地址、票数、最近贸易日期、出现次数和时间；同公司名+国家派生重复数，CRM/候选库命中只做标记 |
+
+迁移由 `server/adapters/postgres/lead-source-cache-repository.ts`、`lead-source-pool-repository.ts` 和 `lead-candidate-repository.ts` 在中心启动时幂等执行。缓存 TTL：采购商 1 小时、联系方式 7 天、贸易记录 24 小时、字典 24 小时；公海行不随缓存过期删除。
+
 ## 2026-10-30 团队解散与软删除（064-organization-dissolution）
 
 `064` 为中心组织树增加软解散生命周期：`crm_org_units` 增加 `dissolved_at/dissolved_by`，`crm_org_assignments` 增加 `ended_at`，新增追加式 `crm_org_dissolution_audits`。解散事务只结束当前组织关系、取消 pending 邀请、删除展示分组并递增单元版本；组织行、联系人、联系人归属、当前分配、导入批次和来源组织快照全部保留。

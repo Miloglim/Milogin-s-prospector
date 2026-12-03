@@ -1,7 +1,7 @@
 import {describe,it,expect,vi} from 'vitest';
 const registered=vi.hoisted(()=>new Map<string,(event:unknown,...args:unknown[])=>Promise<unknown>>());
 vi.mock('electron',()=>({ipcMain:{handle:vi.fn((channel:string,handler:(event:unknown,...args:unknown[])=>Promise<unknown>)=>{if(registered.has(channel))throw new Error('duplicate');registered.set(channel,handler);})},dialog:{},app:{getPath:()=>'/synthetic'},safeStorage:{isEncryptionAvailable:()=>false}}));
-vi.mock('../../src/main/logger',()=>({Log:{error:vi.fn(),warn:vi.fn()}}));
+vi.mock('../../src/main/logger',()=>({Log:{info:vi.fn(),error:vi.fn(),warn:vi.fn()}}));
 import {registerOnlineCrmIPC} from '../../src/main/transport/online-crm.ipc';
 import {IPC} from '../../src/main/contract';
 import {ONLINE_CHANNELS} from '../../src/shared/online-crm';

@@ -6,7 +6,6 @@ import { CloseOutlined, DeleteOutlined, EditOutlined, PartitionOutlined, SearchO
 import { ContactDetailLayout, InfoTab, CRM_STAGES, STATUS_META } from '../../components/ContactDetail';
 import { CustomerStateChain } from './CustomerStateChain';
 import { DiamondLogo } from '../../components/DiamondLogo';
-import { CompanyBackcheck, COMPANY_BACKCHECK_UI_ENABLED, type BackcheckReport } from '../../components/CompanyBackcheck';
 import { ONLINE_CHANNELS, FOLLOWUP_METHODS, FOLLOWUP_METHOD_LABELS, CONTACT_TOUCH_STATUSES, CONTACT_TOUCH_LABELS, SALES_PERFORMANCE_LIMITS, type ContactDelete, type ContactDeleteReceipt, type CenterCompanyUpdate, type CenterContactRef, type CenterContactDetail as Detail, type ContactMonitorDetail as MonitorDetail, type CenterContactUpdate, type CenterContactFollowup, type ContactMailEvent, type FollowupMethod, type ContactTouchStatus, type CustomerStage, type ContactMailAnalysisCorrection, type ContactMailAnalysisQuery, type ContactMailAnalysisRecord, type ContactMailAnalysisView, type MailAnalysisQueueStatus, type MailPriority, type MailRelevance, type CustomerGrade, type CustomerGradeItem, type CustomerGradeOverrideClear, type CustomerGradeOverrideReceipt, type CustomerGradeOverrideSet, type CustomerGradePage } from '../../../shared/online-crm';
 import { useIdentity } from '../../IdentityContext';
 import { centerInvoke, displayCenterContact } from './centerContactPort';
@@ -359,9 +358,8 @@ function CenterContactDetailContent({ reference, open, onClose, variant = 'drawe
   const current = useRef(true);
   useEffect(() => { current.current = true; return () => { current.current = false; }; }, []);
   const permissionScope = JSON.stringify([identity?.crmRoles?.slice().sort(), identity?.crmCapabilities?.slice().sort(), identity?.identityAdmin, identity?.mustChangePassword]);
-  const backcheckScope = JSON.stringify([baseUrl, identity?.userId, permissionScope, reference?.customerId, reference?.contactId]);
-  const currentBackcheckScope = useRef(backcheckScope); currentBackcheckScope.current = backcheckScope;
-  const [transientReport, setTransientReport] = useState<{scope:string;report:BackcheckReport}>();
+  const detailScope = JSON.stringify([baseUrl, identity?.userId, permissionScope, reference?.customerId, reference?.contactId]);
+  const currentDetailScope = useRef(detailScope); currentDetailScope.current = detailScope;
   const [sharing, setSharing] = useState(false);
   const [tab, setTab] = useState('info');
   const [note, setNote] = useState('');
@@ -375,25 +373,25 @@ function CenterContactDetailContent({ reference, open, onClose, variant = 'drawe
   const followupRetry = useRef<{ signature: string; payload: CenterContactFollowup } | null>(null);
   const key = ['center-contact-detail', baseUrl, identity?.userId, reference?.customerId, reference?.contactId, permissionScope];
   const query = useQuery({ queryKey: key, enabled: !!reference && !!identity, queryFn: () => centerInvoke<Detail>(ONLINE_CHANNELS.CONTACT_DETAIL, reference), refetchInterval: ONLINE_LIMITS.pollMs });
-  useEffect(() => { updateRetry.current = null; followupRetry.current = null; deleteRetry.current = null; setBusy(false); setNote(''); setSharing(false); }, [backcheckScope]);
+  useEffect(() => { updateRetry.current = null; followupRetry.current = null; deleteRetry.current = null; setBusy(false); setNote(''); setSharing(false); }, [detailScope]);
   const denied = query.data && !query.data.ok && ['FORBIDDEN', 'NOT_FOUND', 'UNAUTHORIZED', 'PASSWORD_CHANGE_REQUIRED'].includes(query.data.error.code);
   const authorizedDetail = useRef<{ scope: string; detail: Detail }>();
-  if (denied || authorizedDetail.current?.scope !== backcheckScope) authorizedDetail.current = undefined;
-  if (query.data?.ok) authorizedDetail.current = { scope: backcheckScope, detail: query.data.data };
+  if (denied || authorizedDetail.current?.scope !== detailScope) authorizedDetail.current = undefined;
+  if (query.data?.ok) authorizedDetail.current = { scope: detailScope, detail: query.data.data };
   // An unavailable read must not unmount the existing inline editor and destroy its draft.
   const detail = authorizedDetail.current?.detail;
-  const access = JSON.stringify([backcheckScope, !!detail, detail?.permissions, detail?.canEdit, detail?.canFollowup, detail?.canDelete, detail?.company.canEdit]);
+  const access = JSON.stringify([detailScope, !!detail, detail?.permissions, detail?.canEdit, detail?.canFollowup, detail?.canDelete, detail?.company.canEdit]);
   const latestAccess = useRef({ signature: access, generation: 0 });
   if (latestAccess.current.signature !== access) latestAccess.current = { signature: access, generation: latestAccess.current.generation + 1 };
   const accessGeneration = latestAccess.current.generation;
-  const hasCurrentAccess = () => current.current && currentBackcheckScope.current === backcheckScope && latestAccess.current.generation === accessGeneration;
+  const hasCurrentAccess = () => current.current && currentDetailScope.current === detailScope && latestAccess.current.generation === accessGeneration;
   useEffect(() => { setBusy(false); }, [accessGeneration]);
   useEffect(() => {
     if (!denied) return;
-    setNote(''); setSharing(false); setTransientReport(undefined);
+    setNote(''); setSharing(false);
     for (const prefix of ['center-contacts', 'center-companies', 'center-company-detail', 'center-assignment', 'center-shares', 'inbox', 'dashboard', 'search']) void qc.invalidateQueries({ queryKey: [prefix] });
     onClose();
-  }, [denied, backcheckScope, qc]);
+  }, [denied, detailScope, qc]);
   const canEditField = (field: string) => !!detail && (detail.permissions ? canEditContactField(detail.permissions, field) : !isPermissionDenied(field === 'relationshipStage' ? detail.canFollowup : detail.canEdit));
   const error = query.data && !query.data.ok ? query.data.error.message : query.error?.message;
   const changed = (next: Detail) => { qc.setQueryData(key, { ok: true, data: next }); void qc.invalidateQueries({ queryKey: ['center-contacts'] }); void qc.invalidateQueries({ queryKey: ['center-assignment'] }); void qc.invalidateQueries({ queryKey: ['contacts', 'match'] }); void qc.invalidateQueries({ queryKey: ['inbox'] }); void qc.invalidateQueries({ queryKey: ['dashboard'] }); void qc.invalidateQueries({ queryKey: ['search'] }); void qc.invalidateQueries({ queryKey: ['center-company-detail'] }); };
@@ -405,13 +403,13 @@ function CenterContactDetailContent({ reference, open, onClose, variant = 'drawe
   async function confirmRemove() {
     if(!hasCurrentAccess()||!reference||!detail||busy||status==='offline')return;
     const captured=reference;
-    const startedScope=backcheckScope;
+    const startedScope=detailScope;
     setBusy(true);
     try {
       const previous=deleteRetry.current?.contacts[0];
       if(!previous||previous.contactId!==captured.contactId||previous.customerId!==captured.customerId)deleteRetry.current={contacts:[{...captured,expectedVersion:detail.contact.contactVersion??detail.contact.customerVersion}],idempotencyKey:crypto.randomUUID()};
       const r=await centerInvoke<ContactDeleteReceipt>(ONLINE_CHANNELS.CONTACT_DELETE,deleteRetry.current);
-      if(!hasCurrentAccess()||!current.current||currentBackcheckScope.current!==startedScope)return;
+      if(!hasCurrentAccess()||!current.current||currentDetailScope.current!==startedScope)return;
       if(!r.ok){if(r.error.code==='CONFLICT')deleteRetry.current=null;message.error(r.error.message);void qc.invalidateQueries({queryKey:key});return;}
       deleteRetry.current=null;
       for(const prefix of ['center-contacts','center-companies','center-company-detail','center-contact-detail','dashboard','search','center-assignment','inbox'])void qc.invalidateQueries({queryKey:[prefix]});
@@ -419,13 +417,13 @@ function CenterContactDetailContent({ reference, open, onClose, variant = 'drawe
     } catch (error) {
       message.error(error instanceof Error && error.message ? error.message : '删除失败，请稍后重试');
     } finally {
-      if(current.current&&currentBackcheckScope.current===startedScope)setBusy(false);
+      if(current.current&&currentDetailScope.current===startedScope)setBusy(false);
     }
   }
   async function save(field: string, value: string | null) {
     if (!hasCurrentAccess() || !reference || !detail || !canEditField(field) || busy) return false;
-    const startedScope = backcheckScope;
-    const isCurrent = () => hasCurrentAccess() && currentBackcheckScope.current === startedScope;
+    const startedScope = detailScope;
+    const isCurrent = () => hasCurrentAccess() && currentDetailScope.current === startedScope;
     if (detail.permissions && field === 'status' && ![null, '', 'reached', 'replied', 'bounced', 'autoreply'].includes(value)) return;
     if (field === 'relationshipStage' || field === 'status' && [null, '', 'reached', 'replied', 'bounced', 'autoreply'].includes(value)) {
     if (isPermissionDenied(field === 'relationshipStage' ? detail.permissions?.canChangeStage ?? detail.canFollowup : detail.canFollowup)) return;
@@ -474,8 +472,8 @@ function CenterContactDetailContent({ reference, open, onClose, variant = 'drawe
   }
   async function followup() {
     if (!hasCurrentAccess() || !reference || !detail || isPermissionDenied(detail.canFollowup) || busy || !note.trim()) return;
-    const startedScope = backcheckScope;
-    const isCurrent = () => hasCurrentAccess() && currentBackcheckScope.current === startedScope;
+    const startedScope = detailScope;
+    const isCurrent = () => hasCurrentAccess() && currentDetailScope.current === startedScope;
     const content = { note: note.trim(), method, ...(stage && (detail.permissions?.canChangeStage ?? true) ? { stage } : {}), ...(method !== 'note' && contactStatus ? { contactStatus } : {}) };
     const signature = JSON.stringify({ reference, content });
     if (followupRetry.current?.signature !== signature) followupRetry.current = { signature, payload: { ...reference, ...content, expectedVersion: detail.contact.contactVersion ?? detail.contact.customerVersion, idempotencyKey: crypto.randomUUID() } };
@@ -483,33 +481,6 @@ function CenterContactDetailContent({ reference, open, onClose, variant = 'drawe
     try { const result = await centerInvoke<Detail>(ONLINE_CHANNELS.CONTACT_FOLLOWUP, followupRetry.current.payload); if (!isCurrent()) return; if (result.ok) { followupRetry.current = null; changed(result.data); setNote(''); message.success('已保存'); } else { if (result.error.code === 'CONFLICT') followupRetry.current = null; message.error(result.error.message); void query.refetch(); } }
     catch (error) { if (isCurrent()) message.error(error instanceof Error ? error.message : '保存失败'); }
     finally { if (isCurrent()) setBusy(false); }
-  }
-  const companyRetry = useRef<CenterCompanyUpdate | null>(null);
-  useEffect(() => { companyRetry.current = null; setTransientReport(undefined); }, [backcheckScope]);
-  const canBackcheck = !!detail && (detail.company.canEdit || detail.permissions?.canSendMail || detail.canSendMail);
-  const latestBackcheckAccess = useRef({canRun:canBackcheck,canWrite:!!detail?.company.canEdit}); latestBackcheckAccess.current = {canRun:canBackcheck,canWrite:!!detail?.company.canEdit};
-  async function backcheck(input: {companyName:string;website?:string;country?:string}) {
-    if (!hasCurrentAccess() || !reference || !detail || !canBackcheck || status === 'offline') return {success:false,error:'当前无法背调'};
-    if (detail.company.canEdit && !detail.company.revision) return {success:false,error:'公司资料版本不可用'};
-    const startedScope = backcheckScope;
-    if (!detail.company.canEdit) companyRetry.current = null;
-    if (!companyRetry.current) {
-      const result = await window.api.invoke('ai:backcheck',{...input,centerReference:reference}) as {success:boolean;data?:{report:BackcheckReport};error?:string};
-      if (!hasCurrentAccess() || !current.current || currentBackcheckScope.current !== startedScope || !latestBackcheckAccess.current.canRun) return {success:false,error:'账号或页面已切换'};
-      if (!result.success || !result.data) return {success:false,error:result.error};
-      if (!latestBackcheckAccess.current.canWrite) { setTransientReport({scope:startedScope,report:result.data.report}); return {success:true}; }
-      companyRetry.current = {...reference,expectedRevision:detail.company.revision!,idempotencyKey:crypto.randomUUID(),fields:{backcheckData:result.data.report as unknown as NonNullable<CenterCompanyUpdate['fields']['backcheckData']>}};
-    }
-    const saved = await centerInvoke<Detail>(ONLINE_CHANNELS.COMPANY_UPDATE,companyRetry.current);
-    if (!hasCurrentAccess() || !current.current || currentBackcheckScope.current !== startedScope || !latestBackcheckAccess.current.canRun) return {success:false,error:'账号或页面已切换'};
-    if (!saved.ok) {
-      if (saved.error.code === 'CONFLICT' && saved.error.message.includes('冲突编号')) {
-        setIngressConflict({ source: 'api_contact_update', idempotencyKey: companyRetry.current.idempotencyKey, rowLabel: '修改公司资料', incoming: { companyName: detail.company.name, contactName: [detail.contact.firstName, detail.contact.lastName].filter(Boolean).join(' '), email: detail.contact.email ?? '', country: detail.company.country ?? detail.contact.country ?? '' } });
-      }
-      if (saved.error.code === 'CONFLICT') { companyRetry.current=null; void query.refetch(); }
-      return {success:false,error:saved.error.message};
-    }
-    companyRetry.current=null; changed(saved.data); return {success:true};
   }
   const contact = detail ? displayCenterContact(detail.contact) : undefined;
   const reached = detail && ['contacted','replied','bounced','autoreply'].includes(detail.contact.touchStatus);
@@ -557,17 +528,15 @@ function CenterContactDetailContent({ reference, open, onClose, variant = 'drawe
     {query.isFetching && !detail && <Spin />}{error && <Alert type="error" message={error} />}
     {contact && detail && <CustomerStateChain compact customerId={contact.customerId} contactId={contact.contactId} facts={{ relationshipStage: contact.relationshipStage ?? contact.stage, touchStatuses: [contact.touchStatus], aiDealPending: contact.aiDealPending }} />}
     {contact && detail && <Tabs activeKey={tab} onChange={setTab} size="small" className="contact-detail-tabs" items={[
-      { key: 'info', label: '基本信息', children: <div className="customer-info-with-grade"><CustomerGradePanel customerId={reference.customerId} /><InfoTab key={backcheckScope} contact={contact} canEdit={(detail.permissions ? !!(detail.permissions.editableFields.length || detail.permissions.canFollowup || detail.permissions.canChangeStage) : detail.canEdit)} canEditField={canEditField} onSaveField={save} /></div> },
-      { key: 'company', label: '公司背调', children: detail.supplementAvailable === false ? <div className="text-xs text-gray-400">联网后加载公司资料</div> : <CompanyBackcheck companyId={null} run={canBackcheck && status !== 'offline' ? backcheck : undefined} centerCompany={{ id: detail.company.companyId, name: detail.company.name, domain: detail.company.domain, backcheckData: transientReport?.scope === backcheckScope ? JSON.stringify(transientReport.report) : detail.company.backcheckData ? JSON.stringify(detail.company.backcheckData) : null }} /> },
+      { key: 'info', label: '基本信息', children: <div className="customer-info-with-grade"><CustomerGradePanel customerId={reference.customerId} /><InfoTab key={detailScope} contact={contact} canEdit={(detail.permissions ? !!(detail.permissions.editableFields.length || detail.permissions.canFollowup || detail.permissions.canChangeStage) : detail.canEdit)} canEditField={canEditField} onSaveField={save} /></div> },
       { key: 'history', label: '往来记录', children: <div className="space-y-3">{(detail.supplementAvailable === false || !detail.mailAvailable) && <div className="text-xs text-gray-400">{detail.supplementAvailable === false ? '联网后加载往来记录' : '邮件往来暂未接入'}</div>}{analysisQuery && <div className="mail-analysis-block"><MailAnalysisEventPicker events={analysisMailEvents} value={analysisEventId} onChange={setAnalysisEventId} /><MailAnalysisPanel key={analysisEvent?.eventId} queryInput={analysisQuery} /></div>}{!isPermissionDenied(detail.canFollowup) && <div className="space-y-2"><Space wrap><Select size="small" value={method} onChange={setMethod} options={FOLLOWUP_METHODS.map(value => ({ value, label: FOLLOWUP_METHOD_LABELS[value] }))} /><Select size="small" placeholder="联系状态" allowClear value={contactStatus} disabled={method === 'note'} onChange={setContactStatus} options={CONTACT_TOUCH_STATUSES.filter(value => value !== 'uncontacted').map(value => ({ value, label: CONTACT_TOUCH_LABELS[value] }))} /><Select size="small" placeholder="跟进阶段" disabled={detail.permissions ? !detail.permissions.canChangeStage : false} allowClear value={stage} onChange={setStage} options={CRM_STAGES.map(item => ({ value: item.key, label: item.label }))} /></Space><Input.TextArea rows={3} value={note} onChange={event => setNote(event.target.value)} placeholder="跟进记录" /><Button type="primary" size="small" block loading={busy} disabled={!note.trim()} onClick={followup}>保存</Button></div>}<div><div className="text-[11px] font-semibold text-gray-600 mb-2 flex items-center gap-2">互动历史<Tag className="text-[9px] px-1 my-0">{history.length} 条</Tag></div>{history.length ? <Timeline items={history.slice(0, 20)} /> : <div className="text-xs text-gray-400 p-3 bg-gray-50 rounded text-center">暂无互动记录</div>}</div></div> },
-    ].filter(item => COMPANY_BACKCHECK_UI_ENABLED || item.key !== 'company')} />}
+    ]} />}
     {sharing && reference && detail && <ContactSharingModal key={`${baseUrl}:${identity?.userId}:${reference.contactId}`} reference={reference} detail={detail} close={() => setSharing(false)} />}
     {ingressConflict && <LeadIngressConflictDrawer
       target={ingressConflict}
       onClose={() => setIngressConflict(null)}
       onResolved={() => {
         updateRetry.current = null;
-        companyRetry.current = null;
         setIngressConflict(null);
         message.success('冲突已处理');
         return query.refetch().then(() => undefined);

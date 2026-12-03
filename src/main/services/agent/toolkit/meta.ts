@@ -1,4 +1,4 @@
-﻿// ── Agent Harness 工具层 · 元工具域（从 tools.ts 拆分）────────────────
+// ── Agent Harness 工具层 · 元工具域（从 tools.ts 拆分）────────────────
 // 工具：read_program_config / update_program_config / update_plan / export_artifact /
 //       start_batch_task / report_gap。
 import { z } from "zod";
@@ -31,8 +31,8 @@ const batchCompanySchema = z.object({
   country: z.string().nullable().optional().describe("国家/地区，帮助收敛搜索"),
 });
 export const startBatchTaskSchema = z.object({
-  kind: z.string().nullable().optional().describe("backcheck=批量背调 / draft=批量开发信草稿 / email_summary=批量邮件总结；写「开发信」「写信」算 draft，写「总结邮件/邮件总结」算 email_summary"),
-  companies: z.array(batchCompanySchema).nullable().optional().describe("backcheck/draft 用：要处理的公司列表，最多 10 家"),
+  kind: z.string().nullable().optional().describe("draft=批量开发信草稿 / email_summary=批量邮件总结；写「开发信」「写信」算 draft，写「总结邮件/邮件总结」算 email_summary"),
+  companies: z.array(batchCompanySchema).nullable().optional().describe("draft 用：要处理的公司列表，最多 10 家"),
   messageIds: z.array(z.number().int().positive()).nullable().optional().describe("email_summary 用：要总结的邮件 id 列表（来自 inbox_search），最多 60 封"),
 });
 

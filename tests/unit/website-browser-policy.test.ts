@@ -63,9 +63,14 @@ describe('website browser channels', () => {
   it('use the websiteBrowser prefix and the state event name', () => {
     expect(WEBSITE_BROWSER_CHANNELS).toEqual({
       open: 'websiteBrowser:open',
+      activateTab: 'websiteBrowser:activateTab',
+      closeTab: 'websiteBrowser:closeTab',
       setBounds: 'websiteBrowser:setBounds',
       setVisible: 'websiteBrowser:setVisible',
       command: 'websiteBrowser:command',
+      readContacts: 'websiteBrowser:readContacts',
+      startContactWatch: 'websiteBrowser:startContactWatch',
+      stopContactWatch: 'websiteBrowser:stopContactWatch',
       close: 'websiteBrowser:close',
       openExternal: 'websiteBrowser:openExternal',
     });

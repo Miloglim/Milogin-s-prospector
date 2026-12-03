@@ -46,6 +46,15 @@ export function registerAssistantIPC(): void {
     try { const snapshot = service.dismiss(typeof reminderId === 'string' ? reminderId : ''); broadcast(snapshot); return okResult(snapshot); }
     catch { return failResult('提醒暂不可用'); }
   });
+  ipcMain.handle(IPC.ASSISTANT.DELETE, async (_event, input?: unknown) => {
+    try {
+      const value = input && typeof input === 'object' && !Array.isArray(input) ? input as { messageId?: unknown; signature?: unknown } : {};
+      return okResult(await service.deleteQueueItem(value));
+    } catch (error) {
+      Log.warn('assistant.ipc', `删除待处理事项失败: ${error instanceof Error ? error.message : String(error)}`);
+      return failResult('删除失败，请稍后重试');
+    }
+  });
   ipcMain.handle(IPC.ASSISTANT.SETTINGS_UPDATE, (_event, patch?: unknown) => {
     try {
       const value = patch && typeof patch === 'object' && !Array.isArray(patch) ? patch as Partial<AssistantSettings> : {};

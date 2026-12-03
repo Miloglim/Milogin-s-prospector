@@ -51,9 +51,9 @@ describe("后台批量任务入参归一", () => {
     expect(normalizeBatchKind("draft")).toBe("draft");
     expect(normalizeBatchKind("开发信")).toBe("draft");
     expect(normalizeBatchKind("写信")).toBe("draft");
-    expect(normalizeBatchKind("backcheck")).toBe("backcheck");
-    expect(normalizeBatchKind(undefined)).toBe("backcheck");
-    expect(normalizeBatchKind("随便什么")).toBe("backcheck");
+    expect(normalizeBatchKind("backcheck")).toBe("draft");
+    expect(normalizeBatchKind(undefined)).toBe("draft");
+    expect(normalizeBatchKind("随便什么")).toBe("draft");
   });
 });
 

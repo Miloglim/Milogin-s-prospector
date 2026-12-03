@@ -14,6 +14,9 @@ import { teamSectionSearch } from '../shared/team-workspace';
 import { MessagesPage } from './pages/messages/MessagesPage';
 import { WebsiteBrowserPage } from './pages/leads/WebsiteBrowserPage';
 import { WebsiteDirectoryPage } from './pages/leads/WebsiteDirectoryPage';
+import { LeadQueryPage } from './pages/leads/LeadQueryPage';
+import { LeadPoolPage } from './pages/leads/LeadPoolPage';
+import { LeadCandidatePage } from './pages/leads/LeadCandidatePage';
 
 const rootRoute = createRootRoute({
   component: () => <AppLayout />,
@@ -77,6 +80,24 @@ const leadsNavigationRoute = createRoute({
   component: WebsiteDirectoryPage,
 });
 
+const leadsQueryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/leads/query",
+  component: LeadQueryPage,
+});
+
+const leadsPoolRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/leads/pool",
+  component: LeadPoolPage,
+});
+
+const leadsCandidatesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/leads/candidates",
+  component: LeadCandidatePage,
+});
+
 const leadsBrowserRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/leads/browser/$siteId",
@@ -125,6 +146,9 @@ const routeTree = rootRoute.addChildren([
   inboxRoute,
   leadsRoute,
   leadsNavigationRoute,
+  leadsQueryRoute,
+  leadsPoolRoute,
+  leadsCandidatesRoute,
   leadsBrowserRoute,
   ratesRoute,
   campaignsRoute,

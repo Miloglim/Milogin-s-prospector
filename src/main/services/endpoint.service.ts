@@ -48,6 +48,7 @@ export interface ActiveEndpoint {
 }
 
 export function readActiveEndpoint(): ActiveEndpoint {
+  if (!localKeysAllowed()) return { baseUrl: "", apiKey: "", model: "", wireApi: "chat_completions", source: "none" };
   const baseUrl = (process.env.AGENT_API_BASE_URL || "").trim();
   const model = (process.env.AGENT_MODEL || "").trim();
   const wireApi = readWireApi(process.env.AGENT_WIRE_API);
@@ -62,6 +63,11 @@ export function readActiveEndpoint(): ActiveEndpoint {
     Log.debug("endpoint", `未就绪 baseUrl=${!!baseUrl} key=${!!legacy}`);
   }
   return { baseUrl, apiKey, model, wireApi, source };
+}
+
+/** Third-party keys may live on a device only for development or an explicit local-AI run. */
+function localKeysAllowed(): boolean {
+  return process.env.PROSPECTOR_PACKAGED !== "1" || process.env.PROSPECTOR_LOCAL_AI === "1";
 }
 
 /** 端点是否就绪：缺 base 或 key 都算未配置（对话会直接失败并提示去设置） */
@@ -162,6 +168,7 @@ export interface LightEndpoint {
 }
 
 export function readLightEndpoint(main: ActiveEndpoint = readActiveEndpoint()): LightEndpoint {
+  if (!localKeysAllowed()) return { baseUrl: main.baseUrl, apiKey: main.apiKey, model: main.model, wireApi: main.wireApi, source: "main" };
   const baseUrl = (process.env.LIGHT_API_BASE_URL || "").trim();
   const keyEnv = (process.env.LIGHT_KEY_ENV || "").trim();
   const model = (process.env.LIGHT_MODEL || "").trim();

@@ -16,7 +16,7 @@ try { appRoot = config.APP_ROOT || appRoot; } catch { /* test mocks may expose o
 dotenv.config({ path: path.join(appRoot, ".env") });
 
 /** 读取密钥；未配置时返回 null（不崩溃，由调用方提示） */
-export function getApiKey(name: "DEEPSEEK_API_KEY" | "EXA_API_KEY" | "TAVILY_API_KEY"): string | null {
+export function getApiKey(name: "DEEPSEEK_API_KEY"): string | null {
   const v = process.env[name]?.trim();
   if (!v) { Log.warn("ai.key", `${name} 未配置`); return null; }
   return v;
@@ -26,15 +26,13 @@ export function isAiConfigured(): boolean {
   return resolveLlmEndpoint() != null;
 }
 
-export const API_KEY_NAMES = ["DEEPSEEK_API_KEY", "EXA_API_KEY", "TAVILY_API_KEY"] as const;
+export const API_KEY_NAMES = ["DEEPSEEK_API_KEY"] as const;
 export type ApiKeyName = (typeof API_KEY_NAMES)[number];
 
 /** 查询各密钥配置状态（不返回明文，只返回是否已配置） */
 export function getApiKeyStatus(): Result<Record<ApiKeyName, boolean>> {
   return okResult({
     DEEPSEEK_API_KEY: !!getApiKey("DEEPSEEK_API_KEY"),
-    EXA_API_KEY: !!getApiKey("EXA_API_KEY"),
-    TAVILY_API_KEY: !!getApiKey("TAVILY_API_KEY"),
   });
 }
 
@@ -55,6 +53,11 @@ export function setApiKey(name: ApiKeyName, value: string): Result<void> {
 
 interface ResolvedLlmEndpoint { url: string; model: string; key: string; label: "center" | "local"; wireApi: WireApi }
 
+/** Local model keys are development-only unless the device explicitly opts into local AI. */
+function localKeysAllowed(): boolean {
+  return process.env.PROSPECTOR_PACKAGED !== '1' || process.env.PROSPECTOR_LOCAL_AI === '1';
+}
+
 /** Center-managed access wins; a configured local endpoint remains a development/legacy fallback. */
 function resolveLlmEndpoint(): ResolvedLlmEndpoint | null {
   if (process.env.PROSPECTOR_LOCAL_AI === '1') {
@@ -64,6 +67,7 @@ function resolveLlmEndpoint(): ResolvedLlmEndpoint | null {
   }
   const center = getCenterAiSession();
   if (center) return { url: `${center.baseUrl.replace(/\/$/, '')}/api/ai/chat/completions`, model: "center-managed", key: center.accessToken, label: "center", wireApi: "chat_completions" };
+  if (!localKeysAllowed()) return null;
   const local = readLightEndpoint();
   if (local.baseUrl && local.apiKey && local.model) return { url: modelApiUrl(local.baseUrl, local.wireApi), model: local.model, key: local.apiKey, label: "local", wireApi: local.wireApi };
   return null;
@@ -161,91 +165,6 @@ export async function suggestFollowUps(input: { userText: string; aiText: string
   return okResult(arr);
 }
 
-// ── 搜索调用（背调数据源）────────────────────────────────
-// 优先 Exa，其次 Tavily。两者都没配 → fail 提示。
-
-const EXA_ENDPOINT = "https://api.exa.ai/search";
-const TAVILY_ENDPOINT = "https://api.tavily.com/search";
-
-export interface SearchHit {
-  title: string;
-  url: string;
-  snippet: string;
-}
-
-/** 检索深度：背调用默认档（8 条 ×800 字）；联网调研要「少而深」，传 6 ×1200 */
-export interface SearchOpts { numResults?: number; textChars?: number }
-
-const DEFAULT_OPTS: Required<SearchOpts> = { numResults: 8, textChars: 800 };
-
-async function searchExa(query: string, opts: Required<SearchOpts>): Promise<Result<SearchHit[]>> {
-  const key = getApiKey("EXA_API_KEY");
-  if (!key) return failResult("EXA_API_KEY 未配置");
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20_000);
-  try {
-    const res = await netFetch(EXA_ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-api-key": key },
-      body: JSON.stringify({ query, numResults: opts.numResults, contents: { text: { maxCharacters: opts.textChars } } }),
-      signal: controller.signal,
-    });
-    if (!res.ok) return failResult(`Exa 调用失败 (${res.status})`);
-    const json = (await res.json()) as { results?: Array<{ title?: string; url?: string; text?: string }> };
-    return okResult((json.results || []).map(r => ({
-      title: r.title || "", url: r.url || "",
-      snippet: (r.text || "").slice(0, opts.textChars),
-    })));
-  } catch (err: unknown) {
-    Log.error("ai.exa", "Exa 搜索失败", err instanceof Error ? err.stack : String(err));
-    return failResult("Exa 搜索失败");
-  } finally { clearTimeout(timer); }
-}
-
-async function searchTavily(query: string, opts: Required<SearchOpts>): Promise<Result<SearchHit[]>> {
-  const key = getApiKey("TAVILY_API_KEY");
-  if (!key) return failResult("TAVILY_API_KEY 未配置");
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20_000);
-  try {
-    const res = await netFetch(TAVILY_ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ api_key: key, query, max_results: opts.numResults }),
-      signal: controller.signal,
-    });
-    if (!res.ok) return failResult(`Tavily 调用失败 (${res.status})`);
-    const json = (await res.json()) as { results?: Array<{ title?: string; url?: string; content?: string }> };
-    return okResult((json.results || []).map(r => ({
-      title: r.title || "", url: r.url || "",
-      snippet: (r.content || "").slice(0, opts.textChars),
-    })));
-  } catch (err: unknown) {
-    Log.error("ai.tavily", "Tavily 搜索失败", err instanceof Error ? err.stack : String(err));
-    return failResult("Tavily 搜索失败");
-  } finally { clearTimeout(timer); }
-}
-
-/** 联网检索统一入口：Exa 优先，无结果/未配时回落 Tavily（两者都没配 → fail，明确指路） */
-export async function searchWeb(query: string, opts: SearchOpts = {}): Promise<Result<SearchHit[]>> {
-  const o = { ...DEFAULT_OPTS, ...opts };
-  const exa = await searchExa(query, o);
-  if (exa.success && exa.data.length > 0) return exa;
-  return await searchTavily(query, o);
-}
-
-/** 至少配了一个联网检索源吗？上层用它做前置检查，避免把一批查询全发出去空跑一轮 */
-export function hasSearchSource(): boolean {
-  return !!(getApiKey("EXA_API_KEY") || getApiKey("TAVILY_API_KEY"));
-}
-
-/** 搜索公司资料：Exa 优先，失败/未配时尝试 Tavily */
-export async function searchCompany(query: string): Promise<Result<SearchHit[]>> {
-  return searchWeb(query);
-}
-
 // ── 功能调用：背调报告 / 开发信 / 邮件总结 ────────────────
 
 export interface BackcheckInput {
@@ -263,14 +182,6 @@ export interface BackcheckReport {
   rating: number;           // 1-5
   risk: string[];           // 风险/注意点
   sources: Array<{ title: string; url: string }>;
-}
-
-export async function generateBackcheckReport(input: BackcheckInput, hits: SearchHit[]): Promise<Result<BackcheckReport>> {
-  const sources = hits.map(h => ({ title: h.title, url: h.url }));
-  const searchText = hits.map(h => `· ${h.title}\n${h.snippet}`).join("\n\n");
-  const system = "你是资深货代销售分析师。根据搜索资料生成公司背调报告。只输出 JSON，不要任何额外文字。";
-  const user = `公司：${input.companyName}\n网站：${input.website || "未知"}\n国家：${input.country || "未知"}\n\n搜索资料：\n${searchText || "（无）"}\n\n请输出 JSON：{"summary":"一句话总结","importActivity":"进口活跃度判断","categories":["主营品类"],"logisticsFit":"货代契合点（如何切入）","rating":1-5数字,"risk":["风险"],"sources":[{"title","url"}]}`;
-  return chatJson<BackcheckReport>(system, user, { thinking: true });
 }
 
 export interface DraftSender {

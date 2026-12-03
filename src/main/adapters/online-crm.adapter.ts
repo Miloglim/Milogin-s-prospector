@@ -1,4 +1,5 @@
 import type { ImportFileContent } from "../../shared/online-crm";
+import { LEAD_SOURCE_ROUTES, type TradesparqAnswer, type TradesparqQuery } from '../../shared/lead-source';
 import { dialog } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -103,6 +104,28 @@ export class OnlineCrmAdapter implements OnlineCrmPort {
   onResponse(observer:(context:{baseUrl:string;userId:string},method:string,path:string,data:unknown)=>void):()=>void {this.responseObservers.add(observer);return()=>{this.responseObservers.delete(observer);};}
   /** A complete mirror scan must never substitute an old cached page for a center response. */
   requestLive<T>(method:string,path:string,body?:unknown):Promise<Result<T>> {return this.onlineRequest<T>(method,path,body);}
+  leadSourceSearch(input: TradesparqQuery): Promise<Result<TradesparqAnswer>> {
+    if (!this.currentIdentity()) return Promise.resolve(failure('UNAUTHORIZED', '请登录中心账号'));
+    if (!this.isOnline()) return Promise.resolve(failure('UNAVAILABLE', '查询器需要连接中心'));
+    return this.requestLive<TradesparqAnswer>('POST', LEAD_SOURCE_ROUTES.tradesparq, input);
+  }
+  candidateList(query:{status?:string;search?:string;limit?:number;offset?:number}) {
+    return this.requestLive<import('../../shared/online-crm').LeadCandidatePage>('GET', `/api/crm/lead-candidates?${new URLSearchParams({ status: query.status ?? '', search: query.search ?? '', limit: String(query.limit ?? 50), offset: String(query.offset ?? 0) })}`);
+  }
+  candidateAdd(input: import('../../shared/online-crm').LeadCandidateInput) {
+    return this.requestLive<import('../../shared/online-crm').LeadCandidate>('POST', '/api/crm/lead-candidates', input);
+  }
+  candidateStatus(id:string,status:string) {
+    return this.requestLive<import('../../shared/online-crm').LeadCandidate>('POST', `/api/crm/lead-candidates/${encodeURIComponent(id)}/status`, { status });
+  }
+  leadPoolList(query:import('../../shared/online-crm').LeadSourcePoolFilter) {
+    const params = new URLSearchParams({
+      search: query.search ?? '', country: query.country ?? '', segment: query.segment ?? '',
+      hasEmail: query.hasEmail ? '1' : '', status: query.status ?? 'all',
+      limit: String(query.limit ?? 50), offset: String(query.offset ?? 0),
+    });
+    return this.requestLive<import('../../shared/online-crm').LeadSourcePoolPage>('GET', `/api/crm/lead-source-pool?${params}`);
+  }
   private baseUrl:string;
   private token='';
   private generation=0;

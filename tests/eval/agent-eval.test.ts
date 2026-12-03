@@ -129,8 +129,7 @@ function judge(card: EvalCard, ev: Collected, db: Driz): Verdict {
   void db;
 
   // 失败态卡链路：本回合出现的工具失败会带 failed 标记落场（UI 画失败卡）。
-  // company_backcheck 在搜索密钥未配时诚实报「源不可用」属合法路径，不算泄入。
-  const leaked = ev.failedTools.map(s => s.split(":")[0]!.trim()).filter(t => t !== "company_backcheck");
+  const leaked = ev.failedTools.map(s => s.split(":")[0]!.trim());
   if (leaked.length) {
     return { pass: false, attribution: "infra", note: `工具失败：${[...new Set(ev.failedTools)].join(" | ").slice(0, 400)}` };
   }

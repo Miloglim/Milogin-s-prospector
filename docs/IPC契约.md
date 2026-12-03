@@ -1,21 +1,36 @@
 # IPC 契约
 
+## 2026-12-01 待处理删除
+
+| 通道 | 入参 | 返回 | 说明 |
+|---|---|---|---|
+| `assistant:delete` | `{ messageId?: number, signature: string }` | 最新的 `AssistantReminder[]` 队列 | 邮件项会同时把 `inbox_todo_states` 置为 `done`、删除 `inbox_message_labels` / `inbox_label_candidates`；非邮件项只写 `assistant_queue_dismissals`，30 天内不再出现 |
+
+删除后的队列直接返回，渲染端无需二次拉取；同时失效 `inbox` 和 `inbox-analysis` 缓存，收件箱标签随刷新消失。
+
 ## 2026-11-27 线索网站导航内嵌浏览器
 
-新增 `IPC.WEBSITE_BROWSER` 域，共 6 个 invoke 通道。所有通道统一返回 `{ ok: true, data }` 或 `{ ok: false, error: { code, message } }`，不使用旧 `Result` 的 `success` 字段；该域不连接中心 HTTP、不读写 CRM，也不构成网页数据采集接口。
+新增 `IPC.WEBSITE_BROWSER` 域，共 11 个 invoke 通道。所有通道统一返回 `{ ok: true, data }` 或 `{ ok: false, error: { code, message } }`，不使用旧 `Result` 的 `success` 字段；除 `readContacts` 的固定联系人抽取外，该域不连接中心 HTTP、不读写 CRM。
 
 | 通道 | 入参 | 输出 | 说明 |
 |---|---|---|---|
-| `websiteBrowser:open` | `{ siteId, bounds: { x, y, width, height } }` | `WebsiteBrowserState` | 按目录 `siteId` 创建或复用原生网页视图；renderer 不传 URL |
+| `websiteBrowser:open` | `{ siteId, bounds: { x, y, width, height } }` | `WebsiteBrowserState` | 同 `siteId` 已有标签就激活，否则新开并激活；超过 `WEBSITE_MAX_TABS` 返回 `TAB_LIMIT`。打开/恢复不得重置渲染层已设置的可见意图 |
+| `websiteBrowser:activateTab` | `{ tabId }` | `WebsiteBrowserState` | 切换当前激活标签；非激活视图保留在内存但隐藏 |
+| `websiteBrowser:closeTab` | `{ tabId }` | `WebsiteBrowserState` | 关闭指定标签；关闭当前标签时优先激活右侧邻居，没有则左侧；关闭最后一个回到未打开状态 |
 | `websiteBrowser:setBounds` | `{ x, y, width, height }` | 规范化后的 bounds | 主进程取整并夹在主窗口内容区内 |
-| `websiteBrowser:setVisible` | `{ visible: boolean }` | `{ visible }` | 浮层出现、窗口隐藏或恢复时切换原生视图可见性 |
-| `websiteBrowser:command` | `{ command: 'back' \| 'forward' \| 'reload' \| 'home' \| 'stop' }` | `WebsiteBrowserState` | 只接受固定浏览命令 |
-| `websiteBrowser:close` | 无 | `data=undefined` | 销毁当前原生视图；路由退出和账号切换必须调用 |
+| `websiteBrowser:setVisible` | `{ visible: boolean }` | `{ visible }` | 可见意图的唯一来源；只控制当前激活标签，后续标签打开/激活继续按该意图同步；窗口隐藏或恢复时同步所有视图 |
+| `websiteBrowser:command` | `{ command: 'back' \| 'forward' \| 'reload' \| 'home' \| 'stop' }` | `WebsiteBrowserState` | 只接受固定浏览命令，作用于当前激活标签 |
+| `websiteBrowser:close` | 无 | `data=undefined` | 路由离开时休眠：隐藏全部视图、停止联系探测并同步落盘，不销毁标签；真正的销毁由 `dispose(true)`、应用退出或 `closeTab` 关闭最后一个标签触发 |
 | `websiteBrowser:openExternal` | `{ siteId }` | `data=undefined` | 主进程从目录解析 URL，只把 `https:`、不含 userinfo 的站点交给系统浏览器 |
+| `websiteBrowser:readContacts` | `{ siteId }` | `CapturedContactList` | 主进程在当前激活标签执行写死的抽取脚本；只接受 `CAPTURE_SITE_IDS` 内站点，renderer 不能传脚本。错误码 `NOT_SUPPORTED` / `VIEW_NOT_READY` / `CAPTURE_FAILED` |
+| `websiteBrowser:startContactWatch` | `{ siteId }` | `data=undefined` | 仅对当前激活标签且 `siteId` 在 `CAPTURE_SITE_IDS` 内生效；每 6 秒读取页面内容签名，换公司后自动重新抽取。切标签停旧启新，同一时刻只保留一个监听 |
+| `websiteBrowser:stopContactWatch` | `{ siteId }` | `data=undefined` | 停止当前监听；视图销毁、切标签、身份变化和 dispose 也会主动停止 |
 
-主进程推送事件 `websiteBrowser:state`，载荷为完整 `WebsiteBrowserState`，不额外套 `{ ok }`。状态包含 `siteId`、`loading/ready/failed`、`title`、仅 origin + pathname 的 `displayUrl`、前进/后退可用性、单调递增的 `revision`，以及可选的 `blockedHost/message`；renderer 只接受当前 `siteId` 的最高 `revision`。
+主进程推送事件 `websiteBrowser:state`，载荷为完整 `WebsiteBrowserState`，不额外套 `{ ok }`。状态包含 `tabs: WebsiteTab[]`（顺序即界面顺序）、`activeTabId`、`maxTabs`，以及当前激活标签的 `siteId`、`loading/ready/failed`、`title`、仅 origin + pathname 的 `displayUrl`、前进/后退可用性、单调递增的 `revision` 和可选的 `blockedHost/message`。不新增事件通道。
 
-错误码包括 `UNAUTHORIZED`、`INVALID_INPUT`、`NOT_AVAILABLE`、`INTERNAL`、`INVALID_URL`、`UNSAFE_URL`、`UNKNOWN_SITE`、`BLOCKED`、`NOT_OPEN`、`NAVIGATION_FAILED`、`OPEN_EXTERNAL_FAILED`。通道必须登记在 `src/main/contract.ts`，事件必须登记在 `src/main/events.ts` 的 `EVENTS` 白名单；`desktop-local.ipc.ts` 必须排除 `WEBSITE_BROWSER`，避免锁定资料阶段用失败处理器覆盖真实通道。
+主进程还推送 `websiteBrowser:contacts`，载荷为 `{ siteId, capture: CapturedContactList }`。只在页面内容签名变化且探测到邮箱时推送；签名相同、探测为 0 条或上一轮读取未完成时不推。事件必须登记在 `src/main/events.ts` 的 `EVENTS` 白名单。
+
+错误码包括 `UNAUTHORIZED`、`INVALID_INPUT`、`NOT_AVAILABLE`、`INTERNAL`、`INVALID_URL`、`UNSAFE_URL`、`UNKNOWN_SITE`、`BLOCKED`、`NOT_OPEN`、`NAVIGATION_FAILED`、`OPEN_EXTERNAL_FAILED`、`NOT_SUPPORTED`、`VIEW_NOT_READY`、`CAPTURE_FAILED`、`TAB_LIMIT`（文案“最多同时打开 5 个标签页”）。通道必须登记在 `src/main/contract.ts`，事件必须登记在 `src/main/events.ts` 的 `EVENTS` 白名单；`desktop-local.ipc.ts` 必须排除 `WEBSITE_BROWSER`，避免锁定资料阶段用失败处理器覆盖真实通道。
 
 ## 2026-11-24 样例邮件（临时，无 IPC）
 
@@ -739,3 +754,41 @@ HTTP复用POST /api/crm/contact-mail-events：ContactMailEventInput新增可选a
 `AssistantReminder` 增加可选 `kind: 'mail' | 'quote' | 'task' | 'followup'` 和 `facts`。`facts` 按类型携带：邮件发件邮箱、主题、等待小时、最后动作、AI 分析、邮件摘要；报价客户、航线、船司、柜型、价格、有效期、详情参数、候选条目、选中条目和邮件摘要；待办/跟进聚合条目列表、总数、最早已逾期/停滞天数。`assistant:snapshot` 返回同一结构，`assistant:run` 重新生成。
 
 没有新增 IPC 通道；数据写入当前账号本地 SQLite `assistant_reminders.kind/facts_json`，由 `v0.76-assistant-card-facts` 为旧库补列。报价候选来自本地 `inbox_quote_cards`（Navigator 查询结果已写入）和中心待审核报价；待办与停滞跟进各聚合成一条提醒。卡片“选这条”复用既有 `inbox:quoteSelect`，主按钮跳转既有收件箱详情。
+
+## 2026-11-30 查询器（外贸公社）
+
+| 通道 | 入参 | 出参 | 说明 |
+|---|---|---|---|
+| `leadSource:tradesparq-search` | `TradesparqQuery`（`kind` 为 `buyers` / `company` / `contacts` / `emails`） | `TradesparqAnswer` | 主进程检查已登录且在线后，调用中心 `POST /api/crm/lead-sources/tradesparq/search`；密钥只在中心，不下发桌面端 |
+
+- `buyers` 使用服务端分页（`page` 1–100，`pageSize` 20–100），至少填写产品词、公司名、行业、国家之一；国家为两位代码。
+- `company` 返回企业画像与 `dig`；`contacts` 用 `dig` + 关键词继续挖掘；`emails` 只接受域名。
+- 中心限制每账号 20 次/分钟，结果缓存 1 小时；离线、未配置或超限分别返回 `UNAVAILABLE` / `RATE_LIMITED`。
+- 保存线索不新增通道，复用 `online:import`：`source=tradesparq`，`sourceLevel1=外贸公社`，走既有冲突检测与归属规则。
+
+### 2026-12-02 切换 cds 并新增候选库
+
+- `leadSource:tradesparq-search` 的 `kind` 改为 `buyerStats` / `companyInfo` / `companyRecords` / `dictionaries`；旧 `buyers/company/contacts/emails` 已删除。
+- `buyerStats` 入参：`role`（buyer/supplier）、`logistics`（all/only-log/only-nvl/exclude）、产品词或 HS（HS 至少 2 位）、目的国、原产国、日期 `{start,end}`、数据源、分页；返回 `{hits, items:[{comId,name,count}]}`。
+- `companyInfo` 按 32 位 `comId` 返回企业邮箱、电话、地址、国家；`companyRecords` 按 `comId + role(buyer|supplier) + 日期` 返回贸易记录。
+- 新增 `online:candidate-list`、`online:candidate-add`、`online:candidate-status`；候选库按当前账号隔离，状态为 `new/converted/ignored`。
+
+### 2026-12-02 海外代理方向与候选类型
+
+- `dictionaries.dataSources` 的每项增加可选 `ie: 'I' | 'E'`；查询页只把 `ie='I'` 的进口数据源放进下拉，缺少该字段时回退到全部数据源以兼容旧缓存。
+- `buyerStats` 的「找海外代理（中国出口）」预设固定 `role=buyer`、`logistics=only-log`、`origCountry=CN`，目的国必选；`only-log` 在客户端映射为 `buyer_is_log=true`。对应候选 `segment='overseas-agent'`，不再显示为普通买家。
+- `online:candidate-add` 入参增加可选 `segment`（`overseas-agent|buyer|supplier|company`）；中心写入 `crm_lead_candidates.segment` 并由 `online:candidate-list` 原样返回。旧调用不传时按 `role` 回退为 `buyer/supplier`。
+
+### 2026-12-02 中心查询缓存与批量联系人
+
+- `TradesparqQuery` 新增 `companyBatch`：`comIds` 为 1–10 个 32 位公司 ID，服务端去重后返回 `{companies, failed, cached, fetchedAt}`；已缓存的公司不再请求外贸公社，未命中的公司逐个补取并回写缓存。
+- 所有查询结果写入中心表 `crm_lead_source_cache`（`cache_key / kind / query / payload / fetched_at / expires_at`）。`buyerStats`、`companyInfo`、`companyRecords`、`dictionaries` 都按查询条件命中；`companyInfo` 的缓存键只按 `comId`，不同用户名和不同搜索条件可共享。
+- 缓存 TTL：采购商分析 1 小时、公司联系方式 7 天、企业贸易记录 24 小时、字典 24 小时。首次查询未命中会落库，后续相同查询返回 `cached:true` 且不再消耗外贸公社额度。
+- 桌面查询页在采购商结果返回后自动调用 `companyBatch` 预取本页公司联系方式，列表无需点击即可显示邮箱；展开后按“每行一个联系人”显示联系人、邮箱、电话和地址。外贸公社企业接口没有联系人姓名，界面用邮箱前缀作为联系人标识，不虚构姓名。
+
+### 2026-12-02 公海线索库
+
+- 新增中心表 `crm_lead_source_pool`：每条外贸公社公司一行，保存公司名、国家、类型、邮箱、电话、地址、票数、最近贸易日期、出现次数和首次/最近出现时间。`buyerStats`、`companyInfo`、`companyBatch`、`companyRecords` 的结果都会回写公海。
+- 新增 `online:lead-pool-list` 对应 `GET /api/crm/lead-source-pool`，支持 `search`、`country`、`segment`、`hasEmail`、`status`（`all/duplicates/in-crm/in-candidates/unique`）、`limit`、`offset`。返回 `{items,total,stats}`，每行带 `duplicateCount/inCrm/inCandidates`。
+- 去重口径：公司 ID 全局唯一；同 `name_key + country_key` 的其他公司计为重复；CRM 同公司名或任一邮箱命中标为 `inCrm`；候选库同 `comId`、同公司名或邮箱重叠标为 `inCandidates`。界面标签写“客户库同名”，不把同名误写成已成交或已归属。
+- `companyBatch` 返回增加 `statuses`，查询结果行可以直接显示“客户库同名 / 候选库 / 重复 N”。公海页面可多选加入候选库，复用 `online:candidate-add`，不新增写接口。

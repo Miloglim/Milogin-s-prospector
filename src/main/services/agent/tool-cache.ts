@@ -2,14 +2,13 @@
 // 原则（缓存三原则的落地）：细粒度 Key（会话+工具+参数）、TTL 分级、写后失效。
 // 只缓存「事实快照」类读结果：运价、联系人、收件箱、提醒、账号状态——同一回合内
 // 模型重复查相同条件的概率高（换措辞重问、多步里重复引用），命中率可观。
-// 明确不缓存：email_summarize（LLM 生成，贵但低频）、company_backcheck（外网实时）、
+// 明确不缓存：email_summarize（LLM 生成，贵但低频）、
 // generate_draft（每次都该新写）、一切写工具。失效由写动作显式触发。
 import type { ToolCtx } from "./types";
 
 const TTL_BY_TOOL: Record<string, number> = {
   quote_search: 10 * 60_000,      // 运价镜像：快照级数据，10 分钟
   // 公开行情调研：整套流程要几十秒（多源检索+抓页+归纳），同航线短时窗内直接复用
-  market_research: 10 * 60_000,
   search_contacts: 3 * 60_000,    // 联系人：可能刚被动作卡改过，短些
   inbox_search: 2 * 60_000,       // 收件箱：新邮件随时到
   reminders_due: 5 * 60_000,

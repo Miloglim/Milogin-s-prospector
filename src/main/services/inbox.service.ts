@@ -432,6 +432,8 @@ export function recordBounceMatches(msgId: number, cids: number[]): number[] {
 
 const SEEN_UIDS = new Set<string>();
 let fetchInterval: ReturnType<typeof setInterval> | null = null;
+/** 同一账号的抓取必须跨调用互斥：IDLE、定时和手动抓取可能同时触发。 */
+const fetchingAccountIds = new Set<number>();
 
 /** IMAP fetch 函数，由 transport 层注入 */
 let imapFetchFn: ((accountId: number) => Promise<Result<InboxMessageRow[]>>) | null = null;
@@ -726,10 +728,14 @@ export async function fetchInbox(accountId?: number, excludeIds?: number[]): Pro
   // ponytail: 并行抓取所有账号；单账号异常也收敛为失败结果（保证健康度能对上账号）
   const results = await Promise.allSettled(
     accounts.map(async acc => {
+      if (fetchingAccountIds.has(acc.id)) return { account: acc, result: okResult([]) };
+      fetchingAccountIds.add(acc.id);
       try {
         return { account: acc, result: await imapFetchFn!(acc.id) };
       } catch (err: unknown) {
         return { account: acc, result: failResult(err instanceof Error ? err.message : String(err)) };
+      } finally {
+        fetchingAccountIds.delete(acc.id);
       }
     })
   );
@@ -907,7 +913,7 @@ export async function refreshInbox(accountId?: number): Promise<Result<InboxMess
   if (!inboxNetworkAllowed()) return failResult('当前离线，无法刷新邮件。');
   cleanupInbox();
 
-  void prefetchRecentBodies(20);
+void prefetchRecentBodies();
   schedulePostFetch(accountId);
 
   const page = listInboxPage({ limit: INBOX_LIST_LIMITS.page });
@@ -1985,10 +1991,22 @@ export async function getBody(id: number): Promise<Result<string>> {
 }
 
 /** 预加载最近 N 封无正文文件的邮件（限速 ~50ms/封，参考 Foxmail 读条后秒开体验） */
-const PREFETCH_BODY_LIMIT = 20;
+const PREFETCH_BODY_LIMIT = 150;
+const PREFETCH_MIN_INTERVAL_MS = 15 * 60_000;
+let prefetchLastAt = 0;
+let prefetchNewestId = 0;
 let prefetchBodiesTask: Promise<void> | null = null;
 export function prefetchRecentBodies(limit = PREFETCH_BODY_LIMIT): Promise<void> {
   if (prefetchBodiesTask) return prefetchBodiesTask;
+  // New mail should warm immediately; the interval only suppresses repeats over the same set.
+  let newestId = 0;
+  try {
+    const row = getRawDb().prepare('SELECT MAX(id) AS n FROM inbox_messages').get() as { n: number | null } | undefined;
+    newestId = Number(row?.n) || 0;
+  } catch { /* a missing table just means nothing to prefetch */ }
+  if (newestId <= prefetchNewestId && Date.now() - prefetchLastAt < PREFETCH_MIN_INTERVAL_MS) return Promise.resolve();
+  prefetchLastAt = Date.now();
+  prefetchNewestId = newestId;
   prefetchBodiesTask = prefetchBodies(limit).catch(error => {
     Log.error("inbox.prefetch", "正文预加载失败", error instanceof Error ? error.stack : undefined);
   }).finally(() => { prefetchBodiesTask = null; });
@@ -2289,7 +2307,8 @@ export function deleteAllBounce(): Result<{ deleted: number; emails: string[]; a
 
 // ── 自动抓取 ──
 
-export function startAutoFetch(intervalMs = 5 * 60 * 1000) {
+/** IDLE 负责实时推送，低频轮询只做兜底。 */
+export function startAutoFetch(intervalMs = 10 * 60 * 1000) {
   if (fetchInterval) clearInterval(fetchInterval);
   Log.info("inbox.auto", `每 ${intervalMs / 1000}s 自动抓取`);
   // P1-4: 轮询防重入 — 上一轮没跑完（如超大积压/慢连接）时跳过本轮，避免并发抓取同账号

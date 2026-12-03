@@ -3,6 +3,7 @@ export const ASSISTANT_CHANNELS = {
   QUEUE: 'assistant:queue',
   RUN: 'assistant:run',
   DISMISS: 'assistant:dismiss',
+  DELETE: 'assistant:delete',
   SETTINGS_UPDATE: 'assistant:settingsUpdate',
 } as const;
 

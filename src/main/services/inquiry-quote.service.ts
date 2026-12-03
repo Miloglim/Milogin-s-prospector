@@ -112,7 +112,12 @@ export function createInquiryQuoteService(runtime:InquiryQuoteRuntime={}){
         const plain=htmlToText(body.success?body.data:mail.bodyPreview||'').slice(0,MAX_BODY);
         const local=parseEmailInquiry(plain);
         const fields=await enrichWithModel(localFields(local,analysis.evidence),plain);
-        const linked=raw.prepare('SELECT contact_id AS contactId,customer_id AS customerId FROM crm_contact_mail_links WHERE local_mail_id=? ORDER BY role=\'primary\' DESC LIMIT 1').get(messageId) as {contactId:number;customerId:string}|undefined;
+        // The link table lives in the per-account contact mirror, not this database; only use it when present.
+        let linked:{contactId:number;customerId:string}|undefined;
+        try{
+          const hasTable=raw.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='crm_contact_mail_links'").get();
+          if(hasTable)linked=raw.prepare("SELECT contact_id AS contactId,customer_id AS customerId FROM crm_contact_mail_links WHERE local_mail_id=? ORDER BY role='primary' DESC LIMIT 1").get(messageId) as {contactId:number;customerId:string}|undefined;
+        }catch(error){Log.warn('inquiry.quote',`读取邮件联系人关联失败: ${error instanceof Error?error.message:String(error)}`);}
         const contact=await findContact(client,mail.fromEmail);
         const ref:CenterContactRef=contact?{contactId:contact.contactId,customerId:contact.customerId}:linked?{contactId:Number(linked.contactId),customerId:linked.customerId}:{contactId:0,customerId:''};
         if(!ref.contactId||!ref.customerId){const failed:InboxQuoteCard={messageId,messageKey:mail.messageId||String(messageId),caseId:'',quoteCaseId:'',quoteId:'',state:'unmatched',fields:fieldsForCenter(fields),missingFields:missingQuoteFields(fields),selectedCandidate:null,candidates:[],summary:analysis.summary,error:'未找到对应中心联系人',updatedAt:new Date().toISOString()};saveInboxQuoteCard(failed);runtime.onUpdated?.(messageId);return failed;}

@@ -3,11 +3,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { loadCenterEnv } from "./center-env.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const RUNTIME = process.env.PROGRAMDATA
   ? path.join(process.env.PROGRAMDATA, "MiloginCenter")
   : path.join(ROOT, ".work", "production-center");
+loadCenterEnv(path.join(RUNTIME, "center.env"));
 const STATE = path.join(RUNTIME, "online-process.json");
 const LOG = path.join(RUNTIME, "online.log");
 const DEPLOYMENT = path.join(RUNTIME, "deployment.json");
@@ -16,10 +18,33 @@ const INSTANCE_MARKER = "prospector-production-instance-v1";
 const API_ORIGIN = "http://127.0.0.1:55847";
 const START_TIMEOUT_MS = 30_000;
 const POLL_INTERVAL_MS = 250;
+const START_ATTEMPTS = 4;
+const START_RETRY_DELAY_MS = 3_000;
+const LOG_SNIPPET_BYTES = 8_192;
+const LOG_SNIPPET_LINES = 12;
 const EXIT_FAILED = 1;
+const PORT_UNAVAILABLE = /EADDRINUSE|EACCES|address already in use|10013|10048/i;
+const PORT_RESERVATION_COMMAND = "netsh int ipv4 add excludedportrange protocol=tcp startport=55846 numberofports=3";
 
 function log(level, message) {
   process.stdout.write(`[${new Date().toISOString()}] [${level}] [production.lifecycle] ${message}\n`);
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function logSince(offset) {
+  try {
+    const size = fs.statSync(LOG).size;
+    if (size <= offset) return "";
+    const length = Math.min(size - offset, LOG_SNIPPET_BYTES);
+    const buffer = Buffer.alloc(length);
+    const fd = fs.openSync(LOG, "r");
+    try { fs.readSync(fd, buffer, 0, length, size - length); }
+    finally { fs.closeSync(fd); }
+    return buffer.toString("utf8").trim().split(/\r?\n/).filter(Boolean).slice(-LOG_SNIPPET_LINES).join("\n");
+  } catch { return ""; }
 }
 
 function loadRuntimeEnvironment() {
@@ -78,6 +103,55 @@ async function owns(state) {
 const delay = () => new Promise(resolve => setTimeout(resolve, POLL_INTERVAL_MS));
 const command = process.argv[2];
 
+async function launchInstance(instanceId) {
+  const offset = fs.existsSync(LOG) ? fs.statSync(LOG).size : 0;
+  const output = fs.openSync(LOG, "a");
+  let child;
+  try {
+    child = spawn(process.execPath, [path.join(ROOT, "dist-server", "online.js")], {
+      cwd: ROOT,
+      detached: true,
+      windowsHide: true,
+      env: { ...process.env, PROSPECTOR_ONLINE_INSTANCE: instanceId },
+      stdio: ["ignore", output, output],
+    });
+  } finally { fs.closeSync(output); }
+  if (!child.pid) throw new Error("生产中心进程未启动");
+  child.unref();
+  const next = { marker: INSTANCE_MARKER, pid: child.pid, instanceId };
+  fs.writeFileSync(STATE, JSON.stringify(next, null, 2), { encoding: "utf8" });
+  const deadline = Date.now() + START_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    if (await owns(next) && (await health("/health/ready"))?.ok === true) return;
+    if (!alive(next.pid)) {
+      await delay();
+      const details = logSince(offset);
+      const error = new Error(`生产中心启动后退出${details ? `：${details}` : "，请检查受控日志"}`);
+      error.portUnavailable = PORT_UNAVAILABLE.test(details);
+      throw error;
+    }
+    await delay();
+  }
+  throw new Error("生产中心启动未就绪，保留进程记录供核对");
+}
+
+async function startInstances() {
+  for (let attempt = 1; attempt <= START_ATTEMPTS; attempt++) {
+    try {
+      await launchInstance(randomBytes(32).toString("hex"));
+      return;
+    } catch (error) {
+      if (!error.portUnavailable) throw error;
+      if (attempt === START_ATTEMPTS) {
+        throw new Error(`${error.message}\n端口被其它程序临时占用；可用管理员执行 \`${PORT_RESERVATION_COMMAND}\` 永久保留这三个端口，或稍后重试。`);
+      }
+      const seconds = START_RETRY_DELAY_MS / 1000;
+      log("WARN", `端口被占用，${seconds} 秒后重试 (${attempt}/${START_ATTEMPTS})`);
+      await sleep(START_RETRY_DELAY_MS);
+    }
+  }
+}
+
 try {
   loadRuntimeEnvironment();
   requireProductionEnvironment();
@@ -94,29 +168,7 @@ try {
       if (!(await health("/health/ready"))?.ok) throw new Error("生产中心已启动但未就绪");
       log("INFO", "生产中心已在运行");
     } else {
-      const instanceId = randomBytes(32).toString("hex");
-      const output = fs.openSync(LOG, "a");
-      let child;
-      try {
-        child = spawn(process.execPath, [path.join(ROOT, "dist-server", "online.js")], {
-          cwd: ROOT,
-          detached: true,
-          windowsHide: true,
-          env: { ...process.env, PROSPECTOR_ONLINE_INSTANCE: instanceId },
-          stdio: ["ignore", output, output],
-        });
-      } finally { fs.closeSync(output); }
-      if (!child.pid) throw new Error("生产中心进程未启动");
-      child.unref();
-      const next = { marker: INSTANCE_MARKER, pid: child.pid, instanceId };
-      fs.writeFileSync(STATE, JSON.stringify(next, null, 2), { encoding: "utf8" });
-      const deadline = Date.now() + START_TIMEOUT_MS;
-      while (Date.now() < deadline) {
-        if (await owns(next) && (await health("/health/ready"))?.ok === true) break;
-        if (!alive(next.pid)) throw new Error("生产中心启动后退出，请检查受控日志");
-        await delay();
-      }
-      if (!(await owns(next)) || !(await health("/health/ready"))?.ok) throw new Error("生产中心启动未就绪，保留进程记录供核对");
+      await startInstances();
       log("INFO", "生产中心已启动并通过就绪检查");
     }
   } else if (command === "stop") {

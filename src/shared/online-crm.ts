@@ -35,6 +35,9 @@ export type { CustomerCreate, CustomerUpdate, CustomerContactInput } from '../..
 export type { LeadIngressAction, LeadIngressCandidateDTO, LeadIngressDecisionDTO, LeadIngressDecisionQuery, LeadIngressResolutionCommand, LeadIngressResolutionReceipt } from '../../server/core/lead-ingress';
 export { LEAD_INGRESS_LIMITS, LEAD_INGRESS_ROUTES } from '../../server/core/lead-ingress';
 export type { CenterContact, CenterContactPage, CenterContactQuery } from '../../server/core/center-contacts';
+export type { LeadCandidate, LeadCandidateInput, LeadCandidatePage, LeadCandidateSegment, LeadCandidateStatus } from '../../server/core/lead-candidate';
+export type { LeadSourcePoolFilter, LeadSourcePoolPage, LeadSourcePoolRow, LeadSourcePoolStats, LeadSourcePoolStatus } from '../../server/core/lead-source-pool';
+export { LEAD_SOURCE_POOL_LIMITS, LEAD_SOURCE_POOL_ROUTES } from '../../server/core/lead-source-pool';
 /** Display is derived from contact facts; it never writes an imported legacy status or invents an invalid-email result. */
 export function centerContactDisplayStatus(row: { status?: string | null; touchStatus?: string | null }): string {
   if (row.touchStatus === 'contacted') return 'reached';
@@ -135,6 +138,8 @@ export const ONLINE_CHANNELS = {
   QUOTE_REVIEW_LIST:'online:quote-review-list', QUOTE_REVIEW_DECIDE:'online:quote-review-decide',
   CUSTOMER_STATUS:'online:customer-status', CUSTOMER_STATUS_CORRECT:'online:customer-status-correct', CUSTOMER_STATUS_RESUME:'online:customer-status-resume',
   PREPARE_IMPORTED_LEADS:'online:prepare-imported-leads',
+  CANDIDATE_LIST:'online:candidate-list', CANDIDATE_ADD:'online:candidate-add', CANDIDATE_STATUS:'online:candidate-status',
+  LEAD_POOL_LIST:'online:lead-pool-list',
 } as const;
 export const ONLINE_LIMITS = { timeoutMs:10000, responseBytes:1048576, fileRows:100000, batchRows:200, feedPage:100, pollMs:5000, defaultUrl:'http://127.0.0.1:55844' } as const;
 

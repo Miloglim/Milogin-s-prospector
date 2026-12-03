@@ -166,6 +166,11 @@ export function inspectFile(file, source, baselineEntries, usedBaselineKeys = ne
   if (hasIpcHandle(source) && !isTransport) {
     violations.push(violation(file, "ipc-handler-location", "ipcMain.handle", "IPC handler 只能在 transport 层注册"));
   }
+  for (const needle of ["TRADESPARQ_API_UID", "TRADESPARQ_API_SECRET", "openapi.tradesparq.com"]) {
+    if (source.includes(needle)) {
+      violations.push(violation(file, "client-third-party-key", needle, "第三方数据源密钥和上游地址只能存在 server/，客户端必须走中心代理"));
+    }
+  }
 
   return violations.filter(item => {
     const key = baselineKey(item.file, item.rule, item.specifier);

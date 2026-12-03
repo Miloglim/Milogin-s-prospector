@@ -288,7 +288,7 @@ export async function execGenerateDraft(ctx: ToolCtx, args: z.infer<typeof gener
     ...(inquiryNoRates ? {
       notice: "这封是询价邮件，但会话工作台与台账里都没有匹配到的当期运价（工具已按来信的起运港/目的港/柜型自查过一次）。"
         + "草稿走「报价稍后补」话术、不编数字。要给用户交代，就说台账暂无该航线当期报价，"
-        + "并给两条出口：去运价页核对筛选条件，或联网调研当前市场行情（market_research）。",
+        + "并建议用户去运价页核对筛选条件。",
     } : {}),
   };
   audit(ctx, "generate_draft", "read", args,

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { App as AntApp } from 'antd';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AssistantReminders } from '../../src/renderer/components/AssistantReminders';
 
 const snapshot = {
@@ -12,7 +13,7 @@ const snapshot = {
 };
 
 describe('assistant reminders card', () => {
-  let root: Root; let host: HTMLDivElement;
+  let root: Root; let host: HTMLDivElement; let query: QueryClient;
   const invoke = vi.fn(async (channel: string) => channel === 'assistant:snapshot' ? { success: true, data: snapshot } : { success: true, data: null });
 
   beforeEach(async () => {
@@ -20,9 +21,10 @@ describe('assistant reminders card', () => {
     Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }) });
     Object.defineProperty(window, 'api', { configurable: true, value: { invoke, on: () => () => {} } });
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-    await act(async () => root.render(<AntApp><AssistantReminders /></AntApp>));
+    query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await act(async () => root.render(<QueryClientProvider client={query}><AntApp><AssistantReminders /></AntApp></QueryClientProvider>));
   });
-  afterEach(async () => { await act(async () => root.unmount()); host.remove(); invoke.mockClear(); window.location.hash = ''; });
+  afterEach(async () => { await act(async () => root.unmount()); query.clear(); host.remove(); invoke.mockClear(); window.location.hash = ''; });
 
   it('renders the assistant queue and jumps to the source', async () => {
     expect(host.textContent).toContain('报价确认');
@@ -36,7 +38,7 @@ describe('assistant reminders card', () => {
 
   it('hands the top item to the assistant when asked', async () => {
     const onSend = vi.fn();
-    await act(async () => root.render(<AntApp><AssistantReminders onSend={onSend} /></AntApp>));
+    await act(async () => root.render(<QueryClientProvider client={query}><AntApp><AssistantReminders onSend={onSend} /></AntApp></QueryClientProvider>));
     const ask = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent?.trim() === '让助手帮我')!;
     await act(async () => ask.click());
     expect(onSend).toHaveBeenCalledTimes(1);

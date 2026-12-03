@@ -101,6 +101,18 @@ import { createSalesPerformanceHandler } from './transport/sales-performance-htt
 import { SALES_PERFORMANCE_ROUTES } from './core/sales-performance';
 import { resolveOnlineInstanceId } from './adapters/online-instance';
 import { probeSchema } from './adapters/postgres/schema-probe';
+import { createTradesparqClient } from './adapters/tradesparq-client';
+import { createLeadSourceService } from './services/lead-source';
+import { createLeadSourceHandler } from './transport/lead-source-http';
+import { LEAD_SOURCE_ROUTES } from './core/lead-source';
+import { PostgresLeadSourceCacheRepository } from './adapters/postgres/lead-source-cache-repository';
+import { PostgresLeadSourcePoolRepository } from './adapters/postgres/lead-source-pool-repository';
+import { PostgresLeadCandidateRepository } from './adapters/postgres/lead-candidate-repository';
+import { createLeadSourcePoolService } from './services/lead-source-pool';
+import { createLeadSourcePoolHandler } from './transport/lead-source-pool-http';
+import { LEAD_SOURCE_POOL_ROUTES } from './core/lead-source-pool';
+import { createLeadCandidateService } from './services/lead-candidate';
+import { createLeadCandidateHandler } from './transport/lead-candidate-http';
 
 const EXIT_FAILED = 1;
 const SHUTDOWN_TIMEOUT_MS = 5000;
@@ -187,6 +199,22 @@ async function main() {
     const contactChanges=createContactChangeHandler(createContactChangeService(contactChangeRepo,tokenAdapter));
     const campaigns=createCampaignHandler(createCampaignService(campaignRepo,tokenAdapter));
     const aiHttp=createAiHandler(auth,ai);
+    const leadCandidateRepo=new PostgresLeadCandidateRepository(pool,serverLog);
+    if(!(await leadCandidateRepo.migrate()).ok)throw new Error('候选库迁移被拒绝');
+    const leadCandidates=createLeadCandidateHandler(createLeadCandidateService({auth,repo:leadCandidateRepo}));
+    const leadSourceCacheRepo=new PostgresLeadSourceCacheRepository(pool,serverLog);
+    if(!(await leadSourceCacheRepo.migrate()).ok)throw new Error('查询缓存迁移被拒绝');
+    const leadSourcePoolRepo=new PostgresLeadSourcePoolRepository(pool,serverLog);
+    if(!(await leadSourcePoolRepo.migrate()).ok)throw new Error('公海线索库迁移被拒绝');
+    const leadSource=createLeadSourceHandler(createLeadSourceService({
+      auth,
+      tradesparq:createTradesparqClient(),
+      cache:leadSourceCacheRepo,
+      pool:leadSourcePoolRepo,
+      clock,
+      log:serverLog,
+    }));
+    const leadSourcePool=createLeadSourcePoolHandler(createLeadSourcePoolService({auth,repo:leadSourcePoolRepo}));
     const collaboration:import('./transport/http').BrowserHandler=async(request,response)=>{
       const route=new URL(request.url??'/','http://localhost').pathname;
       if(route===AI_ROUTES.status||route===AI_ROUTES.chat||route===AI_ROUTES.receipts){await aiHttp(request,response);return;}
@@ -208,6 +236,9 @@ async function main() {
       if(route===OPPORTUNITY_ROUTES.opportunities || route.startsWith(`${OPPORTUNITY_ROUTES.opportunities}/`)){await opportunities(request,response);return;}
       if(route===CONTACT_CHANGE_ROUTE){await contactChanges(request,response);return;}
       if(route===CAMPAIGN_ROUTES.campaigns||route.startsWith(`${CAMPAIGN_ROUTES.campaigns}/`)){await campaigns(request,response);return;}
+      if(route===LEAD_SOURCE_ROUTES.tradesparq){await leadSource(request,response);return;}
+      if(route===LEAD_SOURCE_POOL_ROUTES.list){await leadSourcePool(request,response);return;}
+      if(route==='/api/crm/lead-candidates'||route.startsWith('/api/crm/lead-candidates/')){await leadCandidates(request,response);return;}
       await (route===NOTIFICATION_ROUTES.events || route===NOTIFICATION_ROUTES.feed || route.startsWith(`${NOTIFICATION_ROUTES.feed}/`) ? notifications : leads)(request,response);
     };
     const offlineIssuer=loadOfflineAccessIssuer(onlineRuntimeDirectory(),config.public_origin ?? `http://${config.host}:${config.port}`);

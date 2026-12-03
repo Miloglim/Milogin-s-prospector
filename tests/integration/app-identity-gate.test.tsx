@@ -19,6 +19,7 @@ vi.mock('@tanstack/react-router', () => ({ RouterProvider: () => <div data-testi
 vi.mock('../../src/renderer/components/layout/AppLayout', () => ({ TitleBar: () => <div>Title bar</div> }));
 vi.mock('../../src/renderer/components/ui/dot-pattern', () => ({ DotPattern: () => <svg /> }));
 vi.mock('../../src/renderer/components/DiamondLogo', () => ({ DiamondLogo: () => <svg /> }));
+vi.mock('../../src/renderer/components/DevOverlay', () => ({ DevOverlay: () => null }));
 import { App } from '../../src/renderer/App';
 import { router } from '../../src/renderer/router';
 
@@ -52,7 +53,7 @@ describe('application login boundary', () => {
     expect(host.querySelector('#product-login-title')?.textContent).toBe('创建账号');
     expect(host.querySelector('#confirmation')).not.toBeNull();
     expect(host.textContent).not.toContain('联系账号管理员');
-    expect(invoke.mock.calls.map(call=>call[0])).toEqual([CHANNEL.RESTORE,CHANNEL.ACCOUNT_LIST]);
+    expect(invoke.mock.calls.map(call=>call[0])).toEqual(['update:status',CHANNEL.RESTORE,CHANNEL.ACCOUNT_LIST]);
     expect(host.querySelector('[data-testid="business-router"]')).toBeNull();
   });
   it('registers email and password only, returns to login, and exposes no configuration or developer controls', async () => {
@@ -60,7 +61,7 @@ describe('application login boundary', () => {
     await mount(invoke);
     expect(host.textContent).toContain('忘记密码');
     await act(async () => { Array.from(host.querySelectorAll('button')).find(button => button.textContent === '忘记密码')!.click(); });
-    expect(invoke.mock.calls.map(call=>call[0])).toEqual([CHANNEL.RESTORE,CHANNEL.ACCOUNT_LIST]);
+    expect(invoke.mock.calls.map(call=>call[0])).toEqual(['update:status',CHANNEL.RESTORE,CHANNEL.ACCOUNT_LIST]);
     expect(host.textContent).not.toMatch(/恢复账号|连接设置|开发工具|开发界面预览/);
     expect(host.querySelector('#email')?.getAttribute('spellcheck')).toBe('false');
     await act(async () => { Array.from(host.querySelectorAll('button')).find(button => button.textContent === '创建账号')!.click(); });
@@ -166,18 +167,19 @@ describe('application login boundary', () => {
     expect(host.querySelector('.identity-route-loading')).toBeNull();
     expect(router.navigate).not.toHaveBeenCalled();
   });
-  it('shows one global prompt for an available update and opens settings', async () => {
+  it('shows one global prompt for a downloaded update and starts installation', async () => {
     let updateHandler: ((value: unknown) => void) | undefined;
     const on = vi.fn((channel: string, listener: (value: unknown) => void) => {
-      if (channel === 'update:available') updateHandler = listener;
+      if (channel === 'update:status') updateHandler = listener;
       return () => {};
     });
-    await mount(vi.fn(async () => ({ ok: true, data: { identity, baseUrl: 'http://127.0.0.1:55844', remembered: true, localAvailable: false } })), on);
-    await act(async () => { updateHandler?.({ version: '0.60.0', prerelease: false }); });
-    expect(document.body.textContent).toContain('发现新版本');
-    expect(document.body.textContent).toContain('v0.60.0 已发布');
-    await act(async () => { Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === '前往更新')!.click(); });
-    expect(router.navigate).toHaveBeenCalledWith({ to: '/settings' });
+    const invoke = vi.fn(async () => ({ ok: true, data: { identity, baseUrl: 'http://127.0.0.1:55844', remembered: true, localAvailable: false } }));
+    await mount(invoke, on);
+    await act(async () => { updateHandler?.({ phase: 'ready', version: '0.60.0', currentVersion: '0.59.0' }); });
+    expect(document.body.textContent).toContain('v0.60.0 更新已准备好');
+    expect(document.body.textContent).toContain('重启软件完成更新');
+    await act(async () => { Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === '重启软件完成更新')!.click(); });
+    expect(invoke).toHaveBeenCalledWith('update:install');
   });
   it('opens cached inbox on verified offline startup while keeping business routes available', async () => {
     await mount(vi.fn(async () => ({ ok: true, data: { identity, baseUrl: 'http://127.0.0.1:55844', remembered: true, localAvailable: true, connection: 'offline' } })));

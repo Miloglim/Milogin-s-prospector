@@ -4,7 +4,7 @@ import {
   UserOutlined, SendOutlined,
   InboxOutlined,
   SettingOutlined, SearchOutlined, MoreOutlined, DollarOutlined, UpOutlined, BellOutlined, ApartmentOutlined,
-  DownOutlined, GlobalOutlined,
+  DownOutlined, GlobalOutlined, DatabaseOutlined,
 } from "@ant-design/icons";
 import { App as AntApp, ConfigProvider, Dropdown, Input, Modal, Popover } from "antd";
 import "./SidebarFooter.css";
@@ -290,7 +290,9 @@ export function Sidebar() {
   const myMenuItems = [{ key: '/customers', label: '我的客户', icon: <UserOutlined /> }];
   const leadsMenuItems = [
     { key: '/leads/navigation', label: '导航网站', icon: <GlobalOutlined />, disabled: false },
-    { key: '/leads/query', label: '查询器', icon: <SearchOutlined />, disabled: true },
+    { key: '/leads/query', label: '查询器', icon: <SearchOutlined />, disabled: false },
+    { key: '/leads/pool', label: '公海线索库', icon: <DatabaseOutlined />, disabled: false },
+    { key: '/leads/candidates', label: '候选库', icon: <UserOutlined />, disabled: false },
   ];
 
   useEffect(() => {
@@ -540,11 +542,13 @@ export function Sidebar() {
         </div>
       </div>
 
-      {/* 边缘细长书签式折叠钮：向外突出在侧栏右边线上 */}
+      {/* 边缘细长书签式折叠钮：向内容区凸出，由网页宿主左侧内边距让出空间 */}
       <button
         type="button"
+        data-testid="sidebar-collapse"
         onClick={toggleSidebar}
         title={sidebarCollapsed ? "展开侧栏" : "折叠为图标轨"}
+        aria-label={sidebarCollapsed ? "展开侧栏" : "折叠为图标轨"}
         style={{
           position: "absolute",
           right: -4,

@@ -3,7 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { WEBSITE_BROWSER_CHANNELS, WEBSITE_BROWSER_EVENT, type WebsiteBrowserState } from '../../src/shared/websites';
+import { ONLINE_CHANNELS } from '../../src/shared/online-crm';
 import { WebsiteBrowserPage } from '../../src/renderer/pages/leads/WebsiteBrowserPage';
+
+const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
+vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }));
 
 interface ApiCall {
   kind: 'invoke' | 'subscribe';
@@ -20,6 +24,9 @@ function browserState(overrides: Partial<WebsiteBrowserState> = {}): WebsiteBrow
     canGoBack: false,
     canGoForward: false,
     revision: 1,
+    tabs: [{ id: 'tab-waimao', siteId: 'waimao', url: 'https://waimao.office.163.com/', title: '网易外贸通' }],
+    activeTabId: 'tab-waimao',
+    maxTabs: 5,
     ...overrides,
   };
 }
@@ -35,6 +42,7 @@ describe('website browser renderer', () => {
   let events: ApiCall[];
   let openResults: unknown[];
   let openCount: number;
+  let importReceipt: unknown;
   let invoke: ReturnType<typeof vi.fn>;
 
   const emit = (payload: unknown) => {
@@ -62,9 +70,11 @@ describe('website browser renderer', () => {
     mounted = false;
     resizeCallback = undefined;
     listeners = new Map();
+    navigate.mockClear();
     events = [];
     openResults = [];
     openCount = 0;
+    importReceipt = null;
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
 
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => window.setTimeout(() => callback(Date.now()), 0));
@@ -83,6 +93,10 @@ describe('website browser renderer', () => {
         openCount += 1;
         return result;
       }
+      if (channel === WEBSITE_BROWSER_CHANNELS.readContacts) {
+        return { ok: true, data: { text: '', company: '', url: browserState().displayUrl, count: 0 } };
+      }
+      if (channel === ONLINE_CHANNELS.IMPORT) return importReceipt;
       return { ok: true, data: null };
     });
 
@@ -113,10 +127,11 @@ describe('website browser renderer', () => {
     await mount();
 
     expect(events[0]).toMatchObject({ kind: 'subscribe', channel: WEBSITE_BROWSER_EVENT });
-    expect(events[1]).toMatchObject({ kind: 'invoke', channel: WEBSITE_BROWSER_CHANNELS.open });
-    expect(events[1]?.payload).toMatchObject({ siteId: 'waimao', bounds: { x: 0, y: 0, width: 0, height: 0 } });
+    const openEvent = events.find(event => event.kind === 'invoke' && event.channel === WEBSITE_BROWSER_CHANNELS.open);
+    expect(openEvent).toMatchObject({ kind: 'invoke', channel: WEBSITE_BROWSER_CHANNELS.open });
+    expect(openEvent?.payload).toMatchObject({ siteId: 'waimao', bounds: { x: 0, y: 0, width: 0, height: 0 } });
     expect(host.querySelector('input')).toBeNull();
-    for (const label of ['后退', '前进', '刷新', '主页', '用系统浏览器打开']) {
+    for (const label of ['后退', '前进', '刷新', '返回导航', '用系统浏览器打开']) {
       expect(host.querySelector(`[aria-label="${label}"]`)).not.toBeNull();
     }
 
@@ -240,5 +255,103 @@ describe('website browser renderer', () => {
     await act(async () => { root.unmount(); await sleep(); });
     mounted = false;
     expect(invoke).toHaveBeenCalledWith(WEBSITE_BROWSER_CHANNELS.close);
+  });
+
+  it('opens the contact parser only beside the external-browser action and keeps its data while collapsed', async () => {
+    await mount();
+
+    const parserButton = host.querySelector<HTMLButtonElement>('[aria-label="客户线索整理"]');
+    expect(parserButton).not.toBeNull();
+    expect(parserButton?.parentElement?.querySelector('[aria-label="用系统浏览器打开"]')).not.toBeNull();
+    expect(host.querySelector('.contact-parser-panel')).toBeNull();
+
+    await act(async () => {
+      parserButton!.click();
+      await sleep();
+    });
+
+    const panel = host.querySelector<HTMLElement>('.contact-parser-panel')!;
+    expect(panel.hidden).toBe(false);
+    const textarea = panel.querySelector<HTMLTextAreaElement>('textarea')!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setValue.call(textarea, '张伟\n销售经理\nzhang@example.com\n+86 138 0000 0000\n采购');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      await sleep();
+    });
+    const parseButton = Array.from(panel.querySelectorAll<HTMLButtonElement>('button'))
+      .find(button => button.textContent === '解析')!;
+    await act(async () => {
+      parseButton.click();
+      await sleep();
+    });
+    expect(panel.querySelector('.contact-parser-table')?.textContent).toContain('zhang@example.com');
+
+    await act(async () => {
+      panel.querySelector<HTMLButtonElement>('[aria-label="收起客户线索整理"]')!.click();
+      await sleep();
+    });
+    expect(panel.hidden).toBe(true);
+
+    await act(async () => {
+      parserButton!.click();
+      await sleep();
+    });
+    expect(panel.hidden).toBe(false);
+    expect(panel.querySelector('.contact-parser-table')?.textContent).toContain('zhang@example.com');
+  });
+
+  it('imports parsed contacts through the Prospector lead pipeline', async () => {
+    importReceipt = {
+      ok: true,
+      data: {
+        batchId: 'batch-1',
+        version: 1,
+        rows: [{ rowId: 'row-1', index: 0, status: 'created', companyName: '宁波外贸', email: 'zhang@example.com' }],
+      },
+    };
+    await mount();
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[aria-label="客户线索整理"]')!.click();
+      await sleep();
+    });
+    const panel = host.querySelector<HTMLElement>('.contact-parser-panel')!;
+    const company = panel.querySelector<HTMLInputElement>('input[placeholder="公司名"]')!;
+    const textarea = panel.querySelector<HTMLTextAreaElement>('textarea')!;
+    const setInput = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    const setTextarea = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setInput.call(company, '宁波外贸');
+      company.dispatchEvent(new Event('input', { bubbles: true }));
+      setTextarea.call(textarea, '张伟\n销售经理\nzhang@example.com\n+86 138 0000 0000\n采购');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      await sleep();
+    });
+    await act(async () => {
+      Array.from(panel.querySelectorAll<HTMLButtonElement>('button'))
+        .find(button => button.textContent === '解析')!.click();
+      await sleep();
+    });
+    await act(async () => {
+      Array.from(panel.querySelectorAll<HTMLButtonElement>('button'))
+        .find(button => button.textContent === '导入线索')!.click();
+      await sleep(40);
+    });
+
+    const call = invoke.mock.calls.find(([channel]) => channel === ONLINE_CHANNELS.IMPORT);
+    expect(call?.[1]).toMatchObject({
+      source: 'waimao',
+      sourceDetail: '联系人线索整理',
+      rows: [{
+        companyName: '宁波外贸',
+        email: 'zhang@example.com',
+        name: '张伟',
+        title: '销售经理',
+        phone: '+86 138 0000 0000',
+        sourceLevel1: '外贸通',
+      }],
+    });
+    expect(panel.querySelector('[role="status"]')?.textContent).toContain('已导入 1 条');
   });
 });

@@ -83,10 +83,32 @@
 - Electron 返回退出码 0 既可能是正常退出，也可能是 `app.relaunch()`。`dev-single.mjs` 必须短暂等待同一项目的替代 Electron：出现才保留 Vite；没有出现就关闭 Vite 和 esbuild。禁止为了支持账号切换而永久保留无窗口页面服务，否则每次启动都会叠加一套约 200 MB 的 Node 进程树。
 - 开发端若在业务日志正常时突然退出，并出现 `GPU process exited unexpectedly: exit_code=2`，先按 Chromium 显卡进程崩溃处理；开发模式启动时调用 `app.disableHardwareAcceleration()`，使用 SwiftShader/软件合成兜底。没有正式包同类证据前，不直接关闭生产硬件加速。
 
+## IPC 通道注册陷阱（2026-11-30）
+
+- `src/main/transport/desktop-local.ipc.ts` 的 `localChannels()` 会把除 `ONLINE`、`UPDATE`、`WEBSITE_BROWSER` 外所有 IPC 域注册成本地失败兜底。新增服务端代理类通道（如 `LEAD_SOURCE`）必须同时从该排除表移除，否则会重复 `ipcMain.handle`，主进程启动即崩，表现为窗口打不开。
+
+## 第三方密钥边界（2026-11-30）
+
+- Prospector 是在线多端产品：第三方数据源（外贸公社等）的密钥只能存在中心进程环境变量，桌面端只调用中心代理，不读取、不缓存、不下发密钥。`src/` 中出现 `TRADESPARQ_API_UID`、`TRADESPARQ_API_SECRET` 或 `openapi.tradesparq.com` 会被 `npm run check` 拦截。
+- 模型端点的本地密钥只允许开发端或显式 `PROSPECTOR_LOCAL_AI=1` 使用；安装版会忽略本地密钥并走中心 AI。Exa/Tavily 联网检索及其依赖的联网调研、公司背调、批量背调已于 2026-11-30 删除，不要重新引入本地密钥或中心检索代理。新增第三方服务时先定中心代理路由，再写客户端调用。
+- 用户自己的邮箱 SMTP/IMAP 密码不属于产品 API 密钥，仍按账号保存在本机受保护配置，不进入中心。
+- 中心密钥统一写入受保护的 `center.env`：本机测试中心 `.work/pg-crm/center.env`，Windows 正式中心 `%ProgramData%\MiloginCenter\center.env`；模板是 `deployment-templates/center.env.example`。不要把真实值写进仓库、客户端 `.env`、对话或日志。
+
+## 页面读取边界（2026-11-30）
+
+- 程序内浏览器默认仍是“纯浏览器”：不注入 preload、不截图、不导出 Cookie、不读 DOM。唯一例外是外贸通联系人读取，允许且只允许 `website-browser.adapter.ts` 里一处 `executeJavaScript(WAIMAO_CONTACT_CAPTURE_SCRIPT, true)`，脚本必须来自 `src/shared/website-contact-capture.ts` 的固定常量。
+- 渲染层只能传 `siteId`，严禁把任何字符串拼进执行脚本；新增其它站点读取要先登记 `CAPTURE_SITE_IDS`、补域名白名单和边界测试，不许把通用 `executeJavaScript` 暴露成 IPC。
+- 读取只覆盖当前已渲染 DOM：虚拟滚动、分页、iframe、Shadow DOM 内的联系人不会自动补齐，界面不要暗示“已抓全”。
 ## Windows 窗口置顶陷阱（2026-11-16）
 
 - 不能只靠 `BrowserWindow` 未传 `alwaysOnTop` 就假设窗口不会置顶；Windows 扩展样式可能被运行状态或外部工具写成 `WS_EX_TOPMOST`。
 - 主窗口在创建、显示、托盘唤醒、第二实例和账号切换恢复时必须显式 `setAlwaysOnTop(false)`，并在 `show`/`blur` 后纠正，避免窗口长期压在其他应用上方。
+
+## 内置浏览器缩放陷阱（2026-11-30）
+
+- Electron 不会因为用户 Ctrl+滚轮就自动缩放页面；`webContents` 只发出 `zoom-changed`，不监听时页面保持 100%。内嵌网站视图必须在该事件里调用 `setZoomLevel`，并在站内跳转/刷新后重新应用；切换站点或销毁视图时归零。
+- 键盘 Ctrl+= / Ctrl+- / Ctrl+0 同样要在 `before-input-event` 里拦截，不要依赖默认菜单，因为主窗口已移除应用菜单。
+- `preferred-size-changed` 报的是当前缩放下的尺寸（DIP），不能直接当站点 CSS 宽度做自适应：缩放一变尺寸就变，会形成“自适应→尺寸变→再自适应”的来回抖动。必须先除以当前 `zoomFactor` 换算回 100% 宽度，并忽略小于 4px 的波动。
 
 ## 单活跃设备陷阱（2026-10-29）
 
@@ -151,6 +173,7 @@
 
 - `inbox:fetch` 的完成点必须是邮件抓取完成，不能同步等待存量退信深补或 Sent 文件夹全扫；这些只影响后续事实，必须转后台，否则用户每次拉取都要重新等完整收尾。
 - 后台补齐要有单轮互斥和最小间隔，短时间内重复拉取直接跳过；补齐失败只记录日志，不得把已经成功拉到的邮件回写成失败。
+- IMAP envelope 不保证完整：服务器可能不给 `Message-ID`（甚至整个 envelope）。入库必须用 `uid:<IMAP UID>` 兜底，正文懒加载优先按该 UID 直取；抓到正文后回填主题/发件人。历史遗留的“无 message_id、unknown 发件人、无主题、无预览”空壳在拉取前清理，否则正文永远查不到。
 
 ## 渲染事件白名单陷阱（2026-11-10）
 
@@ -610,3 +633,6 @@
 - renderer 只能传目录 `siteId`，不能传任意 URL。`openExternal` 也由主进程从目录解析 URL，只允许 `https:` 且拒绝 userinfo；不能因为 renderer 参数变化就把系统浏览器变成任意地址跳板。
 - 网站会话按 Prospector 账号共享，分区来自 `baseUrl + userId` 的哈希。账号切换、退出登录或身份变化必须销毁视图并清理旧 partition，不能让下一个账号复用上一个账号的第三方登录；正常应用退出只销毁视图，不清理登录态。
 - 嵌入视图不得注入应用 preload，不得调用 `executeJavaScript`、`capturePage`、`debugger.attach` 或开启远程调试，不得导出 Cookie、DOM、截图或页面正文。该功能只提供人工浏览，不是抓取通道，也不能把网页内容写进 CRM、邮件、AI 或本地业务库。
+- 站点定制侧栏不能作为浮层盖在 `WebContentsView` 上；必须与视图宿主同级排布，打开时让宿主实际变窄并让 `ResizeObserver` 重新上报 bounds。目录卡片角标和站内工具都必须从 `src/shared/site-tools.ts` 读取，不能两处各写一份站点判断。
+- 外贸通解析结果必须复用 `ONLINE_CHANNELS.IMPORT` 进入现有线索导入管道，固定 `source=waimao`、`sourceDetail=联系人线索整理`，每批不超过 200 条；不得把解析结果直接写阿里云 DMS、中心表或正式数据库。解析时网址行应忽略，不能落成职位或标签。
+- 多标签可见意图只由 `websiteBrowser:setVisible` 控制。`open()`、磁盘恢复、标签激活和 `closeTab` 接续激活不得把 `desiredVisible` 重置为 `false`，否则渲染层先 `setVisible(true)` 再 `open()` 时，新标签会 bounds 正确但 `visible=false`；休眠 `close()` 仍显式隐藏所有视图。

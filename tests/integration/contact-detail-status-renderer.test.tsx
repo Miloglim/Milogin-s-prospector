@@ -46,6 +46,6 @@ describe('original contact detail status contract', () => {
     const button=host.querySelector<HTMLButtonElement>('[aria-label="在CRM中查看"]')!;
     expect(button.disabled).toBe(false);
     await act(async () => { button.click(); await flush(); });
-    expect(window.location.hash).toBe(`#/customers?view=table&centerContact=42&centerCustomer=${encodeURIComponent(reference.customerId)}`);
+    expect(window.location.hash).toBe(`#/customers?view=board&centerContact=42&centerCustomer=${encodeURIComponent(reference.customerId)}`);
   });
 });

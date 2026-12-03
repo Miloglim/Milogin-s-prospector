@@ -12,7 +12,6 @@ vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn(), useRouter
   const url = new URL(window.location.hash.replace(/^#/, '') || '/inbox', 'http://fixture.invalid');
   return { pathname: url.pathname, searchStr: url.search };
 } }));
-vi.mock('../../src/renderer/components/CompanyBackcheck', () => ({ COMPANY_BACKCHECK_UI_ENABLED: false, CompanyBackcheck: () => <div /> }));
 const reference = { contactId: 7, customerId: 'customer-center' };
 const contact = { ...reference, contactVersion: 4, customerVersion: 1, companyId: 8, companyName: 'Center Company', email: 'buyer@buyer.example', firstName: 'Buyer', lastName: null, tags: [], extra: {}, status: 'replied', touchStatus: 'replied', stage: 'cold' };
 const detail = { contact, company: { companyId: 8, name: 'Center Company', domain: null, backcheckData: null }, activities: [{ id: 'duplicate-activity', actorName: 'fixture', note: 'Duplicate mail activity', occurredAt: '2026-10-14T00:00:00Z' }, { id: 'standalone-note', actorName: 'fixture', note: 'Independent note', occurredAt: '2026-10-13T00:00:00Z' }], canEdit: true, canFollowup: true, canAssign: false, mailAvailable: true, mailEvents: [{ ...reference, eventId: 'mail-event', activityId: 'duplicate-activity', kind: 'replied', direction: 'inbound', occurredAt: '2026-10-14T00:00:00Z', fromEmail: contact.email, toEmails: ['sales@example.test'], ccEmails: [], subject: 'Real mail subject', preview: 'Real mail preview' }] };
@@ -769,8 +768,8 @@ describe('center contact mailbox renderer boundary', () => {
       expect(rows).toHaveLength(2);
       return rows;
     });
-    expect(threadRows[1].classList.contains('is-current')).toBe(true);
-    await act(async () => { threadRows[0].click(); await flush(); });
+    expect(threadRows[0].classList.contains('is-current')).toBe(true);
+    await act(async () => { threadRows[1].click(); await flush(); });
     expect(host.querySelector('.inbox-thread-row.is-current')?.textContent).toContain('Quote request');
     expect(invoke.mock.calls.some(call => call[0] === 'inbox:getBody' && call[1] === 41)).toBe(true);
   });
@@ -827,7 +826,7 @@ describe('center contact mailbox renderer boundary', () => {
 
     expect(host.querySelectorAll('.inbox-clean-row')).toHaveLength(1);
     expect(host.querySelectorAll('.inbox-clean-group-header')).toHaveLength(1);
-    expect(host.querySelector('.inbox-clean-group-header')?.textContent).toContain('上个月');
+    expect(host.querySelector('.inbox-clean-group-header')?.textContent).toContain('更早');
     expect(host.textContent).toContain('Plain inbox row');
     expect(host.querySelector('.inbox-clean-row')?.textContent).not.toContain('AI summary should stay out of clean mode');
     expect(host.querySelector('.inbox-clean-email')?.textContent).toContain('ops@service.test');

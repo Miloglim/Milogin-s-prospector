@@ -13,10 +13,14 @@ const fixture = vi.hoisted(() => {
     openExternal: vi.fn(async () => undefined),
     controller: {
       open: vi.fn((_siteId: string, _bounds: unknown) => ({ ok: true as const, data: { siteId: 'wca' } })),
+      activateTab: vi.fn((tabId: string) => ({ ok: true as const, data: { activeTabId: tabId } })),
+      closeTab: vi.fn((tabId: string) => ({ ok: true as const, data: { activeTabId: null, closed: tabId } })),
       setBounds: vi.fn((bounds: unknown) => ({ ok: true as const, data: bounds })),
       setVisible: vi.fn((visible: boolean) => ({ ok: true as const, data: { visible } })),
       command: vi.fn((command: string) => ({ ok: true as const, data: { command } })),
       close: vi.fn(() => ({ ok: true as const, data: undefined })),
+      startContactWatch: vi.fn((_siteId: string) => ({ ok: true as const, data: undefined })),
+      stopContactWatch: vi.fn(() => undefined),
     },
   };
 });
@@ -101,6 +105,43 @@ describe('website browser IPC', () => {
     });
 
     expect(await handler(WEBSITE_BROWSER_CHANNELS.close)(null)).toMatchObject({ ok: true });
+  });
+
+  it('validates and forwards tab activate and close requests', async () => {
+    expect(await handler(WEBSITE_BROWSER_CHANNELS.activateTab)(null, { tabId: 'tab-1' })).toMatchObject({ ok: true });
+    expect(fixture.controller.activateTab).toHaveBeenCalledWith('tab-1');
+    expect(await handler(WEBSITE_BROWSER_CHANNELS.activateTab)(null, { tabId: '' })).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_INPUT' },
+    });
+
+    expect(await handler(WEBSITE_BROWSER_CHANNELS.closeTab)(null, { tabId: 'tab-1' })).toMatchObject({ ok: true });
+    expect(fixture.controller.closeTab).toHaveBeenCalledWith('tab-1');
+    expect(await handler(WEBSITE_BROWSER_CHANNELS.closeTab)(null, {})).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_INPUT' },
+    });
+  });
+
+  it('validates and forwards contact watch start and stop', async () => {
+    expect(await handler(WEBSITE_BROWSER_CHANNELS.startContactWatch)(null, { siteId: 'waimao' })).toMatchObject({ ok: true });
+    expect(fixture.controller.startContactWatch).toHaveBeenCalledWith('waimao');
+
+    expect(await handler(WEBSITE_BROWSER_CHANNELS.startContactWatch)(null, { siteId: 'wca' })).toEqual({
+      ok: false,
+      error: { code: 'NOT_SUPPORTED', message: '该网站不支持读取联系人' },
+    });
+    expect(await handler(WEBSITE_BROWSER_CHANNELS.startContactWatch)(null, {})).toEqual({
+      ok: false,
+      error: { code: 'INVALID_INPUT', message: '网站标识无效' },
+    });
+
+    expect(await handler(WEBSITE_BROWSER_CHANNELS.stopContactWatch)(null, { siteId: 'waimao' })).toEqual({ ok: true, data: undefined });
+    expect(fixture.controller.stopContactWatch).toHaveBeenCalledTimes(1);
+    expect(await handler(WEBSITE_BROWSER_CHANNELS.stopContactWatch)(null, {})).toEqual({
+      ok: false,
+      error: { code: 'INVALID_INPUT', message: '网站标识无效' },
+    });
   });
 
   it('opens only catalog sites in the system browser', async () => {

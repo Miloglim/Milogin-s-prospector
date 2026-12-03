@@ -51,6 +51,8 @@ export const EVENTS = {
   ASSISTANT_UPDATED: "assistant:updated",
   /** 目录网站内嵌浏览器状态快照 */
   WEBSITE_BROWSER_STATE: WEBSITE_BROWSER_EVENT,
+  /** 外贸通换公司后按页面内容重新读取到的联系人 */
+  WEBSITE_BROWSER_CONTACTS: 'websiteBrowser:contacts',
 } as const;
 
 export type EventName = (typeof EVENTS)[keyof typeof EVENTS];

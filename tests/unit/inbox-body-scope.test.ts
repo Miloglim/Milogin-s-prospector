@@ -1,12 +1,14 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, truncateSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const state=vi.hoisted(()=>({dbPath:'',db:null as unknown}));
-vi.mock('../../src/main/config',async original=>({...(await original<object>()),get DB_PATH(){return state.dbPath;}}));
+const state=vi.hoisted(()=>({dbPath:'',db:null as unknown,rows:[] as unknown[]}));
+vi.mock('../../src/main/config',async original=>({...(await original<object>()),get DB_PATH(){return state.dbPath;},loadConfig:()=>({inbox:{retentionMaxMb:256}})}));
 vi.mock('../../src/main/logger',()=>({Log:{info(){},warn(){},error(){},debug(){}}}));
-vi.mock('../../src/main/db',()=>({getDb:()=>state.db,getRawDb:()=>({prepare:()=>({run:()=>({changes:0})})}),saveDatabase:()=>{}}));
+vi.mock('../../src/main/db',()=>({getDb:()=>state.db,getRawDb:()=>({prepare:()=>({
+  run:()=>({changes:0}), get:()=>({n:state.rows.length}), all:()=>state.rows,
+})}),saveDatabase:()=>{}}));
 const roots:string[]=[];
 afterEach(()=>{for(const root of roots)rmSync(root,{recursive:true,force:true});roots.length=0;});
 
@@ -28,9 +30,13 @@ it('archives cleanup metadata under the selected account without writing the ano
   const root=mkdtempSync(join(tmpdir(),'prospector-body-scope-'));roots.push(root);
   const anonymous=join(root,'anonymous','data'),account=join(root,'account','data');
   for(const dir of [anonymous,account])mkdirSync(dir,{recursive:true});
-  let read=0;
+  mkdirSync(join(account,'bodies'),{recursive:true});
+  const oversizedBody=join(account,'bodies','oversized.bin');
+  writeFileSync(oversizedBody,'');
+  truncateSync(oversizedBody,257*1024*1024);
   const oldRow={id:1,fromEmail:'synthetic@example.invalid',fromName:'test',subject:'scope archive',bodyPreview:'synthetic',classification:'replied',matchedContactId:null,receivedAt:'2026-10-15T00:00:00Z',accountId:1};
-  const chain:any={from:()=>chain,where:()=>chain,orderBy:()=>chain,all:()=>read++===0?Array.from({length:2001},()=>oldRow):[],run:()=>({changes:1})};
+  state.rows=Array.from({length:2001},()=>oldRow);
+  const chain:any={from:()=>chain,where:()=>chain,orderBy:()=>chain,all:()=>state.rows,run:()=>({changes:1})};
   state.db={select:()=>chain,delete:()=>chain};
   state.dbPath=join(anonymous,'prospector.db');
   const {cleanupInbox}=await import('../../src/main/services/inbox.service');

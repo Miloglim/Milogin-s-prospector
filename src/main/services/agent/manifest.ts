@@ -64,13 +64,6 @@ export const TOOL_MANIFEST: ToolMeta[] = [
     spec: { sideEffect: "read", requiresApproval: false, budgetPerTurn: 6 },
   },
   {
-    name: "market_research", label: "调研公开行情",
-    route: "联网调研某航线的公开市场运价与船期（多源检索→逐页核实→标注可信度→出带来源链接的报告）；",
-    followUps: ["这个价格在我们台账里算什么水平", "按公开市场价给客户写一封报价信"],
-    // 联网调研：一次调用就跑完整套「多源检索→页面核实→交叉分级→成稿」，成本高，单轮最多 2 次
-    spec: { sideEffect: "read", requiresApproval: false, budgetPerTurn: 2 },
-  },
-  {
     name: "email_summarize", label: "总结邮件",
     route: "总结单封邮件并给下一步建议（先 inbox_search 拿 id）；",
     followUps: ["按同样标准总结其他未读邮件", "把这条建议对应的跟进记到联系人上"],
@@ -85,7 +78,7 @@ export const TOOL_MANIFEST: ToolMeta[] = [
   {
     name: "queue_status", label: "查询发送进度",
     route: "发信队列进度；",
-    followUps: ["哪个发信账号在报错，帮我看看", "把待发客户里的第一家背调一下"],
+    followUps: ["哪个发信账号在报错，帮我看看", "把待发客户里的第一位联系人找出来"],
     spec: { sideEffect: "read", requiresApproval: false, budgetPerTurn: 4 },
   },
   {
@@ -93,12 +86,6 @@ export const TOOL_MANIFEST: ToolMeta[] = [
     route: "发信账号健康；",
     followUps: ["异常的那个账号怎么修", "现在队列里还有多少没发出去"],
     spec: { sideEffect: "read", requiresApproval: false, budgetPerTurn: 3 },
-  },
-  {
-    name: "company_backcheck", label: "公司背调",
-    route: "公司网络背调（外部搜索，需已配置搜索密钥）；",
-    followUps: ["根据背调写一封开发信", "把这个公司的人从客户库里找出来"],
-    spec: { sideEffect: "read", requiresApproval: false, budgetPerTurn: 1 },
   },
   {
     name: "generate_draft", label: "写开发信/回信",
@@ -184,9 +171,9 @@ export const TOOL_MANIFEST: ToolMeta[] = [
   },
   {
     name: "start_batch_task", label: "启动后台任务",
-    route: "批量后台任务（写，需确认后启动；对话里出进度卡、可取消、不阻塞）：多家公司批量背调 / "
+    route: "批量后台任务（写，需确认后启动；对话里出进度卡、可取消、不阻塞）：多家公司"
       + "各写开发信草稿，或多封邮件批量总结（kind=email_summary，传 messageIds）；",
-    followUps: ["等结果出来后，给评级最高的那家写封开发信", "发送队列现在什么状态"],
+    followUps: ["等结果出来后，给其中一家再写封跟进信", "发送队列现在什么状态"],
     // 只读搜索 + 生成文本，绝不发送、不写业务表；但起任务会自跑并收尾自动落盘产物文件
     // （= 生成类副作用），故登记为 write：2026-09-07 起按红线一律先询问
     spec: { sideEffect: "write", requiresApproval: true, budgetPerTurn: 1 },

@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { spawn,execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import net from "node:net";
+import { loadCenterEnv } from "./center-env.mjs";
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 process.chdir(ROOT);
@@ -12,6 +13,7 @@ const require=createRequire(import.meta.url);
 const { ONLINE_DEFAULTS,API_ROUTES }=require("../dist-server/core/auth.js");
 const { readOnlineConfig }=require("../dist-server/adapters/online-config.js");
 const RUNTIME=path.join(ROOT,".work/pg-crm");
+loadCenterEnv(path.join(RUNTIME,"center.env"));
 const CONFIG=path.join(RUNTIME,"online.json"), PROCESS=path.join(RUNTIME,"online-process.json"), LOCK=path.join(RUNTIME,"online.lock");
 const MARKER="prospector-online-instance-v1";
 const PRIVATE_FILE_MODE=0o600, JSON_INDENT=2, INSTANCE_BYTES=32;

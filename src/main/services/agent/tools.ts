@@ -15,14 +15,12 @@ import { execSearchContacts, execRecordFollowup, execDeleteContacts, execUpdateC
 import { execReadProgramConfig, execUpdateProgramConfig, execUpdatePlan, execExportArtifact, execStartBatchTask, execReportGap } from "./toolkit/meta";
 import { execEmailReadFull, execInboxSearch, execEmailSummarize, execMailBrief } from "./toolkit/inbox";
 import { execQuoteSearch, execRateUpdatePlan, execRateUpdateEnqueue } from "./toolkit/rates";
-import { execMarketResearch, execCompanyBackcheck } from "./toolkit/research";
 import { execGenerateDraft, execQueueStatus, execRemindersDue, execAccountsStatus, execListTemplates, execSendQueueAdd, execCampaignCreate, execCampaignStatus, execCampaignControl } from "./toolkit/send";
 import { searchContactsSchema, recordFollowupSchema, deleteContactsSchema, updateContactSchema, importContactsSchema } from "./toolkit/contacts";
 import { updateProgramConfigSchema, exportArtifactSchema, startBatchTaskSchema, reportGapSchema } from "./toolkit/meta";
 import { updatePlanSchema } from "./toolkit/common";
 import { emailReadFullSchema, inboxSearchSchema, emailSummarizeSchema } from "./toolkit/inbox";
 import { quoteSearchSchema, rateUpdatePlanSchema, rateUpdateEnqueueSchema } from "./toolkit/rates";
-import { marketResearchSchema, companyBackcheckSchema } from "./toolkit/research";
 import { generateDraftSchema, listTemplatesSchema, sendQueueAddSchema, campaignCreateSchema, campaignStatusSchema, campaignControlSchema } from "./toolkit/send";
 
 // ── 向后兼容的公共导出（外部模块与单测仍从 tools.ts 取这些符号）────────
@@ -40,7 +38,6 @@ export { quoteSearchSchema, rateUpdatePlanSchema, rateUpdateEnqueueSchema } from
 export { inboxSearchSchema, emailSummarizeSchema, emailReadFullSchema } from "./toolkit/inbox";
 export { generateDraftSchema, sendQueueAddSchema, campaignCreateSchema, campaignControlSchema,
   listTemplatesSchema, campaignStatusSchema } from "./toolkit/send";
-export { marketResearchSchema, companyBackcheckSchema } from "./toolkit/research";
 export { exportArtifactSchema, startBatchTaskSchema, updateProgramConfigSchema, reportGapSchema } from "./toolkit/meta";
 
 export function buildHarnessTools(ctx: ToolCtx) {
@@ -49,7 +46,7 @@ export function buildHarnessTools(ctx: ToolCtx) {
 
   const searchContacts = tool({
     name: "search_contacts",
-    description: "在本地联系人库检索/筛选联系人，返回结构化记录（含 id/姓名/邮箱/公司/国家/阶段/发送状态）。两种用法：①按关键词（姓名/邮箱/公司名）找人；②按结构化条件圈人——country 国家(中英文都认，如 巴西/Brazil)、stage 阶段(cold/f1-f4)、status 发送状态(reached=已触达/replied=已收到/bounced=退信/none=未触达)、industry 行业、silenceDays 沉默天数、validEmail 仅有效邮箱、hasPhone 仅有电话，可组合。冷开发/批量跟进要用②按前置条件精确圈人（如「巴西的冷客户」=country:巴西 + stage:cold），别用单字母关键词全库扫。涉及客户的事实性回答必须且只能基于本工具返回的数据。绝对不要用本工具查运价、邮件或公司公开背景（那是 quote_search / inbox_search / company_backcheck）。",
+    description: "在本地联系人库检索/筛选联系人，返回结构化记录（含 id/姓名/邮箱/公司/国家/阶段/发送状态）。两种用法：①按关键词（姓名/邮箱/公司名）找人；②按结构化条件圈人——country 国家(中英文都认，如 巴西/Brazil)、stage 阶段(cold/f1-f4)、status 发送状态(reached=已触达/replied=已收到/bounced=退信/none=未触达)、industry 行业、silenceDays 沉默天数、validEmail 仅有效邮箱、hasPhone 仅有电话，可组合。冷开发/批量跟进要用②按前置条件精确圈人（如「巴西的冷客户」=country:巴西 + stage:cold），别用单字母关键词全库扫。涉及客户的事实性回答必须且只能基于本工具返回的数据。绝对不要用本工具查运价、邮件或公司公开背景（那是 quote_search / inbox_search）。",
     parameters: searchContactsSchema,
     execute: (args) => execSearchContacts(ctx, args),
   });
@@ -91,15 +88,9 @@ export function buildHarnessTools(ctx: ToolCtx) {
   });
   const quoteSearch = tool({
     name: "quote_search",
-    description: "查询本地海运运价镜像库（真源 = 局域网台账 board_server；启动 5 秒后与每 4 小时全量刷新镜像）。绝对不要用它回答客户、联系人、邮件内容或公司背景问题（那是 search_contacts / inbox_search / company_backcheck 的事）。用户给了一个词就原样传 q（不必判断它是航线名还是港口名，工具会跨字段比对）；所有参数均可省略，省略的条件视为不限。用户问题里提到起运港时必须传 pol（如「蛇口到santos」→ q=santos、pod=SANTOS、pol=蛇口）——漏传会把其他起运港的价混进结果；工具检测到漏传会指令你带 pol 重查，照做，但不要依赖这个兜底。没命中时按返回的 notice 指引走：第一轮先照 candidates 换词重试一次，两轮都没命中才按 notice 给的口径回答——「本地镜像查不到」与「该航线没有报价」是两件事，不得混说，更不得编造价格。每次查价都会同批附带该航线/港口最近 21 天的舱位动态（spaces / spaceTable）：回答必须价在前、舱位在后，舱位照表里的原值说并注明以订舱时确认为准。返回 目的港/船司/柜型/USD价/有效期/备注 结构化列表，按价格升序。运价相关问题必须且只能基于本工具结果回答；结果为参考价，回答时须提醒以船司实时报价为准。",
+    description: "查询本地海运运价镜像库（真源 = 局域网台账 board_server；启动 5 秒后与每 4 小时全量刷新镜像）。绝对不要用它回答客户、联系人、邮件内容或公司背景问题（那是 search_contacts / inbox_search 的事）。用户给了一个词就原样传 q（不必判断它是航线名还是港口名，工具会跨字段比对）；所有参数均可省略，省略的条件视为不限。用户问题里提到起运港时必须传 pol（如「蛇口到santos」→ q=santos、pod=SANTOS、pol=蛇口）——漏传会把其他起运港的价混进结果；工具检测到漏传会指令你带 pol 重查，照做，但不要依赖这个兜底。没命中时按返回的 notice 指引走：第一轮先照 candidates 换词重试一次，两轮都没命中才按 notice 给的口径回答——「本地镜像查不到」与「该航线没有报价」是两件事，不得混说，更不得编造价格。每次查价都会同批附带该航线/港口最近 21 天的舱位动态（spaces / spaceTable）：回答必须价在前、舱位在后，舱位照表里的原值说并注明以订舱时确认为准。返回 目的港/船司/柜型/USD价/有效期/备注 结构化列表，按价格升序。运价相关问题必须且只能基于本工具结果回答；结果为参考价，回答时须提醒以船司实时报价为准。",
     parameters: quoteSearchSchema,
     execute: (args) => execQuoteSearch(ctx, args),
-  });
-  const marketResearch = tool({
-    name: "market_research",
-    description: "联网调研某航线的公开市场行情：多源检索 → 逐页核实 → 交叉核对分级 → 产出带来源链接与日期的报告（不自动落盘，用户点「保存调研报告」才写文件）。用户问「某航线现在什么行情 / 外面报多少 / 最近有没有新船期 / 我们这个价在市场算什么水平」时用本工具；查自己台账里的价用 quote_search。缺起运港或目的港时只追问这两项（其余可默认）。一次调用就跑完整套流程，不要换措辞连续调用；查不到可核实来源时它会如实给缺口，绝不编数字。",
-    parameters: marketResearchSchema,
-    execute: (args) => execMarketResearch(ctx, args),
   });
   const inboxSearch = tool({
     name: "inbox_search",
@@ -113,15 +104,9 @@ export function buildHarnessTools(ctx: ToolCtx) {
     parameters: emailSummarizeSchema,
     execute: (args) => execEmailSummarize(ctx, args),
   });
-  const companyBackcheck = tool({
-    name: "company_backcheck",
-    description: "对一家公司做公开网络背调并生成结构化报告（外部公开资料；库里已有的客户事实一律用 search_contacts，不要用本工具去佐证库内数据）。（一句话总结/进口活跃度/主营品类/货代契合点/风险/评分/来源链接）。数据来自 Exa/Tavily 网络搜索，非本地库。用户问「XX公司什么背景/值得开发吗」时使用。",
-    parameters: companyBackcheckSchema,
-    execute: (args) => execCompanyBackcheck(ctx, args),
-  });
   const generateDraft = tool({
     name: "generate_draft",
-    description: "生成一封开发信/跟进信/回信的草稿（带 SUBJECT: 主题行 + 正文，支持 EN/ES/PT）。本工具只产出文本、不发送；用户可用结果卡按钮一键存素材库或入队。用户要「回复某封邮件」时必须传 messageId（来自 inbox_search 或上下文邮件锚点「邮件 #N」）走回信模式——草稿会针对对方来信逐条应答，收件人自动从来信解析，无需 contact/contactId；有邮件锚点时绝不允许退回 contact/company 模式凭摘要或预览写（那等于替对方编话）；这时不要先 email_read_full 搬运原文（工具自己会读）。开发信/跟进信不传 messageId：写什么由你从对话与上下文里已有的材料决定，绝对不要为了『起草邮件』先去调 company_backcheck 或其他检索工具（那是跑题）；上下文中没有的关键数字（如成交价、柜型）用 {{占位}} 标出并在结尾一句话提示，不要连环追问。边界：只用于给客户写开发信/跟进信/回信；寒暄、自我介绍、翻译、改写一段现成文字都不要调本工具。开发信模式已知收件人 contactId 时才带上它（结果卡才会出现「入队」按钮）。",
+    description: "生成一封开发信/跟进信/回信的草稿（带 SUBJECT: 主题行 + 正文，支持 EN/ES/PT）。本工具只产出文本、不发送；用户可用结果卡按钮一键存素材库或入队。用户要「回复某封邮件」时必须传 messageId（来自 inbox_search 或上下文邮件锚点「邮件 #N」）走回信模式——草稿会针对对方来信逐条应答，收件人自动从来信解析，无需 contact/contactId；有邮件锚点时绝不允许退回 contact/company 模式凭摘要或预览写（那等于替对方编话）；这时不要先 email_read_full 搬运原文（工具自己会读）。开发信/跟进信不传 messageId：写什么由你从对话与上下文里已有的材料决定，绝对不要为了『起草邮件』先去调检索工具（那是跑题）；上下文中没有的关键数字（如成交价、柜型）用 {{占位}} 标出并在结尾一句话提示，不要连环追问。边界：只用于给客户写开发信/跟进信/回信；寒暄、自我介绍、翻译、改写一段现成文字都不要调本工具。开发信模式已知收件人 contactId 时才带上它（结果卡才会出现「入队」按钮）。",
     parameters: generateDraftSchema,
     execute: (args) => execGenerateDraft(ctx, args),
   });
@@ -175,7 +160,7 @@ export function buildHarnessTools(ctx: ToolCtx) {
   });
   const startBatchTask = tool({
     name: "start_batch_task",
-    description: "把批量活起成后台任务（对话里出进度卡、逐项推进、可随时取消、不阻塞对话）。三种 kind：backcheck=批量背调（≥3 家）、draft=批量开发信草稿（≥3 家）、email_summary=批量邮件总结（≥3 封，传 messageIds）。凡是要总结多封邮件，一律用本工具（传 messageIds，来自 inbox_search），绝不要用 email_summarize 一封封循环（那会撞每轮调用次数上限、只能做几封）。单封才用 email_summarize，单家才用 company_backcheck / generate_draft。上限：公司 10 家、邮件 60 封；完成后自动生成文件产物。只搜索与生成文本，绝不发送任何邮件。",
+    description: "把批量活起成后台任务（对话里出进度卡、逐项推进、可随时取消、不阻塞对话）。两种 kind：draft=批量开发信草稿（≥3 家）、email_summary=批量邮件总结（≥3 封，传 messageIds）。凡是要总结多封邮件，一律用本工具（传 messageIds，来自 inbox_search），绝不要用 email_summarize 一封封循环（那会撞每轮调用次数上限、只能做几封）。单封才用 email_summarize，单家公司用 generate_draft。上限：公司 10 家、邮件 60 封；完成后自动生成文件产物。只搜索与生成文本，绝不发送任何邮件。",
     parameters: startBatchTaskSchema,
     execute: (args) => execStartBatchTask(ctx, args),
   });
@@ -232,7 +217,7 @@ export function buildHarnessTools(ctx: ToolCtx) {
   // `true(...)` → TypeError: needsApproval is not a function，凡调到 write 工具的回合直接崩。
   // 所以必须赋一个返回 true 的函数，而不是布尔。结构锁见 tests/unit/agent-approval-gate.test.ts。
   const tools = [
-    searchContacts, recordFollowup, deleteContacts, readProgramConfig, updateProgramConfig, updateContact, emailReadFull, quoteSearch, marketResearch, inboxSearch, emailSummarize, companyBackcheck, generateDraft, queueStatus, remindersDue, accountsStatus, listTemplatesTool, sendQueueAdd, updatePlan, exportArtifact, importContactsTool, startBatchTask, reportGap, campaignCreate, campaignStatus, campaignControl, rateUpdatePlan, mailBrief, rateUpdateEnqueue,
+    searchContacts, recordFollowup, deleteContacts, readProgramConfig, updateProgramConfig, updateContact, emailReadFull, quoteSearch, inboxSearch, emailSummarize, generateDraft, queueStatus, remindersDue, accountsStatus, listTemplatesTool, sendQueueAdd, updatePlan, exportArtifact, importContactsTool, startBatchTask, reportGap, campaignCreate, campaignStatus, campaignControl, rateUpdatePlan, mailBrief, rateUpdateEnqueue,
   ];
   for (const t of tools) {
     const name = (t as unknown as { name?: string }).name ?? "";

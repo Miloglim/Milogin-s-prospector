@@ -40,9 +40,9 @@ describe('assistant task workspace source queue', () => {
     host.remove();
   });
 
-  async function mount(list: AssistantReminder[] = items, onComplete: (item: AssistantReminder) => void = noop) {
+  async function mount(list: AssistantReminder[] = items, onComplete: (item: AssistantReminder) => void = noop, onDelete: (item: AssistantReminder) => void = noop) {
     await act(async () => {
-      root.render(<AssistantTaskWorkspace items={list} onOpen={noop} onDismiss={noop} onOpenTarget={noop} onSelectCandidate={noop} onComplete={onComplete} />);
+      root.render(<AssistantTaskWorkspace items={list} onOpen={noop} onDismiss={noop} onOpenTarget={noop} onSelectCandidate={noop} onComplete={onComplete} onDelete={onDelete} />);
       await new Promise(resolve => setTimeout(resolve, 20));
     });
   }
@@ -91,7 +91,8 @@ describe('assistant task workspace source queue', () => {
     expect(section.textContent).toContain('7 项');
     expect(section.textContent).toContain('跟进停滞');
     expect(section.textContent).toContain('50 个客户');
-    expect(section.querySelectorAll('button')).toHaveLength(2);
+    expect(section.querySelectorAll('button')).toHaveLength(4);
+    expect(section.querySelectorAll('[aria-label^="删除"]')).toHaveLength(2);
     expect(section.textContent).not.toContain('邮件 63');
   });
 });

@@ -18,7 +18,6 @@ vi.mock('../../src/renderer/components/ContactDetail', () => ({
   CRM_STAGES: [],
   STATUS_META: {},
 }));
-vi.mock('../../src/renderer/components/CompanyBackcheck', () => ({ CompanyBackcheck: () => null, COMPANY_BACKCHECK_UI_ENABLED: false }));
 vi.mock('../../src/renderer/pages/customers/ContactSharing', () => ({ ContactShares: () => null, ContactSharingModal: () => null }));
 vi.mock('../../src/renderer/pages/contacts/ContactList', () => ({ ContactList: () => null }));
 vi.mock('../../src/renderer/pages/customers/ContactGroups', () => ({ ContactGroups: () => null }));

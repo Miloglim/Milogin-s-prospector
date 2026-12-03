@@ -19,7 +19,7 @@ describe('central desktop local IPC boundary', () => {
     electron.handlers.set(IPC.ONLINE.STATUS, online);
     registerLockedLocalIPC('synthetic-version', () => failure);
     for (const [domain, channels] of Object.entries(IPC)) {
-      if (domain === 'ONLINE' || domain === 'UPDATE' || domain === 'WEBSITE_BROWSER') continue;
+      if (domain === 'ONLINE' || domain === 'UPDATE' || domain === 'WEBSITE_BROWSER' || domain === 'LEAD_SOURCE') continue;
       for (const channel of Object.values(channels)) {
         const result = electron.handlers.get(channel)!();
         expect(result).toEqual(channel === IPC.SYSTEM.APP_VERSION ? { success: true, data: 'synthetic-version' } : failure);

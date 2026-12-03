@@ -26,6 +26,10 @@ CREATE TABLE IF NOT EXISTS assistant_reminders (
 );
 CREATE INDEX IF NOT EXISTS idx_assistant_reminders_open
   ON assistant_reminders(dismissed_at, priority, created_at DESC);
+CREATE TABLE IF NOT EXISTS assistant_queue_dismissals (
+  signature TEXT PRIMARY KEY NOT NULL,
+  dismissed_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS assistant_state (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   enabled INTEGER NOT NULL DEFAULT 1,

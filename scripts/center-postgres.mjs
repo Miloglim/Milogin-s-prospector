@@ -26,8 +26,14 @@ const NAVIGATOR_APP = 'navigator_app';
 const PASSWORD_BYTES = 32;
 const COMMAND_TIMEOUT_MS = 30000;
 const START_TIMEOUT_SECONDS = 20;
+const START_ATTEMPTS = 6;
+const START_RETRY_DELAY_MS = 5000;
+const LOG_SNIPPET_BYTES = 8192;
+const LOG_SNIPPET_LINES = 12;
 const CONFIG_MODE = 0o600;
 const NOT_RUNNING = 3;
+const PORT_UNAVAILABLE = /could not bind ipv4 address|could not create any tcp\/ip sockets|address already in use|10013|10048/i;
+const PORT_RESERVATION_COMMAND = 'netsh int ipv4 add excludedportrange protocol=tcp startport=55846 numberofports=3';
 const command = process.argv[2];
 
 function log(level, message) {
@@ -37,6 +43,54 @@ function tool(name, args) {
   return execFileSync(path.join(BIN, `${name}.exe`), args, {
     windowsHide: true, timeout: COMMAND_TIMEOUT_MS, stdio: 'ignore',
   });
+}
+function delay(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+function logSince(offset) {
+  try {
+    const size = fs.statSync(LOG).size;
+    if (size <= offset) return '';
+    const length = Math.min(size - offset, LOG_SNIPPET_BYTES);
+    const buffer = Buffer.alloc(length);
+    const fd = fs.openSync(LOG, 'r');
+    try { fs.readSync(fd, buffer, 0, length, size - length); }
+    finally { fs.closeSync(fd); }
+    return buffer.toString('utf8').trim().split(/\r?\n/).filter(Boolean).slice(-LOG_SNIPPET_LINES).join('\n');
+  } catch { return ''; }
+}
+function startAttempt() {
+  const offset = fs.existsSync(LOG) ? fs.statSync(LOG).size : 0;
+  try {
+    tool('pg_ctl', ['start', '-D', CLUSTER, '-l', LOG, '-w', '-t', String(START_TIMEOUT_SECONDS)]);
+  } catch (cause) {
+    const output = [cause?.stdout, cause?.stderr]
+      .map(value => Buffer.isBuffer(value) ? value.toString('utf8').trim() : String(value ?? '').trim())
+      .filter(Boolean).join('\n');
+    const details = [output, logSince(offset)].filter(Boolean).join('\n');
+    const summary = details || `pg_ctl 退出码 ${cause?.status ?? 'unknown'}`;
+    const error = new Error(`pg_ctl start 失败：${summary}`);
+    error.portUnavailable = PORT_UNAVAILABLE.test(summary);
+    error.cause = cause;
+    throw error;
+  }
+}
+async function startCluster() {
+  for (let attempt = 1; attempt <= START_ATTEMPTS; attempt++) {
+    if (running()) return;
+    try {
+      startAttempt();
+      return;
+    } catch (error) {
+      if (!error.portUnavailable) throw error;
+      if (attempt === START_ATTEMPTS) {
+        throw new Error(`${error.message}\n端口被其它程序临时占用；可用管理员执行 \`${PORT_RESERVATION_COMMAND}\` 永久保留这三个端口，或稍后重试。`);
+      }
+      const seconds = START_RETRY_DELAY_MS / 1000;
+      log('WARN', `端口被占用，${seconds} 秒后重试 (${attempt}/${START_ATTEMPTS})`);
+      await delay(START_RETRY_DELAY_MS);
+    }
+  }
 }
 function readConfig() {
   const info = fs.lstatSync(ROOT);
@@ -156,12 +210,13 @@ try {
   const config = command === 'start' ? initialize() : readConfig();
   if (!running()) {
     if (command !== 'start') throw new Error('中心专用集群尚未运行');
-    tool('pg_ctl', ['start', '-D', CLUSTER, '-l', LOG, '-w', '-t', String(START_TIMEOUT_SECONDS)]);
+    await startCluster();
   }
   await verify(config, command === 'start');
   if (command === 'backup') backup(config);
   log('INFO', `独立中心数据库就绪 ${HOST}:${PORT}/${DATABASE}`);
-} catch {
-  log('ERROR', '中心专用数据库未就绪；检查受控目录、端口与本机日志，不要发送密码');
+} catch (error) {
+  log('ERROR', `中心专用数据库未就绪：${error instanceof Error ? error.message : '未知错误'}`);
+  log('ERROR', '检查受控目录、端口与本机日志，不要发送密码');
   process.exitCode = 1;
 }

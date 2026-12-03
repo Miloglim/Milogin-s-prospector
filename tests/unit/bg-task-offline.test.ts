@@ -18,17 +18,18 @@ describe('offline background AI boundary', () => {
     expect(tasks.startTask(vi.fn(), { conversationId: 'synthetic', kind: 'draft', companies: [{ name: 'Synthetic Co' }] })).toMatchObject({ success: false });
     expect(network.draft).not.toHaveBeenCalled();
   });
-  it('allows an in-flight search to settle but cancels its model stage even after reconnection', async () => {
+  it('allows an in-flight draft to settle but cancels the next item', async () => {
     let finish!: (value: unknown) => void;
-    network.search.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
-    const result = tasks.startTask(vi.fn(), { conversationId: 'synthetic', kind: 'backcheck', companies: [{ name: 'Synthetic Co' }] });
+    network.draft.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    const result = tasks.startTask(vi.fn(), { conversationId: 'synthetic', kind: 'draft',
+      companies: [{ name: 'Synthetic Co' }, { name: 'Second Co' }] });
     expect(result.success).toBe(true);
-    expect(network.search).toHaveBeenCalledOnce();
+    expect(network.draft).toHaveBeenCalledOnce();
     tasks.cancelAll();
-    finish({ success: true, data: [{ title: 'Synthetic source' }] });
+    finish({ success: true, data: 'Synthetic draft body' });
     await vi.waitFor(() => {
       expect(tasks.getTask(result.data!.taskId)).toMatchObject({ success: true, data: { state: 'cancelled' } });
-    });
-    expect(network.report).not.toHaveBeenCalled();
+    }, { timeout: 3000 });
+    expect(network.draft).toHaveBeenCalledOnce();
   });
 });

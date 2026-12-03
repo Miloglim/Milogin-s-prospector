@@ -3,7 +3,9 @@ import * as fs from "fs";
 import * as path from "path";
 import { initDatabase, runMigrations, saveDatabase, closeDatabase } from "./db";
 import { Log } from "./logger";
-import { registerOnlineCrmIPC, closeOnlineCrmSession, getOnlineIdentity, isOnlineConnection, onOnlineIdentityChanged, configureOnlineLocalScope, configureOnlineAccountSwitchLifecycle, configureOnlineHandoffRuntime, loginDevelopmentIdentity, startContactMailDataflow } from "./transport/online-crm.ipc";
+import { registerOnlineCrmIPC, closeOnlineCrmSession, getOnlineIdentity, isOnlineConnection, onOnlineIdentityChanged, configureOnlineLocalScope, configureOnlineAccountSwitchLifecycle, configureOnlineHandoffRuntime, loginDevelopmentIdentity, startContactMailDataflow, getOnlineCrmAdapter } from "./transport/online-crm.ipc";
+import { registerLeadSourceIpc } from "./transport/lead-source.ipc";
+import { createLeadSourceService } from "./services/lead-source.service";
 import { developmentLogin } from './adapters/developer-login.adapter';
 import { registerUpdateIPC } from "./transport/update.ipc";
 import { registerSystemRestartIPC } from "./transport/system.ipc";
@@ -16,7 +18,14 @@ import { registerWebsiteBrowserIpc } from "./transport/website-browser.ipc";
 import { EVENTS } from "./events";
 import { setCenterIdentityProvider } from './services/center-identity.service';
 
-if (!app.isPackaged) {
+// Installed clients never read third-party API keys from local env; only explicit local-AI dev runs may opt in.
+process.env.PROSPECTOR_PACKAGED = app.isPackaged ? '1' : '0';
+
+// 开发版默认软件渲染，避免显卡进程崩溃；显式设置 PROSPECTOR_HW_ACCEL=1 时才启用硬件加速。
+const forceHardwareAccel = process.env.PROSPECTOR_HW_ACCEL === '1';
+if (!app.isPackaged && forceHardwareAccel) {
+  Log.info('app.gpu', '按 PROSPECTOR_HW_ACCEL=1 启用硬件加速');
+} else if (!app.isPackaged) {
   app.disableHardwareAcceleration();
   Log.warn("app.gpu", "开发模式使用软件渲染，避免显卡进程异常导致窗口退出");
 }
@@ -57,8 +66,12 @@ function websiteIdentityKey(): string | null {
 const websiteBrowserController = new WebsiteBrowserController({
   getWindow: () => mainWindow,
   getIdentityKey: websiteIdentityKey,
+  getStorageDir: () => APP_ROOT,
   onState: (state) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(EVENTS.WEBSITE_BROWSER_STATE, state);
+  },
+  onContacts: (payload) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(EVENTS.WEBSITE_BROWSER_CONTACTS, payload);
   },
 });
 
@@ -289,7 +302,11 @@ async function registerAllIPC() {
   const registrars = modules.map(module => {
     const registration = Object.entries(module).find(([name]) => name.startsWith("register"));
     if (!registration || typeof registration[1] !== "function") throw new Error("本地 IPC 注册入口缺失");
-    if (registration[0] === 'registerInboxIPC' || registration[0] === 'registerSendIPC') {
+    if (registration[0] === 'registerInboxIPC') {
+      // IMAP/邮件正文属于本机邮箱账号，中心离线不应阻断本地收信。
+      return () => (registration[1] as (networkAllowed: () => boolean) => void)(() => localScope.allowed());
+    }
+    if (registration[0] === 'registerSendIPC') {
       return () => (registration[1] as (networkAllowed: () => boolean) => void)(() => localScope.allowed() && isOnlineConnection());
     }
     return registration[1] as () => void;
@@ -307,6 +324,7 @@ function registerSessionIPC() {
   if (sessionIpcRegistered) return;
   sessionIpcRegistered = true;
   registerOnlineCrmIPC();
+  registerLeadSourceIpc(createLeadSourceService(getOnlineCrmAdapter()));
   // Version/updater liveness carry no customer/configuration/credential information.
   registerUpdateIPC();
   registerLockedLocalIPC(app.getVersion(), () => localScope.failure());
@@ -385,7 +403,6 @@ function updateLocalIdentity(): void {
   if (identityRestarting) return;
   if (localInitialized && !isOnlineConnection()) suspendLocalNetworkWork();
   const identity = getOnlineIdentity();
-  websiteBrowserController.handleIdentityChanged(websiteIdentityKey());
   const identityKey = identity ? `${identity.baseUrl}|${identity.userId}` : "anonymous";
   if (identity && !normalAccountSelected) {
     const root = resolveAccountDataRoot(identity);
@@ -394,6 +411,7 @@ function updateLocalIdentity(): void {
     localScope = new DesktopLocalScope(root, true, getOnlineIdentity, isOnlineConnection);
     normalAccountSelected = true;
   }
+  websiteBrowserController.handleIdentityChanged(websiteIdentityKey());
   localScope.setIdentity(getOnlineIdentity());
   const scopeState = `${identityKey}|started=${localInitializationStarted}|allowed=${localScope.allowed()}`;
   if (scopeState !== lastIdentityScopeState) {

@@ -29,12 +29,17 @@ describe('website catalog', () => {
     }
     expect(WEBSITE_CATEGORY_LABELS).toEqual({
       'customer-leads': '客户线索',
+      communication: '沟通',
       'freight-agents': '货代与代理',
       'carriers-ports': '船司与港口',
       'trade-platforms': '外贸平台',
       'search-research': '搜索与背调',
       'customs-compliance': '关务与合规',
     });
+    expect(Object.keys(WEBSITE_CATEGORY_LABELS)).toEqual([...WEBSITE_CATEGORIES]);
+    for (const category of WEBSITE_CATEGORIES) {
+      expect(searchWebsites(WEBSITE_CATALOG, '', category).length, category).toBeGreaterThan(0);
+    }
   });
 
   it('keeps every catalog URL on https', () => {
@@ -44,7 +49,7 @@ describe('website catalog', () => {
   });
 
   it('contains the required entries and featured flags', () => {
-    for (const id of ['waimao', 'tradesparq', 'wca', 'jctrans', 'freightnet', 'linkedin', 'facebook', 'apify']) {
+    for (const id of ['waimao', 'tradesparq', 'wca', 'jctrans', 'freightnet', 'linkedin', 'facebook', 'whatsapp', 'apify']) {
       expect(websiteById(id), id).toBeDefined();
     }
     expect(websiteById('waimao')).toMatchObject({
@@ -60,6 +65,12 @@ describe('website catalog', () => {
     expect(websiteById('wca')?.url).toBe('https://www.wcaworld.com/');
     expect(websiteById('jctrans')?.url).toBe('https://www.jctrans.com/');
     expect(websiteById('freightnet')?.url).toBe('https://www.freightnet.com/');
+    expect(websiteById('whatsapp')).toMatchObject({
+      name: 'WhatsApp Web',
+      url: 'https://web.whatsapp.com/',
+      category: 'communication',
+      featured: true,
+    });
   });
 
   it('resolves ids case-insensitively and rejects unknown or blank ids', () => {
@@ -74,6 +85,8 @@ describe('website catalog', () => {
     expect(ids(searchWebsites(WEBSITE_CATALOG, 'MSK'))).toContain('maersk');
     expect(ids(searchWebsites(WEBSITE_CATALOG, 'wcaworld'))).toEqual(['wca']);
     expect(ids(searchWebsites(WEBSITE_CATALOG, 'jctrans'))).toEqual(['jctrans']);
+    expect(ids(searchWebsites(WEBSITE_CATALOG, 'WhatsApp'))).toEqual(['whatsapp']);
+    expect(ids(searchWebsites(WEBSITE_CATALOG, '瓦次艾普'))).toEqual(['whatsapp']);
   });
 
   it('normalizes NFKC before matching query and entry text', () => {

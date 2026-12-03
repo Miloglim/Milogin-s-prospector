@@ -195,7 +195,7 @@ function resolveContextNote(ctxRaw: string | undefined): string | undefined {
       receivedAt: inboxMessages.receivedAt, matchedContactId: inboxMessages.matchedContactId,
     }).from(inboxMessages).where(eq(inboxMessages.id, id)).get();
     if (!msg) return undefined;
-    // 上下文必须带正文（模型手里没有内容就会自己去「找资料」，实测它会拿 company_backcheck 凑）；
+    // 上下文必须带正文（模型手里没有内容就会自己去「找资料」，实测它会凭客户数据臆测）；
     // 但标注必须与实给内容一致——注记组装在 email-context（纯函数，有单测钉三种口径），
     // 全文优先读本地落盘正文（纯 fs 毫秒级），拿不到就如实标「仅为预览，先 email_read_full」。
     const localHtml = readLocalBodyHtml(id);

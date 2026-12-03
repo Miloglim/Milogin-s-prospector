@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   searchContactsSchema, recordFollowupSchema, quoteSearchSchema, inboxSearchSchema,
   emailSummarizeSchema, generateDraftSchema, sendQueueAddSchema, isToolRuntimeError,
-  marketResearchSchema, splitRoute, exportArtifactSchema,
+   splitRoute, exportArtifactSchema,
 } from "../../src/main/services/agent/tools";
 
 // ═══════════════════════════════════════════════════════════════════
@@ -74,29 +74,12 @@ describe("SDK 层失败识别（熔断的失明补丁）", () => {
   });
 });
 
-describe("内置调研能力的参数宽进与航线拆分", () => {
-  it("market_research：空对象 / null / scope 大小写与空串 / weeks 发成字符串都不能炸", () => {
-    expect(ok<Record<string, unknown>>(marketResearchSchema, {})).toEqual({});
-    const nulled = ok<{ pol?: string; scope?: string; weeks?: number }>(marketResearchSchema, {
-      route: null, pol: null, pod: null, scope: null, container: null, weeks: null,
-    });
-    expect(nulled.pol).toBeUndefined();
-    expect(ok<{ scope?: string }>(marketResearchSchema, { scope: "  Rates  " }).scope).toBe("  Rates  ");  // 归一交给 execute
-    expect(ok<{ weeks?: number }>(marketResearchSchema, { pol: "上海", pod: "桑托斯", weeks: "6" }).weeks).toBe(6);
-  });
-
-  it("航线串在代码里拆，不让模型自己拆（分隔符覆盖中英文常见写法）", () => {
-    expect(splitRoute("上海到桑托斯")).toEqual({ pol: "上海", pod: "桑托斯" });
-    expect(splitRoute("Ningbo → Santos")).toEqual({ pol: "Ningbo", pod: "Santos" });
-    expect(splitRoute("Shanghai to Santos")).toEqual({ pol: "Shanghai", pod: "Santos" });
-    expect(splitRoute("桑托斯")).toEqual({ pol: "", pod: "" });      // 拆不出来 → 交回上层追问
-  });
-
+describe("导出参数宽进", () => {
   it("export_artifact 参数扁平化：rows 未知字段被剥离不炸、title 缺失/null 归一为未填", () => {
     const parsed = exportArtifactSchema.parse({
       format: "csv", rows: [["航线", 3200]], title: null,
     }) as { title?: string; rows?: unknown };
-    expect(parsed.rows).toBeUndefined();     // rows 协议已废：未知字段剥离（zod strip），不再硬拒
-    expect(parsed.title).toBeUndefined();    // null → 未填（execute 有「导出内容」兜底）
+    expect(parsed.rows).toBeUndefined();
+    expect(parsed.title).toBeUndefined();
   });
 });

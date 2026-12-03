@@ -4,7 +4,6 @@ import { EditOutlined, SearchOutlined, PartitionOutlined, DeleteOutlined } from 
 import { useQuery } from "@tanstack/react-query";
 import { useUpsertContact, useDeleteContact, type Contact } from "../hooks/useContacts";
 import { centerContactRemark } from "../../shared/online-crm";
-import { CompanyBackcheck, COMPANY_BACKCHECK_UI_ENABLED } from "./CompanyBackcheck";
 import { DiamondLogo } from "./DiamondLogo";
 import { askAssistant } from "../lib/ask-ai";
 import { isPermissionDenied } from "../lib/permissionGate";
@@ -443,7 +442,6 @@ export function ContactDetailDrawer({ contact, open, onClose, onUpdated }: {
           className="contact-detail-tabs"
           items={[
             { key: "info", label: "基本信息", children: <InfoTab contact={contact} onSaveField={saveField} /> },
-            ...(COMPANY_BACKCHECK_UI_ENABLED ? [{ key: "company", label: "公司背调", children: <CompanyBackcheck companyId={contact.companyId} /> }] : []),
             { key: "history", label: "往来记录", children: <ContactInteractions contactId={contact.id} /> },
           ]}
         />
