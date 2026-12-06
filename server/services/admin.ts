@@ -8,7 +8,7 @@ const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const MILLISECONDS=1000;
 function object(v:unknown):v is Record<string,unknown> {return !!v && typeof v==='object' && !Array.isArray(v);}
 function string(v:unknown,max:number):v is string {return typeof v==='string' && !!v.trim() && v.length<=max;}
-function validCommand(v:unknown):v is AdminCommand {
+export function validCommand(v:unknown):v is AdminCommand {
  if(!object(v))return false;
  const allowed:Record<string,string[]>={
   'user.create':['action','email','role','reason'],
@@ -32,7 +32,7 @@ function validCommand(v:unknown):v is AdminCommand {
   if(v.action==='user.delete'||v.action==='user.reset-password'||v.action==='user.restore')return true;
  if(typeof v.active!=='boolean')return false;
  if(v.action==='user.update')return typeof v.identityAdmin==='boolean';
- if(v.action==='navigator.update')return v.role==='operations'||v.role==='sales';
+ if(v.action==='navigator.update')return v.role==='admin'||v.role==='operations'||v.role==='sales';
  if(v.role!==undefined&&!CRM_ROLES.includes(v.role as any))return false;
  if(v.productId!=='crm'||!Array.isArray(v.roles)||v.roles.some(role=>!CRM_ROLES.includes(role))||new Set(v.roles).size!==v.roles.length
   ||!Array.isArray(v.capabilities)||v.capabilities.some(cap=>typeof cap!=='string'||!capabilitiesFor(v.role!==undefined?[...CRM_ROLES]:v.roles as any).includes(cap))

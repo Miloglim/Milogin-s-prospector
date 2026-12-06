@@ -36,7 +36,7 @@ export type AdminCommand =
   | { action:"user.delete"; userId:string; revision:number; reason?:string }
   | { action:"user.reset-password"; userId:string; revision:number; reason:string }
   | { action:"user.update"; userId:string; revision:number; active:boolean; identityAdmin:boolean; reason:string }
-  | { action:"navigator.update"; userId:string; revision:number; active:boolean; role:"operations"|"sales"; reason:string }
+  | { action:"navigator.update"; userId:string; revision:number; active:boolean; role:"admin"|"operations"|"sales"; reason:string }
   | { action:"product.update"; userId:string; revision:number; productId:"crm"; active:boolean; roles:CrmRole[]; capabilities:string[]; scope:DataScope; reason:string; role?:CrmRole }
   | { action:"session.revoke"; userId:string; sessionId:string; reason:string }
   | { action:"challenge.issue"; purpose:"activate"|"recover"; email:string; displayName:string; reason:string };

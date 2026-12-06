@@ -228,11 +228,11 @@ function ProductEditor({ user, canAccess, canRoles, delegable, scopeCeiling, sub
   return <Form layout="vertical"><Form.Item label="产品准入"><Switch checked={active} onChange={setActive} disabled={!canAccess}/></Form.Item><Form.Item label="身份"><Select aria-label="产品身份" value={role} placeholder="选择身份" disabled={!canRoles} onChange={setRole} options={CRM_ROLES.map(value => ({ value, label: ROLE_NAMES[value], disabled: !permitted(value) }))}/></Form.Item><Button className="section-gap" disabled={(!canAccess && !canRoles) || !role || !permitted(role)} onClick={() => { if (role) submit({ active, role, ...productPermissionsFor(role) }); }}>保存配置</Button></Form>;
 }
 
-function NavigatorEditor({ user, editable, submit }: { user: ManagedUser; editable: boolean; submit: (v: { active: boolean; role: "operations" | "sales" }) => void }) {
+function NavigatorEditor({ user, editable, submit }: { user: ManagedUser; editable: boolean; submit: (v: { active: boolean; role: "admin" | "operations" | "sales" }) => void }) {
   const [active, setActive] = useState(user.navigatorActive);
-  const [role, setRole] = useState<"operations" | "sales" | undefined>(user.navigatorRole ?? undefined);
+  const [role, setRole] = useState<"admin" | "operations" | "sales" | undefined>(user.navigatorRole ?? undefined);
   if(user.identityAdmin) return <Typography.Text>中心超级管理员 · Navigator 管理员</Typography.Text>;
-  return <Form layout="vertical"><Form.Item label="Navigator 准入"><Switch checked={active} onChange={setActive} disabled={!editable}/></Form.Item><Form.Item label="运价库身份"><Select aria-label="Navigator 身份" value={role} placeholder="选择身份" disabled={!editable} onChange={setRole} options={[{value:"operations",label:"航管"},{value:"sales",label:"销售"}]}/></Form.Item><Button className="section-gap" disabled={!editable || !role} onClick={() => { if(role) submit({active,role}); }}>保存配置</Button></Form>;
+  return <Form layout="vertical"><Form.Item label="Navigator 准入"><Switch checked={active} onChange={setActive} disabled={!editable}/></Form.Item><Form.Item label="运价库身份"><Select aria-label="Navigator 身份" value={role} placeholder="选择身份" disabled={!editable} onChange={setRole} options={[{value:"admin",label:"管理员"},{value:"operations",label:"航管"},{value:"sales",label:"销售"}]}/></Form.Item><Button className="section-gap" disabled={!editable || !role} onClick={() => { if(role) submit({active,role}); }}>保存配置</Button></Form>;
 }
 
 

@@ -37,7 +37,7 @@ const PERSON=`u.user_id AS "userId",u.display_name AS "displayName",e.email,e.ve
   WHEN EXISTS(SELECT 1 FROM public.identity_product_grants g WHERE g.user_id=u.user_id AND g.product_id='crm' AND g.active AND g.role='admin') THEN 'summary'
   WHEN EXISTS(SELECT 1 FROM public.identity_product_grants g WHERE g.user_id=u.user_id AND g.product_id='crm' AND g.active AND g.role='operations') THEN 'shared' ELSE 'own' END) AS scope,a.capabilities,
  ARRAY(SELECT role FROM public.identity_product_grants g WHERE g.user_id=u.user_id AND g.product_id='crm' ORDER BY role) AS "crmRoles",
- (SELECT g.role FROM public.identity_product_grants g WHERE g.user_id=u.user_id AND g.product_id='navigator' AND g.active AND g.role IN ('operations','sales') ORDER BY CASE g.role WHEN 'operations' THEN 0 ELSE 1 END LIMIT 1) AS "navigatorRole",
+ (SELECT g.role FROM public.identity_product_grants g WHERE g.user_id=u.user_id AND g.product_id='navigator' AND g.active AND g.role IN ('admin','operations','sales') ORDER BY CASE g.role WHEN 'admin' THEN 0 WHEN 'operations' THEN 1 ELSE 2 END LIMIT 1) AS "navigatorRole",
  COALESCE((SELECT na.active FROM public.identity_product_access na WHERE na.user_id=u.user_id AND na.product_id='navigator'),false) AS "navigatorActive"`;
 function managed(row:any):ManagedUser {return {...row,capabilities:effectiveCapabilitiesFor(row.crmRoles,row.capabilities)};}
 function formatBytes(bytes:number):string {
