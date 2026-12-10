@@ -24,7 +24,7 @@ export const CRM_CAPABILITIES: Record<CrmRole, readonly string[]> = {
   auditor: ["crm:audit"],
 };
 export const AUTH_LIMITS = { passwordMin: 6, passwordMax: 256, emailMax: 254, tokenCharacters: 43, usersPage: 100 } as const;
-export const PASSWORD_PATTERN = /^[A-Za-z0-9]+$/;
+export const PASSWORD_PATTERN = /^[\x21-\x7E]+$/;
 const EMAIL_LOCAL_MAX = 64;
 const EMAIL_LABEL_MAX = 63;
 const EMAIL_LOCAL_PATTERN = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+$/;
@@ -88,5 +88,6 @@ export interface PasswordPort { verify(password: string, hash: string): Promise<
 export interface TokenPort { create(): string; hash(token: string): string; }
 export interface ClockPort { now(): number; }
 export interface LoginGate { allow(key: string, address?: string): boolean; }
+
 
 

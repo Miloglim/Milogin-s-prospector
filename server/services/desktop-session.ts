@@ -96,7 +96,7 @@ export function createDesktopSessionService(repo: DesktopSessionRepository, pass
       const value = object(input, ['email', 'password', 'product']);
       const product = value?.product ?? 'crm';
       if (!value || !isAccountEmail(value.email) || !isNewAccountPassword(value.password)
-        || !REGISTRATION_PRODUCTS.includes(product as RegistrationProduct)) return failure('INVALID_INPUT', '请输入有效邮箱，密码至少6位，仅允许英文字母和数字');
+        || !REGISTRATION_PRODUCTS.includes(product as RegistrationProduct)) return failure('INVALID_INPUT', '请输入有效邮箱，密码至少6位，仅允许英文字母、数字或英文符号');
       if (!repo.createSalesAccount) return failure('UNAVAILABLE', '注册暂不可用');
       try { return await repo.createSalesAccount({ email: value.email.trim().toLowerCase(), passwordHash: await passwords.hash(value.password), product: product as RegistrationProduct }); }
       catch { return failure('UNAVAILABLE', '注册暂不可用，请稍后重试'); } // Do not include credentials or crypto diagnostics in responses.
@@ -181,7 +181,7 @@ export function createDesktopSessionService(repo: DesktopSessionRepository, pass
     },
     async changePassword(token: string, input: unknown) {
       const value = object(input, ['currentPassword', 'newPassword']);
-      if (!value || typeof value.currentPassword !== 'string' || !value.currentPassword.length || value.currentPassword.length > AUTH_LIMITS.passwordMax || !isNewAccountPassword(value.newPassword) || value.newPassword === value.currentPassword) return failure('INVALID_INPUT', '新密码至少6位，仅允许英文字母和数字，且必须与当前密码不同');
+      if (!value || typeof value.currentPassword !== 'string' || !value.currentPassword.length || value.currentPassword.length > AUTH_LIMITS.passwordMax || !isNewAccountPassword(value.newPassword) || value.newPassword === value.currentPassword) return failure('INVALID_INPUT', '新密码至少6位，仅允许英文字母、数字或英文符号，且必须与当前密码不同');
       const identity = await me(token);
       if (!identity.ok) return identity;
       const credential = await repo.credential(identity.data.email);
@@ -197,6 +197,7 @@ export function createDesktopSessionService(repo: DesktopSessionRepository, pass
   };
 }
 export type DesktopSessionService = ReturnType<typeof createDesktopSessionService>;
+
 
 
 

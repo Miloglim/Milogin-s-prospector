@@ -8,7 +8,7 @@ export function createPasswordChangeService(repo:PasswordChangeRepository,authRe
   if(!input||typeof input!=='object'||Array.isArray(input))return failure('INVALID_INPUT','改密请求无效');
   const value=input as Record<string,unknown>;
   if(Object.keys(value).some(k=>k!=='currentPassword'&&k!=='newPassword')||typeof value.currentPassword!=='string'||!value.currentPassword.length||value.currentPassword.length>AUTH_LIMITS.passwordMax
-   ||!isNewAccountPassword(value.newPassword)||value.newPassword===value.currentPassword)return failure('INVALID_INPUT','新密码至少6位，仅允许英文字母和数字，且必须与当前密码不同');
+   ||!isNewAccountPassword(value.newPassword)||value.newPassword===value.currentPassword)return failure('INVALID_INPUT','新密码至少6位，仅允许英文字母、数字或英文符号，且必须与当前密码不同');
   const identity=await auth.me(token,'browser');if(!identity.ok)return identity;
   const credential=await authRepo.credential(identity.data.email);if(!credential.ok)return credential;
   if(!credential.data)return failure('ACCOUNT_NOT_FOUND','账号资料不存在，请联系超级管理员');
@@ -21,4 +21,5 @@ export function createPasswordChangeService(repo:PasswordChangeRepository,authRe
  }};
 }
 export type PasswordChangeService=ReturnType<typeof createPasswordChangeService>;
+
 
