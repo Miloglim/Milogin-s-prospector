@@ -94,7 +94,11 @@ if (Test-Path -LiteralPath $destination -PathType Leaf) {
 foreach ($source in @($blockmapPath, $latestYmlPath)) {
   $name = [System.IO.Path]::GetFileName($source)
   $target = Join-Path $root $name
-  if (Test-Path -LiteralPath $target -PathType Leaf) {
+  if ($name -eq 'latest.yml') {
+    $temporary = "$target.tmp"
+    Copy-Item -LiteralPath $source -Destination $temporary
+    Move-Item -LiteralPath $temporary -Destination $target -Force
+  } elseif (Test-Path -LiteralPath $target -PathType Leaf) {
     $sourceHash = Get-Sha256 $source
     $targetHash = Get-Sha256 $target
     if ($sourceHash -ne $targetHash) {
