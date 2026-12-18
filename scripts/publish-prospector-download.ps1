@@ -46,6 +46,20 @@ if ($Version -notmatch '^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$') {
   throw "Invalid version: $Version"
 }
 
+$releaseRoot = Split-Path -Parent $installer.FullName
+$blockmapPath = "$($installer.FullName).blockmap"
+$latestYmlPath = Join-Path $releaseRoot "latest.yml"
+foreach ($required in @($blockmapPath, $latestYmlPath)) {
+  if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
+    throw "Release companion file not found: $required"
+  }
+}
+$latestYml = [System.IO.File]::ReadAllText($latestYmlPath, [System.Text.Encoding]::UTF8)
+if ($latestYml -notmatch "(?m)^version:\s*$([regex]::Escape($Version))\s*$" -or
+    -not $latestYml.Contains("url: $($installer.Name)")) {
+  throw "latest.yml does not match installer version or filename"
+}
+
 $resolvedNotes = @($Notes | Where-Object { $_ -and $_.Trim() } | ForEach-Object { $_.Trim() })
 if ($NotesFile) {
   if (-not (Test-Path -LiteralPath $NotesFile -PathType Leaf)) {
@@ -75,6 +89,22 @@ if (Test-Path -LiteralPath $destination -PathType Leaf) {
   $temporaryInstaller = "$destination.tmp"
   Copy-Item -LiteralPath $installer.FullName -Destination $temporaryInstaller
   Move-Item -LiteralPath $temporaryInstaller -Destination $destination
+}
+
+foreach ($source in @($blockmapPath, $latestYmlPath)) {
+  $name = [System.IO.Path]::GetFileName($source)
+  $target = Join-Path $root $name
+  if (Test-Path -LiteralPath $target -PathType Leaf) {
+    $sourceHash = Get-Sha256 $source
+    $targetHash = Get-Sha256 $target
+    if ($sourceHash -ne $targetHash) {
+      throw "Refusing to overwrite a different release companion: $target"
+    }
+  } else {
+    $temporary = "$target.tmp"
+    Copy-Item -LiteralPath $source -Destination $temporary
+    Move-Item -LiteralPath $temporary -Destination $target
+  }
 }
 
 $manifest = [ordered]@{
