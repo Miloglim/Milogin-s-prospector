@@ -69,6 +69,7 @@ const FOLLOWUP_ORDER = `crm_contact_time(${contactValue('lastFollowupAt')}) DESC
 const ATTENTION_PREDICATE = `(${contactValue('attentionReason')} IS NOT NULL OR ${contactValue('touchStatus')}='replied' OR (contact_id=(SELECT min(p.contact_id) FROM crm_contact_mirror p WHERE p.customer_id=crm_contact_mirror.customer_id) AND ${contactValue('relationshipStage')} IN ('quoting','trial','cooperating')))`;
 const SEARCH_FIELDS = ['email', 'firstName', 'lastName', 'title', 'companyName'] as const;
 const searchValue = (field: string) => `crm_contact_lower(${contactValue(field)})`;
+const SEARCH_EXPRESSIONS = [...SEARCH_FIELDS.map(searchValue), "crm_contact_lower(json_extract(snapshot,'$.extra.note'))"];
 const GROUP_KEY_SQL = {
   batch: `COALESCE(NULLIF(${contactValue('sourceDetail')},''),NULLIF(${contactValue('sourceLevel1')},''),NULLIF(${contactValue('sourceLevel2')},''),'unset')`,
   country: `COALESCE(NULLIF(${contactValue('country')},''),'unset')`,
@@ -85,7 +86,7 @@ const PAGE_INDEXES = `
 CREATE INDEX IF NOT EXISTS crm_contact_mirror_page ON crm_contact_mirror(${UPDATED_ORDER});
 CREATE INDEX IF NOT EXISTS crm_contact_mirror_followup_v2_page ON crm_contact_mirror(${FOLLOWUP_ORDER}) WHERE ${FOLLOWUP_PREDICATE};
 CREATE INDEX IF NOT EXISTS crm_contact_mirror_source_page ON crm_contact_mirror(${contactValue('origin')},${contactValue('ownerUserId')},${UPDATED_ORDER});
-CREATE INDEX IF NOT EXISTS crm_contact_mirror_search_page ON crm_contact_mirror(${SEARCH_FIELDS.map(searchValue).join(',')},${UPDATED_ORDER});
+CREATE INDEX IF NOT EXISTS crm_contact_mirror_search_page_v2 ON crm_contact_mirror(${SEARCH_EXPRESSIONS.join(',')},${UPDATED_ORDER});
 CREATE INDEX IF NOT EXISTS crm_contact_mirror_batch_page ON crm_contact_mirror(${GROUP_KEY_SQL.batch},${UPDATED_ORDER});
 CREATE INDEX IF NOT EXISTS crm_contact_mirror_country_page ON crm_contact_mirror(${GROUP_KEY_SQL.country},${UPDATED_ORDER});
 CREATE INDEX IF NOT EXISTS crm_contact_mirror_company_page ON crm_contact_mirror(${GROUP_KEY_SQL.company},${UPDATED_ORDER});
@@ -245,12 +246,21 @@ export class SqliteContactMirrorStore implements ContactMirrorStore {
 
   /** Losing access never destroys user input or silently requeues it after a regrant. */
   private retireCommands(ctx:ContactMirrorContext, previous?:Map<number,CenterContact>):void {
-    const stored=this.database(ctx).prepare("SELECT permission_key,payload FROM crm_contact_commands WHERE json_extract(payload,'$.status') IN ('pending','conflict')").all() as {permission_key:string;payload:string}[];
+    const db=this.database(ctx),currentKey=ctx.permissionKey??'';
+    const stored=db.prepare("SELECT permission_key,payload FROM crm_contact_commands WHERE json_extract(payload,'$.status') IN ('pending','conflict')").all() as {permission_key:string;payload:string}[];
     for(const item of stored){
       const command=JSON.parse(item.payload) as ContactCommand;
       if(command.status==='confirmed'||command.status==='failed')continue;
       const row=this.contact(ctx,command.input),old=previous?.get(command.input.contactId);
-      if(item.permission_key===(ctx.permissionKey??'')&&row&&(!old||old.ownerUserId===row.ownerUserId&&old.customerId===row.customerId)&&contactCommandAllowed(contactDetailSnapshot(row),command.action,command.input))continue;
+      if(item.permission_key!==currentKey){
+        const allowed=!!row&&(!old||old.ownerUserId===row.ownerUserId&&old.customerId===row.customerId)&&contactCommandAllowed(contactDetailSnapshot(row),command.action,command.input);
+        this.putCommand({...ctx,permissionKey:currentKey},allowed
+          ? {...command,status:'conflict',error:'账号权限已变化，请确认后重试'}
+          : {...command,status:'failed',error:'联系人已移出授权范围或权限已变化',errorCode:row?'FORBIDDEN':'NOT_FOUND',discardable:true});
+        db.prepare('DELETE FROM crm_contact_commands WHERE permission_key=? AND command_id=?').run(item.permission_key,command.id);
+        continue;
+      }
+      if(row&&(!old||old.ownerUserId===row.ownerUserId&&old.customerId===row.customerId)&&contactCommandAllowed(contactDetailSnapshot(row),command.action,command.input))continue;
       this.putCommand({...ctx,permissionKey:item.permission_key},{...command,status:'failed',error:'联系人已移出授权范围或权限已变化',errorCode:row?'FORBIDDEN':'NOT_FOUND',discardable:!command.attempted});
     }
   }
@@ -328,12 +338,12 @@ export class SqliteContactMirrorStore implements ContactMirrorStore {
     }
     const search = query.search.trim().toLowerCase();
     if (search) {
-      conditions.push(`(${SEARCH_FIELDS.map(field => `instr(${searchValue(field)},?)>0`).join(' OR ')})`);
-      parameters.push(...SEARCH_FIELDS.map(() => search));
+      conditions.push(`(${SEARCH_EXPRESSIONS.map(expression => `instr(${expression},?)>0`).join(' OR ')})`);
+      parameters.push(...SEARCH_EXPRESSIONS.map(() => search));
     }
     const where = conditions.length ? ` WHERE ${conditions.join(' AND ')}` : '';
     // A leading wildcard search scans pre-normalized independent fields, never JS callbacks per row.
-    const source = `crm_contact_mirror${search ? ' INDEXED BY crm_contact_mirror_search_page' : ''}`;
+    const source = `crm_contact_mirror${search ? ' INDEXED BY crm_contact_mirror_search_page_v2' : ''}`;
     // Deferred read transactions share one snapshot without preventing WAL writers.
     return db.transaction(() => {
       const total = (db.prepare(`SELECT COUNT(*) AS total FROM ${source}${where}`).get(...parameters) as { total: number }).total;
@@ -354,9 +364,9 @@ export class SqliteContactMirrorStore implements ContactMirrorStore {
     }
     const where = conditions.length ? ` WHERE ${conditions.join(' AND ')}` : '';
     const search = query.search.trim().toLowerCase();
-    const memberSearch = [...SEARCH_FIELDS, 'phone' as const].map(field => `instr(${searchValue(field)},?)>0`).join(' OR ');
+    const memberSearch = [...SEARCH_EXPRESSIONS, `crm_contact_lower(${contactValue('phone')})`].map(expression => `instr(${expression},?)>0`).join(' OR ');
     const key = GROUP_KEY_SQL[query.dimension], label = GROUP_LABEL_SQL[query.dimension];
-    const memberParameters = Array(SEARCH_FIELDS.length + 1).fill(search);
+    const memberParameters = Array(SEARCH_EXPRESSIONS.length + 1).fill(search);
     return db.transaction(() => {
       const rows = db.prepare(`WITH grouped AS (
         SELECT ${key} AS key,${label} AS label,COUNT(*) AS count,

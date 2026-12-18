@@ -15,6 +15,8 @@ const electron = resolve(root, 'node_modules/electron/dist', process.platform ==
 const RELAUNCH_GRACE_MS = 5_000;
 const RELAUNCH_PROBE_INTERVAL_MS = 200;
 const env = { ...process.env, NODE_OPTIONS: '' };
+const remoteDebugPort = String(env.PROSPECTOR_DEV_REMOTE_DEBUG_PORT || '').trim();
+const debugArgs = /^\d{2,5}$/.test(remoteDebugPort) ? [`--remote-debugging-port=${remoteDebugPort}`] : [];
 // Development always uses the local API profile from .env; missing config surfaces a clear error instead of silently using the center model.
 if (env.PROSPECTOR_LOCAL_AI === undefined) env.PROSPECTOR_LOCAL_AI = '1';
 // Development is intentionally pinned to the formal local center. A stale
@@ -49,7 +51,7 @@ if (alreadyRunning) {
     launchEnv.PROSPECTOR_DEV_PROFILE = resolve(root, '.work', 'dev-multi', `window-${instanceSlot}`);
   }
   console.log(`[${new Date().toISOString()}] [INFO] [dev.launcher] 开发多开 profile ${launchEnv.PROSPECTOR_DEV_PROFILE}`);
-  const second = spawn(electron, [root, marker, `--prospector-dev-slot=${instanceSlot}`], { cwd: root, windowsHide: true, stdio: 'inherit', env: launchEnv });
+  const second = spawn(electron, [root, marker, `--prospector-dev-slot=${instanceSlot}`, ...debugArgs], { cwd: root, windowsHide: true, stdio: 'inherit', env: launchEnv });
   await new Promise((accept, reject) => { second.on('error', reject); second.on('exit', code => code === 0 ? accept() : reject(new Error(`唤醒窗口失败 (${code})`))); });
 } else {
   const build = spawn(process.execPath, [resolve(root, 'node_modules/electron-vite/bin/electron-vite.js'), 'build'], { cwd: root, windowsHide: true, stdio: 'inherit', env });
@@ -64,7 +66,14 @@ if (alreadyRunning) {
   // Electron's Windows console writes UTF-8 bytes, while direct stdio inheritance
   // can make the parent shell decode them with the legacy code page. Decode at
   // this process boundary so Chinese logs remain readable in development.
-  const child = spawn(electron, [root, marker, '--prospector-dev-slot=1'], { cwd: root, windowsHide: true, stdio: ['inherit', 'pipe', 'pipe'], env: { ...env, ELECTRON_RENDERER_URL: rendererUrl } });
+  const launchEnv = {
+    ...env,
+    PROSPECTOR_DEV_PROFILE: env.PROSPECTOR_DEV_PROFILE?.trim()
+      || resolve(root, '..', 'ProspectorDevData', 'window-1'),
+    ELECTRON_RENDERER_URL: rendererUrl,
+  };
+  console.log(`[${new Date().toISOString()}] [INFO] [dev.launcher] 开发数据目录 ${launchEnv.PROSPECTOR_DEV_PROFILE}`);
+  const child = spawn(electron, [root, marker, '--prospector-dev-slot=1', ...debugArgs], { cwd: root, windowsHide: true, stdio: ['inherit', 'pipe', 'pipe'], env: launchEnv });
   child.stdout.setEncoding('utf8');
   child.stderr.setEncoding('utf8');
   child.stdout.on('data', chunk => process.stdout.write(chunk));

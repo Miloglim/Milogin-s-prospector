@@ -3,6 +3,7 @@ import { Button, Input, Select, Skeleton, message } from 'antd';
 import { DownOutlined, SearchOutlined, UpOutlined } from '@ant-design/icons';
 import {
   LEAD_SOURCE_CHANNELS,
+  LEAD_SOURCE_LIMITS,
   type TradesparqAnswer,
   type TradesparqCompanyHit,
   type TradesparqCompanyInfo,
@@ -16,7 +17,9 @@ import type {
   Result,
 } from '../../../shared/online-crm';
 import { ONLINE_CHANNELS } from '../../../shared/online-crm';
+import { LeadContactTable } from './LeadContactTable';
 import './leads-query.css';
+import './LeadsFluent.css';
 
 type BuyerAnswer = Extract<TradesparqAnswer, { kind: 'buyerStats' }>;
 type RecordsAnswer = Extract<TradesparqAnswer, { kind: 'companyRecords' }>;
@@ -74,25 +77,6 @@ function number(value: number): string {
 function dateText(value: string): string {
   const text = value.slice(0, 10);
   return text || '—';
-}
-
-function contactRows(info?: TradesparqCompanyInfo): Array<{ key: string; name: string; email: string; phone: string; address: string }> {
-  if (!info) return [];
-  const rows = info.emails.map((email, index) => ({
-    key: `email:${index}:${email}`,
-    name: email.split('@')[0] || '邮箱联系人',
-    email,
-    phone: info.phones[index] ?? info.phones[0] ?? '',
-    address: info.address,
-  }));
-  if (rows.length) return rows;
-  return info.phones.map((phone, index) => ({
-    key: `phone:${index}:${phone}`,
-    name: '公司电话',
-    email: '',
-    phone,
-    address: info.address,
-  }));
 }
 
 function canSearch(product: string, hsCode: string, start: string, end: string): string | null {
@@ -207,21 +191,37 @@ export function LeadQueryPage() {
 
   async function hydrateContacts(comIds: string[]) {
     if (!comIds.length) return;
+    const uniqueIds = [...new Set(comIds)];
     setDetails(current => {
       const next = { ...current };
-      for (const comId of comIds) next[comId] = { ...(next[comId] ?? {}), loading: true };
+      for (const comId of uniqueIds) next[comId] = { ...(next[comId] ?? {}), loading: true, error: undefined };
       return next;
     });
-    const result = await window.api.invoke(LEAD_SOURCE_CHANNELS.TRADESPARQ_SEARCH, { kind: 'companyBatch', comIds }) as Result<TradesparqAnswer>;
-    const loaded = result.ok && result.data.kind === 'companyBatch'
-      ? new Map(result.data.companies.map(company => [company.comId, company]))
-      : new Map<string, TradesparqCompanyInfo>();
-    const statuses = result.ok && result.data.kind === 'companyBatch'
-      ? new Map((result.data.statuses ?? []).map(status => [status.comId, status]))
-      : new Map<string, TradesparqCompanyStatus>();
+    const loaded = new Map<string, TradesparqCompanyInfo>();
+    const statuses = new Map<string, TradesparqCompanyStatus>();
+    const failed = new Set<string>();
+    let loadError = '';
+    for (let index = 0; index < uniqueIds.length; index += LEAD_SOURCE_LIMITS.companyBatchMax) {
+      const chunk = uniqueIds.slice(index, index + LEAD_SOURCE_LIMITS.companyBatchMax);
+      const result = await window.api.invoke(LEAD_SOURCE_CHANNELS.TRADESPARQ_SEARCH, { kind: 'companyBatch', comIds: chunk }) as Result<TradesparqAnswer>;
+      if (!result.ok || result.data.kind !== 'companyBatch') {
+        for (const comId of chunk) failed.add(comId);
+        loadError = result.ok ? '联系方式数据格式异常' : result.error.message;
+        continue;
+      }
+      for (const company of result.data.companies) loaded.set(company.comId, company);
+      for (const status of result.data.statuses ?? []) statuses.set(status.comId, status);
+      for (const comId of result.data.failed ?? []) failed.add(comId);
+    }
     setDetails(current => {
       const next = { ...current };
-      for (const comId of comIds) next[comId] = { ...(next[comId] ?? {}), loading: false, info: loaded.get(comId) ?? next[comId]?.info, status: statuses.get(comId) ?? next[comId]?.status };
+      for (const comId of uniqueIds) next[comId] = {
+        ...(next[comId] ?? {}),
+        loading: false,
+        info: loaded.get(comId) ?? next[comId]?.info,
+        status: statuses.get(comId) ?? next[comId]?.status,
+        error: failed.has(comId) ? loadError || '联系方式读取失败' : undefined,
+      };
       return next;
     });
   }
@@ -272,10 +272,18 @@ export function LeadQueryPage() {
   async function addSelected() {
     if (!selected.length) return;
     let saved = 0;
+    let conflicts = 0;
+    let failed = 0;
     for (const comId of selected) {
       const hit = rows.find(row => row.comId === comId);
       if (!hit) continue;
-      const detail = details[comId];
+      let detail = details[comId];
+      if (!detail?.info) {
+        const result = await window.api.invoke(LEAD_SOURCE_CHANNELS.TRADESPARQ_SEARCH, { kind: 'companyInfo', comId }) as Result<TradesparqAnswer>;
+        if (!result.ok || result.data.kind !== 'companyInfo') { failed += 1; continue; }
+        detail = { ...(detail ?? {}), info: (result.data as InfoAnswer).company };
+        setDetails(current => ({ ...current, [comId]: detail! }));
+      }
       const input: LeadCandidateInput = {
         comId, companyName: hit.name, country: detail?.info?.country || (direction !== 'company' ? destCountry : undefined),
         role: 'buyer', segment: DIRECTIONS[direction].segment,
@@ -285,16 +293,19 @@ export function LeadQueryPage() {
           origCountry: (DIRECTIONS[direction].origin ?? origCountry) || null, destCountry: destCountry || null,
         },
       };
-      const result = await window.api.invoke(ONLINE_CHANNELS.CANDIDATE_ADD, input) as Result<unknown>;
-      if (result.ok) saved += 1;
+      const result = await window.api.invoke(ONLINE_CHANNELS.CANDIDATE_ADD, input) as Result<{ mine?: boolean }>;
+      if (!result.ok) failed += 1;
+      else if (result.data?.mine === false) conflicts += 1;
+      else saved += 1;
     }
-    if (saved) message.success(`已加入候选库 ${saved} 家`);
+    if (failed || conflicts) message.warning(`已加入 ${saved} 家，${conflicts} 家已被他人领取，${failed} 家资料读取失败`);
+    else if (saved) message.success(`已加入候选库 ${saved} 家`);
     else message.warning('加入候选库失败');
     setSelected([]);
   }
 
   return (
-    <section className="lead-query">
+<section className="lead-query leads-fluent">
       <header className="lead-query-bar">
         <Select
           className="lead-query-direction"
@@ -349,7 +360,7 @@ export function LeadQueryPage() {
           <div className="lead-query-table">
             {loading ? <Skeleton active title={false} paragraph={{ rows: 8 }} /> : (
               <table>
-                <thead><tr><th style={{ width: 28 }} /><th>公司</th><th style={{ width: 70 }}>国家</th><th style={{ width: 70 }}>类型</th><th style={{ width: 128 }}>标记</th><th style={{ width: 60 }} className="num">票数</th><th>邮箱</th><th style={{ width: 26 }} /></tr></thead>
+                <thead><tr><th style={{ width: 28 }} /><th>公司</th><th style={{ width: 70 }}>国家</th><th style={{ width: 70 }}>类型</th><th style={{ width: 128 }}>标记</th><th style={{ width: 60 }} className="num">票数</th><th style={{ width: 76 }}>联系人</th><th style={{ width: 26 }} /></tr></thead>
                 <tbody>
                   {rows.length === 0 ? <tr><td colSpan={8} className="lead-query-empty">没有找到公司</td></tr> : null}
                   {rows.map(row => {
@@ -357,7 +368,6 @@ export function LeadQueryPage() {
                     const isOpen = expanded === row.comId;
                     const isSelected = selected.includes(row.comId);
                     const emails = detail?.info?.emails ?? [];
-                    const contacts = contactRows(detail?.info);
                     return (
                       <Fragment key={row.comId}>
                         <tr className={`lead-query-row${isSelected ? ' is-selected' : ''}`} onClick={() => toggleExpand(row.comId)}>
@@ -373,28 +383,14 @@ export function LeadQueryPage() {
                             </div>
                           </td>
                           <td className="num">{row.count || '—'}</td>
-                          <td>{emails.length ? <span className="lead-query-email">{emails[0]}{emails.length > 1 ? ` +${emails.length - 1}` : ''}</span> : <span className="lead-query-muted">{!detail?.info && detail?.loading ? '加载中…' : '暂无公开邮箱'}</span>}</td>
+                          <td>{emails.length || detail?.info?.phones?.length ? <span>{emails.length || detail?.info?.phones?.length} 个</span> : detail?.error ? <span className="lead-query-muted" title={detail.error}>读取失败</span> : <span className="lead-query-muted">{!detail?.info && detail?.loading ? '加载中…' : '暂无'}</span>}</td>
                           <td>{isOpen ? <UpOutlined /> : <DownOutlined />}</td>
                         </tr>
                         {isOpen ? (
                           <tr className="lead-query-expand"><td colSpan={8}>
                             <div className="lead-query-expand-inner">
                               <div className="lead-query-tabs"><span className="on">联系人</span><span>贸易记录 {detail?.records?.length ?? ''}</span></div>
-                              {contacts.length ? (
-                                <table className="lead-query-contact-table">
-                                  <thead><tr><th style={{ width: 120 }}>联系人</th><th>邮箱</th><th style={{ width: 150 }}>电话</th><th style={{ width: 220 }}>地址</th></tr></thead>
-                                  <tbody>
-                                    {contacts.map(contact => (
-                                      <tr key={contact.key}>
-                                        <td>{contact.name}</td>
-                                        <td>{contact.email ? <span className="lead-query-email">{contact.email}</span> : '—'}</td>
-                                        <td>{contact.phone || '—'}</td>
-                                        <td className="lead-query-muted">{contact.address || '—'}</td>
-                                      </tr>
-                                    ))}
-                                  </tbody>
-                                </table>
-                              ) : <div className="lead-query-no-email">{detail?.loading ? '正在读取联系方式…' : '暂无公开邮箱，仍可加入候选库'}</div>}
+                              <LeadContactTable emails={emails} phones={detail?.info?.phones ?? []} address={detail?.info?.address} loading={detail?.loading} />
                               {detail?.records?.length ? (
                                 <div className="lead-query-records">
                                   {detail.records.slice(0, 5).map(record => (

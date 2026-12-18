@@ -78,7 +78,7 @@ export function createAuthService(repo: AuthRepository, passwords: PasswordPort,
       const value=input as Record<string,unknown>;
       if(Object.keys(value).some(key=>key!=="currentPassword"&&key!=="newPassword")
         ||typeof value.currentPassword!=="string"||!value.currentPassword.length||value.currentPassword.length>AUTH_LIMITS.passwordMax
-        ||!isNewAccountPassword(value.newPassword)||value.newPassword===value.currentPassword)return failure('INVALID_INPUT','新密码至少6位，仅允许英文字母和数字，且必须与当前密码不同');
+        ||!isNewAccountPassword(value.newPassword)||value.newPassword===value.currentPassword)return failure('INVALID_INPUT','新密码至少6位，仅允许英文字母、数字或英文符号，且必须与当前密码不同');
       const credential=await repo.credential(identity.data.email);
       if(!credential.ok)return credential;
       if(!credential.data)return accountNotFound();
@@ -117,5 +117,3 @@ export function createAuthService(repo: AuthRepository, passwords: PasswordPort,
   };
 }
 export type AuthService = ReturnType<typeof createAuthService>;
-
-

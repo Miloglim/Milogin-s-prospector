@@ -69,3 +69,21 @@ export function takeDevLetterPreset(): { ids: number[]; note: string; centerRefs
   } catch { /* 坏数据当没有 */ }
   return null;
 }
+
+export const LEAD_PLAN_DRAFT_KEY = "lead-plan-draft-preset";
+export interface LeadPlanDraftPreset { subject: string; body: string; note: string }
+
+export function stashLeadPlanDraft(preset: LeadPlanDraftPreset): void {
+  try { localStorage.setItem(LEAD_PLAN_DRAFT_KEY, JSON.stringify({ ...preset, at: Date.now() })); } catch { /* 存不进去就只带名单 */ }
+}
+
+export function takeLeadPlanDraft(): LeadPlanDraftPreset | null {
+  try {
+    const raw = localStorage.getItem(LEAD_PLAN_DRAFT_KEY);
+    if (!raw) return null;
+    localStorage.removeItem(LEAD_PLAN_DRAFT_KEY);
+    const value = JSON.parse(raw) as { subject?: unknown; body?: unknown; note?: unknown };
+    if (typeof value.subject !== "string" || typeof value.body !== "string" || !value.subject.trim() || !value.body.trim()) return null;
+    return { subject: value.subject, body: value.body, note: typeof value.note === "string" ? value.note : "线索编排 AI 开发信" };
+  } catch { return null; }
+}

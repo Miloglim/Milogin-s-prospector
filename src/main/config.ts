@@ -14,7 +14,6 @@ import { developerProfileRoot } from "./adapters/desktop-local-scope.adapter";
  *  ponytail: app 模块在 Electron 主进程运行时可用，非 Electron 测试环境用 __dirname 兜底 */
 function getAppRoot(): string {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { app } = require("electron");
     const developerRoot = developerProfileRoot(process.env.PROSPECTOR_DEV_PROFILE, app.isPackaged);
     if (developerRoot) return developerRoot;
@@ -34,7 +33,6 @@ export let APP_ROOT = getAppRoot();
 /** 资源根目录 */
 export function getResourcesRoot(): string {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { app } = require("electron");
     return app.isPackaged
       ? path.join((process as unknown as Record<string, string>).resourcesPath || "", "assets")
@@ -113,7 +111,7 @@ export interface RuntimeConfig {
   /** 预设句库自定义主题（key = `${clientType}.${lang}`，如 direct.EN） */
   sentenceSubjects?: Record<string, string>;
   /**
-   * Navigator 用户授权服务地址，无内置默认值；RATES_REMOTE_URL 环境变量优先。
+   * Navigator 用户授权服务地址；RATES_REMOTE_URL > 用户配置 > 安装包 ratesUrl > 默认公网。
    * source 为旧版存量配置，保留读取兼容但不参与选源（公网镜像已废弃）。
    */
   rates?: { source?: "lan" | "remote"; url?: string };
@@ -124,6 +122,21 @@ export interface RuntimeConfig {
 export const DEFAULT_INBOX_RETENTION_MB = 2048;
 export const MIN_INBOX_RETENTION_MB = 256;
 export const MAX_INBOX_RETENTION_MB = 20480;
+export const DEFAULT_NAVIGATOR_ORIGIN = "https://pro-22125.iyunquna.com";
+const LEGACY_NAVIGATOR_ORIGINS = new Set([
+  "http://192.168.190.244:8795",
+  "https://rates-office.47.96.159.26.sslip.io",
+  "https://rates.47.96.159.26.sslip.io",
+]);
+
+function navigatorOrigin(value: unknown): string | null {
+  if (typeof value !== "string" || !value.trim()) return null;
+  try { return new URL(value).origin; } catch { return null; }
+}
+
+export function normalizeNavigatorOrigin(value: string): string {
+  return LEGACY_NAVIGATOR_ORIGINS.has(navigatorOrigin(value) || "") ? DEFAULT_NAVIGATOR_ORIGIN : value;
+}
 
 export const DEFAULT_SCHEDULE: SendSchedule = {
   timeWindowEnabled: false,
@@ -193,13 +206,15 @@ export function loadConfig(): RuntimeConfig {
   const sched = ScheduleSchema.safeParse(raw.schedule);
   const test = TestSchema.safeParse(raw.test);
   const thresholds = normalizeCrmThresholds(raw.crm);
+  const rates = { ...DEFAULT_CONFIG.rates, ...(raw.rates || {}) };
+  if (rates.url) rates.url = normalizeNavigatorOrigin(rates.url);
   return {
     ...DEFAULT_CONFIG,
     ...raw,
     schedule: sched.success ? { ...DEFAULT_SCHEDULE, ...sched.data } : DEFAULT_SCHEDULE,
     test: test.success ? { ...DEFAULT_CONFIG.test, ...test.data } : DEFAULT_CONFIG.test,
     crm: { ...DEFAULT_CONFIG.crm, ...(raw.crm || {}), silentOverdueDays: thresholds.overdueDays, warnDays: thresholds.warnDays, followupDays: { ...DEFAULT_CONFIG.crm.followupDays, ...(raw.crm?.followupDays || {}) } },
-    rates: { ...DEFAULT_CONFIG.rates, ...(raw.rates || {}) },
+    rates,
     inbox: { retentionMaxMb: raw.inbox?.retentionMaxMb ?? DEFAULT_INBOX_RETENTION_MB },
   };
 }

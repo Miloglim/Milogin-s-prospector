@@ -78,6 +78,28 @@ export function migrateAccountPasswords(): void {
   }
 }
 
+/**
+ * 阿里企业邮箱旧域名（*.mxhichina.com）改成官方新域名（*.qiye.aliyun.com）。
+ * 只改写正好等于旧默认值的账号，用户自定义过的服务器地址不动；幂等。
+ */
+export function migrateLegacyMailHosts(): void {
+  const legacy = { imapHost: "imap.mxhichina.com", smtpHost: "smtp.mxhichina.com" };
+  const rows = getDb().select().from(emailAccounts).all();
+  let migrated = 0;
+  for (const r of rows) {
+    const patch: { imapHost?: string; smtpHost?: string } = {};
+    if (r.imapHost === legacy.imapHost) patch.imapHost = DEFAULT_MAIL_SERVERS.imapHost;
+    if (r.smtpHost === legacy.smtpHost) patch.smtpHost = DEFAULT_MAIL_SERVERS.smtpHost;
+    if (!patch.imapHost && !patch.smtpHost) continue;
+    getDb().update(emailAccounts).set(patch).where(eq(emailAccounts.id, r.id)).run();
+    migrated++;
+  }
+  if (migrated > 0) {
+    saveDatabase();
+    Log.info("account.migrate", `${migrated} 个账号邮箱服务器已从旧域名切到阿里官方新域名`);
+  }
+}
+
 // ── 验证器 ──
 
 interface ValidateInput {

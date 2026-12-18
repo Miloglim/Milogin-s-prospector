@@ -1,22 +1,22 @@
-import { createRootRoute, createRoute, createRouter, createHashHistory, Outlet, redirect } from "@tanstack/react-router";
+import { lazy } from "react";
+import { createRootRoute, createRoute, createRouter, createHashHistory, redirect } from "@tanstack/react-router";
 import { AppLayout } from "./components/layout/AppLayout";
-import { AssistantTasksPage } from "./pages/assistant/AssistantTasksPage";
-import { LegacyCustomersPage } from "./pages/customers/LegacyCustomersPage";
-import { InboxList } from "./pages/inbox/InboxList";
-import { RateBoard } from "./pages/rates/RateBoard";
-import { SendCenter } from "./pages/campaigns/SendCenter";
-import { SettingsPage } from "./pages/settings/SettingsPage";
-import { AccountProfilePage } from './pages/settings/AccountProfilePage';
-import { TeamWorkspace } from './pages/team/TeamWorkspace';
-import { PRODUCT_EDITION, productEditionAllowsPath } from './lib/product-edition';
+import { CONTACT_AUTODEV_EDITION, PRODUCT_EDITION, productEditionAllowsPath } from './lib/product-edition';
 import { teamSectionSearch } from '../shared/team-workspace';
-
-import { MessagesPage } from './pages/messages/MessagesPage';
-import { WebsiteBrowserPage } from './pages/leads/WebsiteBrowserPage';
-import { WebsiteDirectoryPage } from './pages/leads/WebsiteDirectoryPage';
-import { LeadQueryPage } from './pages/leads/LeadQueryPage';
-import { LeadPoolPage } from './pages/leads/LeadPoolPage';
-import { LeadCandidatePage } from './pages/leads/LeadCandidatePage';
+const AssistantTasksPage = lazy(() => import("./pages/assistant/AssistantTasksPage").then(m => ({ default: m.AssistantTasksPage })));
+const LegacyCustomersPage = lazy(() => import("./pages/customers/LegacyCustomersPage").then(m => ({ default: m.LegacyCustomersPage })));
+const InboxList = lazy(() => import("./pages/inbox/InboxList").then(m => ({ default: m.InboxList })));
+const RateBoard = lazy(() => import("./pages/rates/RateBoard").then(m => ({ default: m.RateBoard })));
+const SendCenter = lazy(() => import("./pages/campaigns/SendCenter").then(m => ({ default: m.SendCenter })));
+const SettingsPage = lazy(() => import("./pages/settings/SettingsPage").then(m => ({ default: m.SettingsPage })));
+const AccountProfilePage = lazy(() => import('./pages/settings/AccountProfilePage').then(m => ({ default: m.AccountProfilePage })));
+const TeamWorkspace = lazy(() => import('./pages/team/TeamWorkspace').then(m => ({ default: m.TeamWorkspace })));
+const MessagesPage = lazy(() => import('./pages/messages/MessagesPage').then(m => ({ default: m.MessagesPage })));
+const WebsiteBrowserPage = lazy(() => import('./pages/leads/WebsiteBrowserPage').then(m => ({ default: m.WebsiteBrowserPage })));
+const WebsiteDirectoryPage = lazy(() => import('./pages/leads/WebsiteDirectoryPage').then(m => ({ default: m.WebsiteDirectoryPage })));
+const LeadQueryPage = lazy(() => import('./pages/leads/LeadQueryPage').then(m => ({ default: m.LeadQueryPage })));
+const LeadPoolPage = lazy(() => import('./pages/leads/LeadPoolPage').then(m => ({ default: m.LeadPoolPage })));
+const LeadCandidatePage = lazy(() => import('./pages/leads/LeadCandidatePage').then(m => ({ default: m.LeadCandidatePage })));
 
 const rootRoute = createRootRoute({
   component: () => <AppLayout />,
@@ -55,12 +55,6 @@ function TeamRoutePage() {
   const search = teamRoute.useSearch();
   return <TeamWorkspace requestedSection={search.section} />;
 }
-
-const onlineCustomersRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/customers-online",
-  beforeLoad: () => { throw redirect({ to: '/customers' }); },
-});
 
 const inboxRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -118,13 +112,13 @@ const ratesRoute = createRoute({
 const campaignsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/campaigns",
-  component: SendCenter,
+  component: CONTACT_AUTODEV_EDITION ? SendCenter : AssistantTasksPage,
 });
 
 const templatesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/templates",
-  beforeLoad: () => { throw redirect({ to: '/campaigns', search: { tab: 'templates' } }); },
+  beforeLoad: () => { throw redirect({ to: CONTACT_AUTODEV_EDITION ? '/campaigns' : '/assistant', search: { tab: 'templates' } }); },
 });
 
 const settingsRoute = createRoute({
@@ -134,15 +128,12 @@ const settingsRoute = createRoute({
 });
 
 const routeTree = rootRoute.addChildren([
-  createRoute({ getParentRoute: () => rootRoute, path: '/customers-preview', beforeLoad: () => { throw redirect({ to: '/customers' }); } }),
   createRoute({ getParentRoute: () => rootRoute, path: '/messages', component: MessagesPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/account', component: AccountProfilePage }),
-  createRoute({ getParentRoute: () => rootRoute, path: '/online', beforeLoad: () => { throw redirect({ to: '/customers-online' }); } }),
   homeRedirectRoute,
   assistantRoute,
   customersRoute,
   teamRoute,
-  onlineCustomersRoute,
   inboxRoute,
   leadsRoute,
   leadsNavigationRoute,
@@ -171,7 +162,7 @@ export const router = createRouter({ routeTree, history: createHashHistory() });
  *  治的实测问题：发送中心每次从别的页面回来整树重挂 —— 8634+ 行选人表重新初始化、
  *  队列页查询回到 loading 态闪「正在发送」转圈，而真正的发送一直在主进程后台跑着。 */
 export const KEEPALIVE_ROUTE_COMPONENTS: Record<string, React.ComponentType> = {
-  "/campaigns": SendCenter,
+  "/campaigns": CONTACT_AUTODEV_EDITION ? SendCenter : AssistantTasksPage,
 };
 
 declare module "@tanstack/react-router" {

@@ -1,4 +1,5 @@
 import { WEBSITE_BROWSER_EVENT } from "../shared/websites";
+import { ASSISTANT_CHANNELS } from "../shared/assistant";
 
 /** 应用级事件常量 — 主进程→渲染进程推送用（preload 白名单由本常量推导） */
 export const EVENTS = {
@@ -49,6 +50,8 @@ export const EVENTS = {
   TEAM_EVENT_STATE: "team:eventState",
   /** 助理定期巡检结果更新（主进程推全量快照） */
   ASSISTANT_UPDATED: "assistant:updated",
+  /** 点击系统通知后打开对应业务事项 */
+  ASSISTANT_OPEN_TARGET: ASSISTANT_CHANNELS.OPEN_TARGET_EVENT,
   /** 目录网站内嵌浏览器状态快照 */
   WEBSITE_BROWSER_STATE: WEBSITE_BROWSER_EVENT,
   /** 外贸通换公司后按页面内容重新读取到的联系人 */

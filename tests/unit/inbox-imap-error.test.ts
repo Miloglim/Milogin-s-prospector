@@ -99,3 +99,56 @@ describe("IMAP 连接监听", () => {
     expect(h.created[1]).not.toBe(oldClient);
   });
 });
+
+describe("IMAP 空闲周期与断线重连", () => {
+  it("IDLE 周期设在阿里 5 分钟断开上限之内", async () => {
+    await withSharedImapClient(account, "pw", "sync", async () => "ok");
+    const maxIdleTime = h.created[0]!.options.maxIdleTime as number;
+    expect(maxIdleTime).toBe(4 * 60_000);
+    expect(maxIdleTime).toBeLessThan(5 * 60_000);
+  });
+
+  it("连接不可用时换新连接重试一次并返回结果", async () => {
+    let calls = 0;
+    const value = await withSharedImapClient(account, "pw", "interactive", async () => {
+      calls++;
+      if (calls === 1) throw new Error("Connection not available");
+      return "retried";
+    });
+
+    expect(value).toBe("retried");
+    expect(h.created).toHaveLength(2);
+    expect(h.info).toHaveBeenCalledWith("inbox.imap", expect.stringContaining("换新连接重试一次"));
+  });
+
+  it("重试后仍失败只重试一次，第二次错误照常上抛", async () => {
+    let calls = 0;
+    await expect(withSharedImapClient(account, "pw", "interactive", async () => {
+      calls++;
+      throw new Error("Connection not available");
+    })).rejects.toThrow("Connection not available");
+
+    expect(calls).toBe(2);
+    expect(h.created).toHaveLength(2);
+  });
+
+  it("业务错误不触发重连", async () => {
+    let calls = 0;
+    await expect(withSharedImapClient(account, "pw", "interactive", async () => {
+      calls++;
+      throw new Error("Mailbox does not exist");
+    })).rejects.toThrow("Mailbox does not exist");
+
+    expect(calls).toBe(1);
+    expect(h.created).toHaveLength(1);
+  });
+
+  it("isImapConnectionLost 只把连接类错误判为可重连", async () => {
+    const { isImapConnectionLost } = await import("../../src/main/services/inbox-net.service");
+    expect(isImapConnectionLost(new Error("Connection not available"))).toBe(true);
+    expect(isImapConnectionLost(new Error("Socket timeout"))).toBe(true);
+    expect(isImapConnectionLost(new Error("ECONNRESET"))).toBe(true);
+    expect(isImapConnectionLost(new Error("Mailbox does not exist"))).toBe(false);
+    expect(isImapConnectionLost("Command failed")).toBe(false);
+  });
+});

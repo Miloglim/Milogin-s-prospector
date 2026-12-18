@@ -42,6 +42,14 @@ const RATE_UPDATE_MARKERS = [
 const INTERNAL_REQUEST_MARKERS = [
   '请回复', '请确认', '请报价', '请处理', '需要你', '麻烦你', 'please reply', 'please confirm', 'please quote', 'action required',
 ] as const;
+const RATE_REQUEST_MARKERS = [
+  'please advise rate', 'please advise rates', 'please quote', 'kindly quote', 'need the rates', 'need rate',
+  'rate request', 'request for quotation', 'rfq', '询价', '请报价', '麻烦报价', '需要报价',
+] as const;
+const FREIGHT_REQUEST_MARKERS = [
+  'pol', 'pod', 'container', 'cntr', 'freight', 'shipment', '起运港', '目的港', '柜型', '船期',
+] as const;
+const RATE_DEADLINE_MARKERS = ['today', 'asap', 'urgent', 'today working hours', '今天', '今日', '尽快'] as const;
 
 function normalized(value: string | null): string {
   return (value ?? '').trim().toLocaleLowerCase();
@@ -130,6 +138,18 @@ export function classifyInboxByRule(input: InboxRuleInput): InboxRuleResult | nu
   }
   if (senderMatches(sender, RECRUITMENT_SENDERS) && hasMarker(text, RECRUITMENT_MARKERS)) {
     return rule(input, 'recruitment', { summary: input.subject || '招聘或候选人邮件' });
+  }
+  if (hasMarker(text, RATE_REQUEST_MARKERS)
+    && (hasMarker(text, FREIGHT_REQUEST_MARKERS) || input.subject?.trim().toLocaleLowerCase().includes('rfq'))) {
+    const deadline = hasMarker(text, RATE_DEADLINE_MARKERS);
+    return rule(input, 'quote_request', {
+      priority: 'important',
+      requiresAction: true,
+      summary: input.subject?.trim() || '客户发来运价询价',
+      nextAction: '核对起运港、目的港、柜型和货量后查询运价',
+      dueHint: deadline ? '邮件要求今日处理' : null,
+      confidence: 0.95,
+    });
   }
   return null;
 }

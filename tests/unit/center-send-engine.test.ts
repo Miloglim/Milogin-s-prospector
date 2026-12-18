@@ -57,6 +57,7 @@ CREATE TABLE send_queue (
   account_id integer NOT NULL, account_email text,
   subject text, tpl_body text, contact_vars text,
   send_mode text DEFAULT 'bcc' NOT NULL,
+  mode text DEFAULT 'live' NOT NULL,
   status text DEFAULT 'pending' NOT NULL, error text, error_kind text, sent_at text,
   tpl_name text, country text, language text, cc text,
   created_at text DEFAULT CURRENT_TIMESTAMP NOT NULL
@@ -78,7 +79,7 @@ async function restartWith(opts: {
   h.db = drizzle(raw, { schema });
   h.cfg = {
     fromName: "Sandbox", schedule: { timeWindowEnabled: true, startHour: 9, endHour: 8, groupSize: 20, groupDelayMinSeconds: 0, groupDelayMaxSeconds: 0 },
-    test: { email: "self@test.local", company: "Test Co", enabled: true, dryRun: true },
+    test: { email: "self@test.local", company: "Test Co", enabled: true, dryRun: false },
     crm: { followupDays: {}, todoAdvanceDays: 2, autoArchiveDays: 30 },
     sendQuota: { dailyLimit: 0, firstSendAt: null, sentToday: 0 },
     runningBatch: opts.runningBatch ?? null,
@@ -88,6 +89,7 @@ async function restartWith(opts: {
   for (const r of opts.rows) {
     db.insert(schema.sendQueue).values({
       id: r.id, batchId: "batch-ab12cd34",
+      mode: "live",
       recipients: JSON.stringify([{ contactId: 1, email: "a@b.c", name: "A" }]),
       accountId: 1, status: r.status, createdAt: new Date().toISOString(),
     }).run();
@@ -133,7 +135,7 @@ describe('explicit center sending identity', () => {
     vi.useFakeTimers(); try { S.resumeQueue(); await settle(); expect(smtp).toHaveBeenCalledOnce(); expect(port.record).not.toHaveBeenCalled(); expect(h.db.select().from(schema.sendQueue).all()[0]?.status).toBe('failed'); }
     finally { S.cancelSend(); await settle(); vi.useRealTimers(); }
   });
-  it('records only actually accepted center BCC recipients and keeps the group sent without resending the rejected subset', async () => {
+  it('records only accepted center BCC recipients and requeues the rejected subset', async () => {
     await restartWith({ rows: [{ id: 'partial', status: 'pending' }] }); markCenter();
     h.db.update(schema.sendQueue).set({ recipients: JSON.stringify([{ contactId: 1, email: centerRow.email, name: 'One', centerReference: ref }, { contactId: 2, email: 'rejected@example.test', name: 'Two', centerReference: { contactId: 2, customerId: 'customer-two' } }]) }).run();
     (h.cfg.test as { dryRun: boolean }).dryRun = false; const port = await centerPort();
@@ -141,8 +143,10 @@ describe('explicit center sending identity', () => {
     vi.useFakeTimers(); try {
       S.resumeQueue(); await settle(); expect(smtp).toHaveBeenCalledOnce();
       expect(port.record).toHaveBeenCalledWith(expect.objectContaining({ recipients: [expect.objectContaining({ centerReference: ref })], advanceSendStage: true }));
-      expect(h.db.select().from(schema.sendQueue).all()[0]).toMatchObject({ status: 'sent', error: expect.stringContaining('1/2') });
-      expect(S.resumeQueue()).toMatchObject({ success: false });
+      const rows = h.db.select().from(schema.sendQueue).all();
+      expect(rows.find(row => row.id === 'partial')).toMatchObject({ status: 'sent', error: expect.stringContaining('1/2'), recipients: expect.not.stringContaining('rejected@example.test') });
+      expect(rows.find(row => row.id !== 'partial')).toMatchObject({ status: 'pending', recipients: expect.stringContaining('rejected@example.test') });
+      expect(S.getQueueItems().data).toEqual(expect.arrayContaining([expect.objectContaining({ status: 'pending', recipients: [expect.objectContaining({ email: 'rejected@example.test' })] })]));
     } finally { S.cancelSend(); await settle(); vi.useRealTimers(); }
   });
   it('does not record a quick recipient rejected while only its CC was accepted', async () => {
@@ -236,6 +240,7 @@ describe('explicit center sending identity', () => {
   });
   it('quick center dry-run records no confirmed receipt', async () => {
     await restartWith({ rows: [] }); const port = await centerPort(); const smtp = vi.fn(); S.setSendBccFn(smtp);
+    (h.cfg.test as { dryRun: boolean }).dryRun = true;
     expect(await S.sendTestMessage({ to: 'center@example.test', accountId: 1, centerReference: ref })).toMatchObject({ success: true });
     expect(smtp).not.toHaveBeenCalled(); expect(port.record).not.toHaveBeenCalled();
   });

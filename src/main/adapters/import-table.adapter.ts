@@ -1,7 +1,6 @@
 import * as XLSX from 'xlsx';
 import { failure, success } from '../../../server/core/crm';
 import { ONLINE_LIMITS, type ImportPreview, type Result } from '../../shared/online-crm';
-import { WORKBOOK_LIMITS, type ImportSheetPreview } from '../../../server/core/customer-import';
 
 const UTF16_LE_BOM = 0xFEFF;
 const UTF16_BE_BOM = 0xFFFE;
@@ -85,36 +84,6 @@ function csvText(bytes: Uint8Array): string {
   if (bom === UTF16_LE_BOM || bom === UTF16_BE_BOM) return new TextDecoder(bom === UTF16_LE_BOM ? 'utf-16le' : 'utf-16be', { fatal: true }).decode(bytes);
   try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
   catch { /* Legacy Excel CSV may use GBK/GB18030; strict fallback never inserts replacement characters. */ return new TextDecoder('gb18030', { fatal: true }).decode(bytes); }
-}
-/** Each worksheet validates independently; irrelevant sheets never block choosing a valid sheet. */
-export function parseWorkbookImport(bytes: Uint8Array, fileName: string): Result<ImportPreview> {
-  try {
-    const csv = /\.csv$/i.test(fileName);
-    const workbook = XLSX.read(csv ? csvText(bytes) : bytes, { type: csv ? 'string' : 'buffer', sheetRows: WORKBOOK_LIMITS.entityRows + PREVIEW_EXTRA_ROWS, raw: csv });
-    if (!workbook.SheetNames.length) return failure('INVALID_INPUT', '文件没有可读取的工作表');
-    if (workbook.SheetNames.length > WORKBOOK_LIMITS.sheets) return failure('PAYLOAD_TOO_LARGE', '工作表超过20张限制');
-    const sheets: ImportSheetPreview[] = workbook.SheetNames.map(sheetName => {
-      const result: ImportSheetPreview = { sheetName, headers: [], rows: [], rowNumbers: [] };
-      const sheet = workbook.Sheets[sheetName];
-      if (!sheet) return { ...result, error: '工作表无法读取' };
-      const parsed = sparseSheetRows(sheet);
-      if (!parsed) return { ...result, error: '工作表没有数据' };
-      if (parsed.columnCount > WORKBOOK_LIMITS.columns) return { ...result, error: '工作表超过100列限制' };
-      result.headers = parsed.headers;
-      if (new Set(result.headers.map(header => header.toLowerCase())).size !== result.headers.length) {
-        result.error = '表头存在重复列名，请修正工作表'; return result;
-      }
-      if (parsed.hasUnheadedDataColumn) {
-        result.error = '部分数据列没有表头'; return result;
-      }
-      result.rows = parsed.rows; result.rowNumbers = parsed.rowNumbers;
-      if (result.rows.length > WORKBOOK_LIMITS.entityRows || sheet['!fullref'] && sheet['!fullref'] !== sheet['!ref']) result.error = '工作表超过10000行限制，预览已截断，不可导入';
-      else if (!result.rows.length) result.error = '工作表只有表头，没有数据记录';
-      return result;
-    });
-    const first = sheets[0]!;
-    return success({ fileName, headers: first.headers, rows: first.rows, rowNumbers: first.rowNumbers, sheets });
-  } catch { /* Encoding and corrupt workbook failures are returned visibly; source bytes are never changed. */ return failure('INVALID_INPUT', '文件编码或表格格式无效，请使用 UTF-8 CSV 或 XLSX'); }
 }
 /** Pure buffer parsing, shared by the desktop preview adapter and file regression tests. */
 export function parseImportTable(bytes: Uint8Array, fileName: string): Result<ImportPreview> {

@@ -6,7 +6,6 @@ type LogLevel = "debug" | "info" | "warn" | "error";
 // 日志文件路径（打包→userData/logs，开发→项目根/logs；非 Electron 环境返回 null 不写文件）
 function resolveLogFile(): string | null {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { app } = require("electron");
     const profile = !app.isPackaged && process.env.PROSPECTOR_DEV_PROFILE;
     const root = app.isPackaged ? app.getPath("userData") : profile && path.isAbsolute(profile) ? path.resolve(profile) : path.resolve(__dirname, "..", "..");

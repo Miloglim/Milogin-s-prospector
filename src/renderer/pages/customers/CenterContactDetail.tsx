@@ -397,7 +397,7 @@ function CenterContactDetailContent({ reference, open, onClose, variant = 'drawe
   const changed = (next: Detail) => { qc.setQueryData(key, { ok: true, data: next }); void qc.invalidateQueries({ queryKey: ['center-contacts'] }); void qc.invalidateQueries({ queryKey: ['center-assignment'] }); void qc.invalidateQueries({ queryKey: ['contacts', 'match'] }); void qc.invalidateQueries({ queryKey: ['inbox'] }); void qc.invalidateQueries({ queryKey: ['dashboard'] }); void qc.invalidateQueries({ queryKey: ['search'] }); void qc.invalidateQueries({ queryKey: ['center-company-detail'] }); };
   function remove() {
     if(!hasCurrentAccess()||!reference||busy||status==='offline')return;
-    if(isPermissionDenied(detail?.canDelete)){message.error('该联系人当前不可删除：可能已分配或权限已变化');return;}
+    if(isPermissionDenied(detail?.canDelete)){message.error({key:'contact-delete-denied',content:'分配线索的接收人不能删除，需要来源管理员处理；如果权限刚变化，请刷新后重试'});return;}
     void confirmRemove();
   }
   async function confirmRemove() {

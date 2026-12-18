@@ -12,6 +12,7 @@ export function createTaskHandler(service:TaskService):BrowserHandler { return a
     if(mine!==null&&mine!=='true'&&mine!=='false'){send(response,failure('INVALID_INPUT','任务列表参数无效'));return;}
     send(response,await service.list(token,{limit:Number(url.searchParams.get('limit')??TASK_LIMITS.page),offset:Number(url.searchParams.get('offset')??0),...(mine===null?{}:{mine:mine==='true'}),...(url.searchParams.has('customerId')?{customerId:url.searchParams.get('customerId')!}:{}),...(url.searchParams.has('status')?{status:url.searchParams.get('status') as TaskStatus}:{})}));return;
   }
+  if(request.method==='GET' && url.pathname===TASK_ROUTES.openCustomers){send(response,await service.openCustomerIds(token));return;}
   const parts=url.pathname.slice(TASK_ROUTES.tasks.length+1).split('/');
   if(request.method==='GET' && url.pathname.startsWith(`${TASK_ROUTES.tasks}/`) && parts.length===1){send(response,await service.detail(token,parts[0]!));return;}
   if(request.method==='POST') {

@@ -16,6 +16,7 @@ it('reads the selected account body path rather than the anonymous path captured
   const root=mkdtempSync(join(tmpdir(),'prospector-body-scope-'));roots.push(root);
   const anonymous=join(root,'anonymous','data'),account=join(root,'account','data');
   for(const dir of [anonymous,account])mkdirSync(join(dir,'bodies'),{recursive:true});
+  for(const dir of [anonymous,account])writeFileSync(join(dir,'bodies','.version'),'2');
   writeFileSync(join(anonymous,'bodies','1.html'),'anonymous history');
   writeFileSync(join(account,'bodies','1.html'),'selected account body');
   state.dbPath=join(anonymous,'prospector.db');

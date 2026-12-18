@@ -221,9 +221,7 @@ export async function execEmailSummarize(ctx: ToolCtx, args: z.infer<typeof emai
   }
   // 正文：全文本（懒加载含 IMAP 拉取）→ 去标签压成纯文本，避免 HTML 噪声进模型
   const bodyR = await getBody(args.messageId);
-  const text = (bodyR.success ? bodyR.data : (row.bodyPreview || ""))
-    .replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 2500);
+  const text = htmlToText(bodyR.success ? bodyR.data : (row.bodyPreview || "")).slice(0, 2500);
   const contact = row.matchedContactId
     ? getDb().select({ id: contacts.id, firstName: contacts.firstName, lastName: contacts.lastName, companyId: contacts.companyId })
         .from(contacts).where(eq(contacts.id, row.matchedContactId)).get()

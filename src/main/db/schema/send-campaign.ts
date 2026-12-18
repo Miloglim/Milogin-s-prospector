@@ -26,6 +26,8 @@ export const sendCampaigns = sqliteTable("send_campaigns", {
   scheduleJson:   text("schedule_json"),
   /** 发送方式：individual=每个联系人单独一封（收件人走 To，像人工手发，默认）/ bcc=同公司合并一封（BCC 互不可见） */
   sendMode:       text("send_mode").notNull().default("individual"),
+  /** live=真实任务 / test=测试模式任务；两种账本互不展示、互不推进 */
+  mode:           text("mode").notNull().default("live"),
   createdAt:      text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   updatedAt:      text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });

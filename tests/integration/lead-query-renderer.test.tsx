@@ -80,7 +80,8 @@ describe('lead query renderer', () => {
     expect(host.textContent).toContain('ABSEN INC');
     expect(host.textContent).toContain('ACUITY BRANDS');
     expect(host.textContent).toContain('海外代理');
-    expect(host.textContent).toContain('sales@absen.com');
+    expect(host.textContent).not.toContain('sales@absen.com');
+    expect(host.textContent).toContain('2 个');
     expect(host.textContent).toContain('重复 2');
     const batch = calls.find(call => (call.payload as { kind?: string } | undefined)?.kind === 'companyBatch')?.payload as { comIds?: string[] };
     expect(batch.comIds).toEqual(['707cfcee92e933cfa77f698574eff2a4', 'ffecc740e0833720b19808483baae4fc']);
@@ -106,5 +107,31 @@ describe('lead query renderer', () => {
     const add = calls.find(call => call.channel === ONLINE_CHANNELS.CANDIDATE_ADD)?.payload as { comId?: string; companyName?: string; segment?: string; tradeSummary?: Record<string, unknown> };
     expect(add).toMatchObject({ comId: '707cfcee92e933cfa77f698574eff2a4', companyName: 'ABSEN INC', segment: 'overseas-agent' });
     expect(add.tradeSummary).toMatchObject({ origCountry: 'CN', destCountry: 'US' });
+  });
+
+  it('hydrates a full result page in platform-sized company batches', async () => {
+    const ids = Array.from({ length: 11 }, (_, index) => `${String(index + 1).padStart(32, '0')}`);
+    invoke.mockImplementation(async (channel: string, payload?: unknown) => {
+      calls.push({ channel, payload });
+      if (channel !== LEAD_SOURCE_CHANNELS.TRADESPARQ_SEARCH) return { ok: true, data: null };
+      const query = payload as { kind?: string; comIds?: string[] };
+      if (query.kind === 'dictionaries') return { ok: true, data: { kind: 'dictionaries', dictionaries: { countries: [{ key: 'US', label: '美国' }], dataSources: [{ key: 'USIB', label: '美国进口' }], incoterms: [], transTypes: [] }, cached: false, fetchedAt: '' } } satisfies Result<TradesparqAnswer>;
+      if (query.kind === 'buyerStats') return { ok: true, data: { kind: 'buyerStats', hits: 11, items: ids.map((comId, index) => ({ comId, name: `COMPANY ${index + 1}`, count: index + 1 })), page: 1, pageSize: 20, cached: false, fetchedAt: '' } } satisfies Result<TradesparqAnswer>;
+      if (query.kind === 'companyBatch') {
+        const comIds = query.comIds ?? [];
+        return { ok: true, data: { kind: 'companyBatch', companies: comIds.map(comId => ({ comId, name: comId, emails: [`${comId.slice(-2)}@example.test`], phones: [], address: '', country: 'UNITED STATES', city: [], postalCode: [] })), statuses: comIds.map(comId => ({ comId, inCrm: false, inCandidates: false, duplicateCount: 0 })), failed: [], cached: false, fetchedAt: '' } } satisfies Result<TradesparqAnswer>;
+      }
+      return { ok: true, data: null };
+    });
+
+    await setInput('产品词', 'led');
+    await click(button(host, '搜索'));
+    await flush();
+
+    const batches = calls.filter(call => (call.payload as { kind?: string } | undefined)?.kind === 'companyBatch').map(call => (call.payload as { comIds: string[] }).comIds);
+    expect(batches.map(batch => batch.length)).toEqual([10, 1]);
+    expect(batches.flat()).toEqual(ids);
+    expect(host.textContent).toContain('11 家公司');
+    expect(host.textContent).not.toContain('读取失败');
   });
 });

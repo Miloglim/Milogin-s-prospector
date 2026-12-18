@@ -614,7 +614,7 @@ export async function importContacts(params: {
       delete fields.companyDomain;
 
       // 备注 / 退信原因 → extra JSON
-      let extra: Record<string, unknown> = {};
+      const extra: Record<string, unknown> = {};
       if (fields.extraNote) {
         extra.note = fields.extraNote;
         delete fields.extraNote;

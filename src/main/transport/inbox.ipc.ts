@@ -1,6 +1,6 @@
 import { ipcMain, BrowserWindow } from "electron";
 import { randomUUID } from "node:crypto";
-import { INBOX_EVENTS, type InboxConversationStateBatchRequest, type InboxFolderConfirmRequest, type InboxFolderSuggestionRequest, type InboxHistoryRequest, type InboxLabelDeleteRequest, type InboxLabelSaveRequest, type InboxListRequest, type InboxMessageLabelsRequest, type InboxMessagesLabelsBatchRequest, type InboxMessagesPinBatchRequest, type InboxPinMessageRequest, type InboxQuoteRequeryRequest, type InboxQuoteSelectRequest, type InboxReadStateRequest, type InboxReplyRequest, type InboxTodoBatchRequest, type InboxTodoStateRequest } from "../../shared/inbox";
+import { INBOX_EVENTS, type InboxConversationStateBatchRequest, type InboxFolderConfirmRequest, type InboxFolderSuggestionRequest, type InboxHistoryRequest, type InboxLabelDeleteRequest, type InboxLabelSaveRequest, type InboxListRequest, type InboxMessageLabelsRequest, type InboxMessagesLabelsBatchRequest, type InboxMessagesPinBatchRequest, type InboxPinMessageRequest, type InboxQuoteFollowupRequest, type InboxQuoteRequeryRequest, type InboxQuoteSelectRequest, type InboxReadStateRequest, type InboxReplyRequest, type InboxTodoBatchRequest, type InboxTodoStateRequest } from "../../shared/inbox";
 import { IPC } from "../contract";
 import * as InboxService from "../services/inbox.service";
 import { todayMailBrief } from "../services/mail-brief.service";
@@ -14,6 +14,7 @@ import { Log } from "../logger";
 import { replyAttachments } from "../core/reply-attachments";
 import { wakeAssistant } from "../services/assistant-bus";
 import { currentMailAiMode } from "../core/inbox-ai-mode";
+import { saveInboxQuoteFollowup } from '../core/inquiry-quote-storage';
 import {
   isPop3Port,
   doFetch,
@@ -36,18 +37,18 @@ function createRendererPush() {
 let inboxAnalysis: InboxAnalysisService | null = null;
 let inquiryQuote: InquiryQuoteService | null = null;
 let inboxAnalysisNotifyTimer: ReturnType<typeof setTimeout> | null = null;
-let lastFailedAnalysisRetryAt = 0;
-const FAILED_ANALYSIS_RETRY_INTERVAL_MS = 60_000;
 
 export function registerInboxIPC(networkAllowed: () => boolean = () => true) {
   const pushToRenderer = createRendererPush();
   InboxService.setInboxNetworkAllowed(networkAllowed);
   InboxService.setImapFetchFn(doFetch);
   InboxService.setImapFetchBodyFn(fetchBody);
+  InboxService.setInboxBodyRecoveredFn(messageId => { inboxAnalysis?.retry(messageId); });
   InboxService.setInboxPushFn(pushToRenderer);
   InboxService.setPostFetchAdapters({ isPop3Port, backfillBounceDeep, detectSent });
   inboxAnalysis?.stop();
   inboxAnalysis = createInboxAnalysisService({
+    loadBodyText: messageId => InboxService.readBodyTextForAnalysis(messageId),
     onUpdated: messageId => {
       // Mock/off development modes must not trigger real model work (quote drafting or reminders).
       if (currentMailAiMode() === 'live') {
@@ -150,13 +151,10 @@ export function registerInboxIPC(networkAllowed: () => boolean = () => true) {
   ipcMain.handle(IPC.INBOX.PIN_MESSAGE_BATCH, async (_e, input: InboxMessagesPinBatchRequest) => InboxService.setInboxMessagesPinnedBatch(input));
   ipcMain.handle(IPC.INBOX.TODO_STATE, async (_e, input: InboxTodoStateRequest) => InboxService.setInboxTodoState(input));
   ipcMain.handle(IPC.INBOX.TODO_STATE_BATCH, async (_e, input: InboxTodoBatchRequest) => InboxService.setInboxTodoStateBatch(input));
+  ipcMain.handle(IPC.INBOX.TASK_REF, async (_e, messageId: number) => InboxService.getInboxTaskRef(messageId));
   ipcMain.handle(IPC.INBOX.CONVERSATION_STATE_BATCH, async (_e, input: InboxConversationStateBatchRequest) => InboxService.setInboxConversationStateBatch(input));
   ipcMain.handle(IPC.INBOX.ANALYSIS_STATUS, () => {
     const status = inboxAnalysis?.status() ?? { enabled: false, pending: 0, ready: 0, failed: 0 };
-    if (inboxAnalysis && status.enabled && status.failed > 0 && Date.now() - lastFailedAnalysisRetryAt >= FAILED_ANALYSIS_RETRY_INTERVAL_MS) {
-      lastFailedAnalysisRetryAt = Date.now();
-      setTimeout(() => { try { inboxAnalysis?.enqueueRecent(); } catch (error) { Log.warn('inbox.analysis', `失败分析自动重试入队失败: ${error instanceof Error ? error.message : String(error)}`); } }, 0);
-    }
     return okResult(status);
   });
   ipcMain.handle(IPC.INBOX.ANALYSIS_RUN, async (_e, messageId?: number) => {
@@ -185,6 +183,15 @@ export function registerInboxIPC(networkAllowed: () => boolean = () => true) {
     if (!inquiryQuote || !Number.isSafeInteger(messageId) || messageId <= 0) return failResult('报价起草参数无效');
     return inquiryQuote.draft(messageId);
   });
+  ipcMain.handle(IPC.INBOX.QUOTE_FOLLOWUP, async (_e, input:InboxQuoteFollowupRequest) => {
+    if (!Number.isSafeInteger(input?.messageId) || input.messageId <= 0) return failResult('邮件 ID 无效');
+    const title=typeof input.title==='string'?input.title.trim():'';
+    const dueAt=typeof input.dueAt==='string'?input.dueAt.trim():'';
+    const operationKey=typeof input.operationKey==='string'?input.operationKey.trim():'';
+    if(!title||title.length>500||!operationKey||operationKey.length>128||!dueAt||!Number.isFinite(Date.parse(dueAt)))return failResult('跟进参数无效');
+    try{return okResult(saveInboxQuoteFollowup({messageId:input.messageId,title,dueAt,operationKey}));}
+    catch(error){Log.warn('inbox.quoteFollowup',`本地报价跟进保存失败: ${error instanceof Error?error.message:String(error)}`);return failResult('本地报价跟进保存失败');}
+  });
 
   // 首页「今日邮箱概览」：只读快照，不抓取、不改已读状态（docs/home-cards-spec.md §5）
   ipcMain.handle(IPC.INBOX.TODAY_BRIEF, () => todayMailBrief());
@@ -193,6 +200,10 @@ export function registerInboxIPC(networkAllowed: () => boolean = () => true) {
 export function startInboxAnalysis(): void {
   try { inboxAnalysis?.enqueueRecent(); }
   catch (error) { Log.warn('inbox.analysis', `启动回填失败: ${error instanceof Error ? error.message : String(error)}`); }
+  try {
+    const queued = inquiryQuote?.backfillRecent(5) ?? 0;
+    if (queued) Log.info('quote.backfill', `补建缺少的询价卡 ${queued} 封`);
+  } catch (error) { Log.warn('quote.backfill', `启动询价卡补建失败: ${error instanceof Error ? error.message : String(error)}`); }
 }
 
 export function cleanupInboxIPC() {

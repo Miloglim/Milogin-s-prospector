@@ -5,6 +5,8 @@ import { readTestDatabaseConfig } from '../../server/adapters/postgres/config';
 import { PostgresLeadRepository } from '../../server/adapters/postgres/lead-repository';
 import { PostgresCustomerStatusRepository, recordCustomerStatusEventIn } from '../../server/adapters/postgres/customer-status-repository';
 import { PostgresSalesCaseRepository, applyDealWonProposalIn } from '../../server/adapters/postgres/sales-case-repository';
+import { PostgresContactMailAnalysisRepository } from '../../server/adapters/postgres/contact-mail-analysis-repository';
+import { PostgresNotificationRepository } from '../../server/adapters/postgres/notification-repository';
 import { capabilitiesFor } from '../../server/core/admin';
 import { tokenAdapter } from '../../server/adapters/password';
 import type { Result } from '../../server/core/crm';
@@ -26,8 +28,12 @@ describe.runIf(process.env.PROSPECTOR_PG_INTEGRATION === '1')('customer status e
       const repo = new PostgresLeadRepository(facade, { write: () => {} });
       const statusRepo = new PostgresCustomerStatusRepository(facade, { write: () => {} });
       const salesCases = new PostgresSalesCaseRepository(facade, { write: () => {} });
+      const analyses = new PostgresContactMailAnalysisRepository(facade, { write: () => {} });
+      const notifications = new PostgresNotificationRepository(facade, { write: () => {} });
       unwrap(await repo.migrate());
       unwrap(await salesCases.migrate());
+      unwrap(await analyses.migrate());
+      unwrap(await notifications.migrate());
       expect((await client.query("SELECT count(*)::int AS n FROM crm_schema_migrations WHERE version='083-customer-status-events'")).rows[0].n).toBe(1);
 
       const userId = randomUUID(), token = randomBytes(32).toString('base64url'), hash = tokenAdapter.hash(token);
@@ -79,6 +85,38 @@ describe.runIf(process.env.PROSPECTOR_PG_INTEGRATION === '1')('customer status e
       expect((await client.query('SELECT status,source,signal FROM crm_customer_status_events WHERE customer_id=$1 ORDER BY event_id DESC LIMIT 1', [mail.customerId])).rows[0]).toMatchObject({ status: 'won_pending', source: 'ai', signal: 'deal_won' });
       unwrap(await salesCases.actProposal(hash, aiCaseId, applied.proposalId, 'cancel'));
       expect((await client.query('SELECT status,source,signal FROM crm_customer_status_events WHERE customer_id=$1 ORDER BY event_id DESC LIMIT 1', [mail.customerId])).rows[0]).toMatchObject({ status: 'replied', source: 'human', signal: 'correction' });
+
+      const analyzed = await fixture('status-ai-analysis');
+      const messageKey = `<${randomUUID()}>`, analysisOccurredAt = new Date().toISOString();
+      const receipt = unwrap(await repo.recordContactMailEvent(hash, { ...analyzed, eventKey: randomUUID(), mailboxKey: 'inbox', messageKey, kind: 'replied', direction: 'inbound', occurredAt: analysisOccurredAt, subject: 'Signed contract', preview: 'Contract signed. Booking number COSU12345678.', fromEmail: analyzed.email, toEmails: ['owner@example.invalid'], ccEmails: [] }));
+      unwrap(await analyses.submitAI(hash, {
+        contactId: analyzed.contactId,
+        customerId: analyzed.customerId,
+        mailboxKey: 'inbox',
+        messageKey,
+        contentHash: receipt.event.contentHash,
+        inputSequence: Date.parse(analysisOccurredAt) + 1,
+        idempotencyKey: randomUUID(),
+        result: {
+          classification: 'replied',
+          relevance: 'customer_business',
+          summary: '客户已签署合同并确认订舱号',
+          signals: [{ code: 'contract_signed', label: '合同已签署', confidence: 0.98, evidence: 'Contract signed. Booking number COSU12345678.' }],
+          actionability: { requiresAction: true, nextAction: '核对成交信息；不符合请取消记录', priority: 'important', dueHint: '24 小时内' },
+          confidence: 0.98,
+          evidence: ['Contract signed. Booking number COSU12345678.'],
+          analyzerVersion: 'ai-deal-won-e2e',
+        },
+      }));
+      const aiProposal = (await client.query("SELECT proposal.proposal_id AS \"proposalId\",proposal.case_id AS \"caseId\",proposal.status FROM crm_ai_proposals proposal JOIN crm_sales_cases sales_case ON sales_case.case_id=proposal.case_id WHERE sales_case.customer_id=$1 AND proposal.proposal_type='deal_won' ORDER BY proposal.created_at DESC LIMIT 1", [analyzed.customerId])).rows[0];
+      expect(aiProposal.status).toBe('applied_pending_confirmation');
+      expect((await client.query('SELECT state FROM crm_sales_cases WHERE customer_id=$1 ORDER BY updated_at DESC LIMIT 1', [analyzed.customerId])).rows[0].state).toBe('won');
+      expect((await client.query('SELECT status,source,signal FROM crm_customer_status_events WHERE customer_id=$1 ORDER BY event_id DESC LIMIT 1', [analyzed.customerId])).rows[0]).toMatchObject({ status: 'won_pending', source: 'ai', signal: 'deal_won' });
+      expect(unwrap(await salesCases.actProposal(hash, String(aiProposal.caseId), String(aiProposal.proposalId), 'accept'))).toMatchObject({ status: 'accepted' });
+      expect((await client.query('SELECT status,source,signal FROM crm_customer_status_events WHERE customer_id=$1 ORDER BY event_id DESC LIMIT 1', [analyzed.customerId])).rows[0]).toMatchObject({ status: 'won', source: 'human', signal: 'deal_won' });
+      unwrap(await notifications.dispatch());
+      const feed = unwrap(await notifications.feed(hash, { deviceId: 'deal-accept-feed', after: '0', limit: 100 }));
+      expect(feed.items.find(item => item.eventType === 'crm.ai.deal_won' && item.proposalId === aiProposal.proposalId)).toMatchObject({ proposalStatus: 'accepted' });
       const beforeBounce = (await client.query('SELECT count(*)::int AS n FROM crm_customer_status_events WHERE customer_id=$1', [mail.customerId])).rows[0].n;
       unwrap(await repo.recordContactMailEvent(hash, { ...mail, eventKey: randomUUID(), mailboxKey: 'inbox', messageKey: `<${randomUUID()}>`, kind: 'bounced', direction: 'inbound', occurredAt: new Date(Date.now() + 1000).toISOString(), subject: 'Delivery failure', preview: 'Mailbox unavailable', fromEmail: 'mailer-daemon@example.invalid', toEmails: [mail.email], ccEmails: [] }));
       expect((await client.query('SELECT count(*)::int AS n FROM crm_customer_status_events WHERE customer_id=$1', [mail.customerId])).rows[0].n).toBe(beforeBounce);

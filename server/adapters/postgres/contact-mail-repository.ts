@@ -74,7 +74,7 @@ export async function recordContactMailEventIn(client: PoolClient, actor: LeadAc
     activityId = (await client.query('INSERT INTO crm_shared_activities(customer_id,interaction_id,actor_id,note,method,occurred_at,recorded_at,created_at,contact_id,contact_status) VALUES($1,NULL,$2,$3,\'email\',$4,$5,$5,$6,$7) RETURNING id::text', [input.customerId, actor.userId, input.subject || input.preview, occurred, recorded, input.contactId, touch])).rows[0].id;
     // A backfill may add evidence without replacing newer manual or mail contact status.
     // A later bounce on a follow-up email is not evidence that the customer was never reached.
-    const preservesTouch = touch === 'bounced' && ['contacted','replied','autoreply'].includes(contact.touchStatus)
+    const preservesTouch = touch === 'bounced' && ['contacted','replied'].includes(contact.touchStatus)
       || touch === 'contacted' && ['replied','bounced','autoreply'].includes(contact.touchStatus);
     if (!preservesTouch && (!latest || occurred.getTime() > new Date(latest).getTime() || occurred.getTime() === new Date(latest).getTime() && contact.touchStatus !== touch)) await client.query('UPDATE contacts SET crm_touch_status=$2 WHERE id=$1', [input.contactId, touch]);
   }

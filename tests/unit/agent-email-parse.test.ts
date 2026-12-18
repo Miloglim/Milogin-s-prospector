@@ -26,6 +26,29 @@ Technology that moves your cargo
 - 航程时间
 期待您的回复。`;
 
+const ALMARK_SAMPLE = `Good Day Dear Aaron,
+
+Hope you are doing well
+
+Could you pls advise FOB rates as per below shipment details ?
+
+Pol             : SHANGHAI
+Pod             :CONSTANTA
+Commodity       :CANNED TUNA
+Cntr type       :1*20'DC
+Weight          :19800 KGS
+Readiness date  : January 7, 2027`;
+
+const PROSE_ROUTE_SAMPLE = `YQN | RFQ | STERIST ST02SA23 | FOB | SEA FREIGHT CHINA TO SG
+
+Dear Team,
+Please quote us your best rates for LCL sea freight, from Shanghai to Singapore, FOB door to Port .
+Please refer MSDS attach for your reference.
+Shipment Details:
+1. Commodity: Cleanroom Consumables
+2. Shipping Term: FOB
+3. Cargo Type: DG (UN3175 PGII)`;
+
 describe("parseEmailInquiry（来信要素结构化抽取）", () => {
   const inq = parseEmailInquiry(SAMPLE);
 
@@ -53,6 +76,39 @@ describe("parseEmailInquiry（来信要素结构化抽取）", () => {
     expect(bare.pod).toBeNull();
     expect(bare.cargoValueUsd).toBeNull();
   });
+  it("兼容 Pol / Pod / Cntr type 空格字段和 20DC 干柜", () => {
+    const almark = parseEmailInquiry(ALMARK_SAMPLE);
+    expect(almark).toMatchObject({
+      pol: "SHANGHAI",
+      pod: "CONSTANTA",
+      containerRaw: "1*20'DC",
+      container: "20GP",
+      cargo: "CANNED TUNA",
+      weightKg: 19800,
+      incoterm: "FOB",
+    });
+  });
+  it("重量支持吨和主题中的 3.7 TON", () => {
+    const byTon = parseEmailInquiry("Container: 40HQ\nGross weight: 3.7 TON");
+    expect(byTon.weightKg).toBe(3700);
+    const byMt = parseEmailInquiry("Weight: 24.5 MT");
+    expect(byMt.weightKg).toBe(24500);
+  });
+  it("主题中的 FROM ... TO ... 航线可解析，且不会把邮件头 To 当成目的港", () => {
+    const subjectRoute = parseEmailInquiry(
+      "R: R#263655 // RATE 20BOX SLABS ARTIFICIAL MARBLE FROM FOB XIAMEN TO AUGUSTA PORT ITALY -\n\nFrom: sender@example.com\nTo: buyer@example.com\nKindly quote.",
+    );
+    expect(subjectRoute.pol).toBe("XIAMEN");
+    expect(subjectRoute.pod).toBe("AUGUSTA PORT ITALY");
+    expect(subjectRoute.pod).not.toContain("@");
+  });
+  it("正文 from ... to ... 航线可解析，不会把 FOB door to Port 当成港口", () => {
+    const proseRoute = parseEmailInquiry(PROSE_ROUTE_SAMPLE);
+    expect(proseRoute.pol).toBe("Shanghai");
+    expect(proseRoute.pod).toBe("Singapore");
+    expect(proseRoute.incoterm).toBe("FOB");
+    expect(proseRoute.cargo).toBe("Cleanroom Consumables");
+  });
 });
 
 describe("normContainer（柜型归一）", () => {
@@ -60,10 +116,16 @@ describe("normContainer（柜型归一）", () => {
     expect(normContainer("40'HC")).toBe("40HQ");
     expect(normContainer("40HQ")).toBe("40HQ");
     expect(normContainer("20GP")).toBe("20GP");
+    expect(normContainer("1*20'DC")).toBe("20GP");
+    expect(normContainer("20DV")).toBe("20GP");
     expect(normContainer("40")).toBe("40HQ");
     expect(normContainer("40NOR")).toBe("40NOR");
     expect(normContainer(null)).toBeNull();
     expect(normContainer("乱写的")).toBeNull();
+  });
+  it("特殊柜型没有尺寸时也保留设备要求", () => {
+    expect(normContainer("Flat Rack (FR) and Open Top (OT)")).toBe("FR+OT");
+    expect(parseEmailInquiry("POL: Shanghai, China\nPOD: Izmit, Turkiye\nEquipment Required: Flat Rack (FR) and Open Top (OT) containers").container).toBe("FR+OT");
   });
 });
 

@@ -1,5 +1,16 @@
 export const INBOX_LIST_LIMITS = { page: 200, pageMax: 500, search: 200 } as const;
 
+/** Center follow-up task linked to one local inbox message. */
+export interface InboxTaskRef {
+  customerId: string;
+  contactId: number;
+  messageKey: string;
+  /** All center message keys linked to this local mail; a task may use a sibling cc key. */
+  messageKeys?: string[];
+  threadKey: string;
+  title: string;
+}
+
 /** Cursor pagination keeps the Foxmail-style continuous list without loading the whole mailbox. */
 export interface InboxListRequest {
   includeId?: number;
@@ -252,7 +263,7 @@ export interface InboxAnalysisView {
   dueHint: string | null;
   confidence: number;
   evidence: string[];
-  source: 'rule' | 'ai' | 'human' | 'mock';
+  source: 'rule' | 'ai' | 'qyn-os' | 'human' | 'mock';
   analyzerVersion: string;
   status: 'pending' | 'ready' | 'failed';
   error: string | null;
@@ -260,24 +271,21 @@ export interface InboxAnalysisView {
 }
 
 export const INBOX_DIRECT_BUSINESS_ANALYSIS_CATEGORIES = [
-  'price_inquiry', 'quote_request', 'schedule_request', 'order_followup', 'complaint', 'cooperation',
+  'reply_needed', 'price_inquiry', 'quote_request', 'schedule_request', 'order_followup', 'complaint', 'cooperation',
 ] as const;
-
-export const INBOX_AI_TODO_CONFIDENCE = 0.75;
 
 export interface InboxAnalysisAdmission {
   internal: boolean;
   ccOnly: boolean;
 }
 
-/** Direct customer business with a clear action becomes a todo; internal and cc copies never do. */
+/** Any external direct-business signal is managed; priority only changes its processing order. */
 export function inboxAnalysisAdmitsTodo(
-  analysis: Pick<InboxAnalysisView, 'status' | 'category' | 'priority' | 'requiresAction' | 'confidence'> | null | undefined,
+  analysis: Pick<InboxAnalysisView, 'status' | 'category'> | null | undefined,
   admission: InboxAnalysisAdmission,
 ): boolean {
   if (!analysis || analysis.status !== 'ready' || admission.ccOnly || admission.internal) return false;
-  if (!(INBOX_DIRECT_BUSINESS_ANALYSIS_CATEGORIES as readonly string[]).includes(analysis.category)) return false;
-  return (analysis.requiresAction && analysis.confidence >= INBOX_AI_TODO_CONFIDENCE) || analysis.priority === 'urgent';
+  return (INBOX_DIRECT_BUSINESS_ANALYSIS_CATEGORIES as readonly string[]).includes(analysis.category);
 }
 
 /** Actionable mail that is not a direct-business todo belongs in the attention bucket. */
@@ -296,7 +304,7 @@ export interface InboxAnalysisStatus {
   failed: number;
 }
 
-export const INBOX_QUOTE_CARD_STATES = ['analyzing','fields_pending','querying','ready','failed','unmatched','stale'] as const;
+export const INBOX_QUOTE_CARD_STATES = ['analyzing','fields_pending','querying','ready','rate_missing','failed','unmatched','stale'] as const;
 export type InboxQuoteCardState = typeof INBOX_QUOTE_CARD_STATES[number];
 
 export interface InboxQuoteCandidate {
@@ -312,6 +320,36 @@ export interface InboxQuoteCandidate {
   validTo: string | null;
   sourceUpdatedAt: string | null;
   evidence: unknown[];
+  sourceGroup?: string | null;
+  sender?: string | null;
+  msgTime?: string | null;
+  note?: string | null;
+  status?: string | null;
+  messageText?: string | null;
+  imageName?: string | null;
+  sourceKind?: string | null;
+}
+
+export const INBOX_QUOTE_SOURCE_STATUSES = ['ok', 'pending', 'error', 'timeout', 'skipped'] as const;
+export type InboxQuoteSourceStatusKind = typeof INBOX_QUOTE_SOURCE_STATUSES[number];
+
+export interface InboxQuoteSourceStatus {
+  key: string;
+  status: InboxQuoteSourceStatusKind;
+  count?: number;
+  message?: string;
+  elapsedMs?: number;
+  cached?: boolean;
+}
+
+export interface InboxQuoteFollowup {
+  followupId: string;
+  messageId: number;
+  title: string;
+  dueAt: string;
+  status: 'open' | 'done';
+  createdAt: string;
+  completedAt: string | null;
 }
 
 export interface InboxQuoteCard {
@@ -325,14 +363,17 @@ export interface InboxQuoteCard {
   missingFields: string[];
   selectedCandidate: InboxQuoteCandidate | null;
   candidates: InboxQuoteCandidate[];
+  sourceStatus?: InboxQuoteSourceStatus[];
   summary: string;
   error: string | null;
   updatedAt: string;
+  followUp?: InboxQuoteFollowup | null;
 }
 
 export interface InboxQuoteSelectRequest { messageId: number; candidateId: string }
 export interface InboxQuoteRequeryRequest { messageId: number; fields: Record<string, string | string[]> }
-export interface InboxQuoteDraftResult { subject: string; body: string }
+export interface InboxQuoteDraftResult { subject: string; body: string; kind: 'clarification' | 'quote' }
+export interface InboxQuoteFollowupRequest { messageId: number; title: string; dueAt: string; operationKey: string }
 
 export interface InboxReplyRequest {
   accountId: number;

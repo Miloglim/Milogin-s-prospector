@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS assistant_state (
   enabled INTEGER NOT NULL DEFAULT 1,
   interval_minutes INTEGER NOT NULL DEFAULT ${ASSISTANT_DEFAULT_INTERVAL_MINUTES},
   checks_json TEXT NOT NULL DEFAULT '${JSON.stringify(ASSISTANT_DEFAULT_CHECKS)}',
+  system_notifications INTEGER NOT NULL DEFAULT 1,
   last_checked_at TEXT,
   last_status TEXT,
   last_error TEXT
@@ -42,13 +43,22 @@ CREATE TABLE IF NOT EXISTS assistant_state (
 INSERT OR IGNORE INTO assistant_state(id) VALUES(1);
 `;
 
+export const ASSISTANT_NOTIFICATION_DDL = `
+CREATE TABLE IF NOT EXISTS assistant_notification_delivery (
+  reminder_id TEXT PRIMARY KEY NOT NULL,
+  notified_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_assistant_notification_delivery_at
+  ON assistant_notification_delivery(notified_at);
+`;
+
 interface StateRow {
-  enabled: number; interval_minutes: number; checks_json: string;
+  enabled: number; interval_minutes: number; checks_json: string; system_notifications: number;
   last_checked_at: string | null; last_status: string | null; last_error: string | null;
 }
 
 function stateRow(): StateRow {
-  return getRawDb().prepare('SELECT enabled,interval_minutes,checks_json,last_checked_at,last_status,last_error FROM assistant_state WHERE id=1').get() as StateRow;
+  return getRawDb().prepare('SELECT enabled,interval_minutes,checks_json,system_notifications,last_checked_at,last_status,last_error FROM assistant_state WHERE id=1').get() as StateRow;
 }
 
 function checks(value: string): AssistantChecks {
@@ -67,6 +77,7 @@ export function assistantSettings(): AssistantSettings {
     enabled: row.enabled === 1,
     intervalMinutes: Number.isSafeInteger(row.interval_minutes) && row.interval_minutes >= 1 ? row.interval_minutes : ASSISTANT_DEFAULT_INTERVAL_MINUTES,
     checks: checks(row.checks_json),
+    systemNotifications: row.system_notifications !== 0,
   };
 }
 
@@ -76,9 +87,10 @@ export function saveAssistantSettings(patch: Partial<AssistantSettings>): Assist
     enabled: patch.enabled ?? current.enabled,
     intervalMinutes: patch.intervalMinutes ?? current.intervalMinutes,
     checks: { ...current.checks, ...(patch.checks ?? {}) },
+    systemNotifications: patch.systemNotifications ?? current.systemNotifications,
   };
-  getRawDb().prepare('UPDATE assistant_state SET enabled=?,interval_minutes=?,checks_json=? WHERE id=1')
-    .run(next.enabled ? 1 : 0, next.intervalMinutes, JSON.stringify(next.checks));
+  getRawDb().prepare('UPDATE assistant_state SET enabled=?,interval_minutes=?,checks_json=?,system_notifications=? WHERE id=1')
+    .run(next.enabled ? 1 : 0, next.intervalMinutes, JSON.stringify(next.checks), next.systemNotifications ? 1 : 0);
   return next;
 }
 
@@ -127,7 +139,9 @@ export function saveAssistantReminders(items: readonly AssistantCandidate[], sou
     const keep = [...signatures];
     if (keep.length) db.prepare(`DELETE FROM assistant_reminders WHERE dismissed_at IS NULL AND signature NOT IN (${keep.map(() => '?').join(',')})`).run(...keep);
     else db.prepare('DELETE FROM assistant_reminders WHERE dismissed_at IS NULL').run();
-    db.prepare('DELETE FROM assistant_reminders WHERE created_at < ?').run(new Date(now - REMINDER_TTL_MS).toISOString());
+    // Upsert refreshes expires_at; TTL must not use immutable created_at or a
+    // long-pending reminder blinks out and returns with a new notification id.
+    db.prepare('DELETE FROM assistant_reminders WHERE COALESCE(expires_at, created_at) < ?').run(new Date(now).toISOString());
   });
   tx();
   return listAssistantReminders(now);
@@ -135,4 +149,33 @@ export function saveAssistantReminders(items: readonly AssistantCandidate[], sou
 
 export function dismissAssistantReminder(reminderId: string): void {
   getRawDb().prepare('UPDATE assistant_reminders SET dismissed_at=? WHERE reminder_id=?').run(new Date().toISOString(), reminderId);
+}
+
+const NOTIFICATION_COOLDOWN_MS = 60_000;
+
+/** Internal reminder UUIDs are recreated when a candidate signature changes; business targets are stable. */
+export function assistantNotificationKey(item: Pick<AssistantReminder, 'kind' | 'target' | 'reminderId'>): string {
+  return `${item.kind ?? 'task'}:${item.target?.trim() || item.reminderId}`;
+}
+
+export function claimAssistantReminderNotifications(items: readonly AssistantReminder[], now = Date.now()): AssistantReminder[] {
+  if (!items.length) return [];
+  const db = getRawDb();
+  const latest = db.prepare('SELECT notified_at FROM assistant_notification_delivery ORDER BY notified_at DESC LIMIT 1').get() as { notified_at?: string } | undefined;
+  if (latest?.notified_at && now - Date.parse(latest.notified_at) < NOTIFICATION_COOLDOWN_MS) return [];
+  const byKey = new Map(items.map(item => [assistantNotificationKey(item), item]));
+  const ids = [...byKey.keys()];
+  if (!ids.length) return [];
+  const rows = db.prepare(`SELECT reminder_id FROM assistant_notification_delivery WHERE reminder_id IN (${ids.map(() => '?').join(',')})`).all(...ids) as Array<{ reminder_id: string }>;
+  const delivered = new Set(rows.map(row => row.reminder_id));
+  const pending = ids.filter(id => !delivered.has(id)).map(id => byKey.get(id)!);
+  if (!pending.length) return [];
+  const at = new Date(now).toISOString();
+  const insert = db.prepare('INSERT OR IGNORE INTO assistant_notification_delivery(reminder_id,notified_at) VALUES(?,?)');
+  const tx = db.transaction(() => {
+    for (const id of ids) insert.run(id, at);
+    db.prepare('DELETE FROM assistant_notification_delivery WHERE notified_at < ?').run(new Date(now - 90 * 24 * 60 * 60_000).toISOString());
+  });
+  tx();
+  return pending;
 }

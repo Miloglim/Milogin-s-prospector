@@ -19,7 +19,7 @@ describe('mandatory password change service',()=>{
   const service=createPasswordChangeService(repo,credentials,passwords,{create:()=>'',hash:v=>v},auth);
   expect((await service.change('token',{currentPassword:'wrong-password',newPassword:'replacementvalue'})).ok).toBe(false);
   expect((await service.change('token',{currentPassword:'current-value',newPassword:'current-value'})).ok).toBe(false);
-  expect((await service.change('token',{currentPassword:'current-value',newPassword:'short'})).ok).toBe(false);expect((await service.change('token',{currentPassword:'current-value',newPassword:'abc!12'})).ok).toBe(false);
+  expect((await service.change('token',{currentPassword:'current-value',newPassword:'short'})).ok).toBe(false);expect((await service.change('token',{currentPassword:'current-value',newPassword:'abc 12'})).ok).toBe(false);
   expect(writes).toBe(0);expect((await service.change('token',{currentPassword:'current-value',newPassword:'replacementvalue'})).ok).toBe(true);expect(writes).toBe(1);
  });
 });

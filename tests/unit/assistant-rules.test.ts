@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assistantDue, assistantSelection, fallbackAssistantSelection, type AssistantCandidate } from '../../src/main/core/assistant';
+import { assistantDue, assistantSelection, fallbackAssistantSelection, shouldShowDesktopNotification, type AssistantCandidate } from '../../src/main/core/assistant';
 import { assistantCallout } from '../../src/shared/assistant';
 
 const candidates: AssistantCandidate[] = [
@@ -9,6 +9,11 @@ const candidates: AssistantCandidate[] = [
 ];
 
 describe('assistant rules', () => {
+  it('suppresses desktop notifications while an app window is focused', () => {
+    expect(shouldShowDesktopNotification(true)).toBe(false);
+    expect(shouldShowDesktopNotification(false)).toBe(true);
+  });
+
   it('is due when never checked or when the interval has elapsed', () => {
     const now = Date.parse('2026-11-18T10:00:00Z');
     expect(assistantDue(null, 60, now)).toBe(true);

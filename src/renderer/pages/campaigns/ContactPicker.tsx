@@ -138,7 +138,6 @@ export function ContactPicker({ value, onChange: notifyChange, onNext, resolvePr
       if (fOnlyCampaign && !campaignMap.has(r.id)) return false;
       return true;
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, search, fStatus, fStage, fCountry, fLang, fType, fOnlyCampaign, neverIds, campaignMap]);
 
   const selectedSet = useMemo(() => new Set(value), [value]);
@@ -162,7 +161,6 @@ export function ContactPicker({ value, onChange: notifyChange, onNext, resolvePr
       .sort((a, b) => b[1].length - a[1].length)
       .map(([st, list]) => `${UNSUITABLE_LABELS[st]} ${list.length}`).join(" · ");
     return { ids, count: ids.size, breakdown };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedRows]);
 
   const columns = useMemo(() => [

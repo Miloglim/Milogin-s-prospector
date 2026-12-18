@@ -102,11 +102,8 @@ describe('desktop center isolation',()=>{
     expect(request).toHaveBeenCalledWith('GET','/api/crm/team-invite-candidates?search=xj&limit=50&offset=0&role=member&unitType=sales_team');
     await service.teamCandidates({search:'xj',limit:50,offset:0,role:'member',unitType:'sales_team',purpose:'create'});
     expect(request).toHaveBeenCalledWith('GET','/api/crm/team-invite-candidates?search=xj&limit=50&offset=0&role=member&unitType=sales_team&purpose=create');
-    const workbook={source:'worksheet',sourceDetail:'',kind:'operations' as const,idempotencyKey:'workbook-key',rows:[{entity:'customer' as const,sourceRef:'row-1',companyName:'Without contacts',sheetName:'Customers',rowNumber:2,rawRow:{}}]};
-    await service.importWorkbook(workbook);expect(request).toHaveBeenCalledWith('POST','/api/crm/workbook-imports',workbook);
     await service.contactGroups({dimension:'batch',scope:'all',search:'Q3',limit:24,offset:0});expect(request).toHaveBeenCalledWith('GET','/api/crm/contact-groups?dimension=batch&scope=all&search=Q3&limit=24&offset=0');
     await service.assignmentGroups({view:'incoming',status:'pending',search:'Acme',limit:50,offset:0});expect(request).toHaveBeenCalledWith('GET','/api/crm/contact-assignments/groups?view=incoming&status=pending&search=Acme&limit=50&offset=0');
-    expect((await service.workbookPreview()).ok).toBe(false);
   });
   it('replays durable notifications on reset and ignores a late pre-reset cursor',async()=>{
     const token=randomBytes(32).toString('base64url');let finish:((value:Response)=>void)|undefined;let pending=false;

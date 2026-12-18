@@ -102,7 +102,7 @@ export function createContactMailSyncService(port:ContactMailSyncPort) {
         const receiptRevision=projectionRevision;
         const result=await port.post(event);if(!active(ctx))return failure('UNAUTHORIZED','账号已切换');
         if(!result.ok){
-          if(port.blockEvent&&(['FORBIDDEN','NOT_FOUND'].includes(result.error.code)||result.error.code==='CONFLICT'&&event.correction)){
+          if(port.blockEvent&&(['FORBIDDEN','NOT_FOUND','INVALID_INPUT'].includes(result.error.code)||result.error.code==='CONFLICT'&&event.correction)){
             // Retain the original local fact without repeatedly blocking unrelated contacts.
             port.blockEvent(ctx,event.eventKey,result.error.message);blocked=result;continue;
           }

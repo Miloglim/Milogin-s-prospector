@@ -32,7 +32,7 @@ export function AssistantCardPreview({ open, onClose }: { open: boolean; onClose
         <span className="ml-auto text-[10px] text-gray-400">Mock 会替换任务页的真实提醒</span>
       </div>
       <section>
-        <div className="text-[11px] text-gray-400">四种行动卡：邮件回复 / 报价确认 / 到期待办 / 停滞跟进</div>
+        <div className="text-[11px] text-gray-400">四种行动卡：邮件回复 / 报价确认 / 到期待办 / 开发任务</div>
         <div className="mt-2 flex flex-col gap-2">
           {ACTION_SAMPLES.map(item => <AssistantActionCard key={item.reminderId} item={item}
             onOpen={hint}

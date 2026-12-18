@@ -68,8 +68,18 @@ describe('inbox deterministic classification rules', () => {
     })).toBeNull();
   });
 
-  it('leaves customer inquiry mail for the AI analyzer', () => {
-    expect(classifyInboxByRule(base)).toBeNull();
+  it('classifies explicit freight quote requests without waiting for AI', () => {
+    expect(classifyInboxByRule(base)).toMatchObject({
+      category: 'quote_request', priority: 'important', requiresAction: true, source: 'rule',
+    });
+  });
+
+  it('leaves ambiguous customer mail for the AI analyzer', () => {
+    expect(classifyInboxByRule({
+      ...base,
+      subject: 'Re: shipment update',
+      bodyPreview: 'Can you look into this and let me know?',
+    })).toBeNull();
   });
 
   it('routes cc-only copies locally without creating an action', () => {

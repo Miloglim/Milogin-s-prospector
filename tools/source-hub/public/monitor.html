@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>线索监控</title>
+<style>
+:root {
+  --bg: #f5f6f8; --panel: #ffffff; --line: #e3e6ea; --ink: #1f2328; --muted: #6b7280;
+  --navy: #16324f; --navy-soft: #dbe4ee; --ok: #047857; --warn: #b45309; --err: #b91c1c;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.5 "Microsoft YaHei", "Segoe UI", system-ui, sans-serif; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 20px 20px 40px; }
+header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 16px; }
+h1 { font-size: 18px; margin: 0; color: var(--navy); }
+.stamp { font-size: 12px; color: var(--muted); margin-left: auto; }
+a { color: var(--navy); text-decoration: none; font-size: 12px; }
+a:hover { text-decoration: underline; }
+.kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 14px; }
+.kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
+.kpi .label { font-size: 12px; color: var(--muted); }
+.kpi .value { font-size: 22px; font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; }
+.kpi .sub { font-size: 11px; color: var(--muted); }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; }
+.panel h2 { font-size: 13px; margin: 0 0 10px; color: var(--navy); font-weight: 600; }
+.bar { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.bar .name { width: 92px; font-size: 12px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar .track { flex: 1; height: 8px; background: #eef0f3; border-radius: 4px; overflow: hidden; }
+.bar .fill { height: 100%; background: var(--navy); border-radius: 4px; }
+.bar .fill.p2 { background: #5b7794; }
+.bar .fill.p3 { background: #9aa9b8; }
+.bar .fill.p0 { background: #c9d2dc; }
+.bar .num { width: 62px; text-align: right; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th { text-align: left; color: var(--muted); font-weight: 500; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+td { padding: 5px 6px; border-bottom: 1px solid #f0f2f4; font-variant-numeric: tabular-nums; }
+td.num, th.num { text-align: right; }
+.tag { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; line-height: 18px; }
+.tag.ok { background: #e7f5ef; color: var(--ok); }
+.tag.bad { background: #fdecec; color: var(--err); }
+.tag.warn { background: #fdf1e3; color: var(--warn); }
+.empty { color: var(--muted); font-size: 12px; }
+#daily { width: 100%; height: 120px; display: block; }
+.foot { margin-top: 14px; font-size: 11px; color: var(--muted); }
+@media (max-width: 900px) { .kpis { grid-template-columns: repeat(2, 1fr); } .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>线索监控</h1>
+    <a href="/">采集台</a>
+    <span class="stamp" id="stamp">读取中…</span>
+  </header>
+
+  <section class="kpis" id="kpis"></section>
+
+  <div class="grid">
+    <section class="panel">
+      <h2>渠道分布</h2>
+      <div id="sources"></div>
+    </section>
+    <section class="panel">
+      <h2>航线分布</h2>
+      <div id="lanes"></div>
+    </section>
+    <section class="panel">
+      <h2>近 14 天新增</h2>
+      <svg id="daily" viewBox="0 0 560 120" preserveAspectRatio="none"></svg>
+    </section>
+    <section class="panel">
+      <h2>国家 Top 12</h2>
+      <div id="countries"></div>
+    </section>
+    <section class="panel">
+      <h2>采集产物</h2>
+      <table id="outputs"><thead><tr><th>日期</th><th>流水线</th><th class="num">文件</th><th class="num">Excel</th><th class="num">大小</th></tr></thead><tbody></tbody></table>
+    </section>
+    <section class="panel">
+      <h2>采集台运行（本机控制台触发）</h2>
+      <table id="runs"><thead><tr><th>时间</th><th>源</th><th>结果</th><th class="num">抓取</th><th class="num">写入</th><th class="num">耗时</th></tr></thead><tbody></tbody></table>
+    </section>
+  </div>
+
+  <p class="foot" id="foot"></p>
+</div>
+<script src="/monitor.js"></script>
+</body>
+</html>

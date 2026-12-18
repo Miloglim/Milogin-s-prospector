@@ -7,6 +7,7 @@ import { Log } from "../logger";
 const BACKUP_DIR = path.join(APP_ROOT, "data", "backups");
 const KEEP_DAYS = 7;
 const INVALID_BACKUP_SUFFIX = "invalid";
+let backupRunning = false;
 
 function pruneBackups(dir: string): void {
   const keep = new Set<string>();
@@ -21,8 +22,10 @@ function pruneBackups(dir: string): void {
   }
 }
 
-/** 每日备份：VACUUM INTO 生成一致性快照，并 TRUNCATE 收 WAL。失败只记日志，不阻断应用。 */
-export function dailyBackup(): void {
+/** 每日备份：使用 better-sqlite3 增量备份 API，分页让出事件循环，避免 VACUUM INTO 卡住主进程。 */
+export async function dailyBackup(): Promise<void> {
+  if (backupRunning) return;
+  backupRunning = true;
   try {
     const db = getRawDb();
     if (!db) return;
@@ -40,10 +43,12 @@ export function dailyBackup(): void {
       }
       fs.renameSync(target, `${target}.${INVALID_BACKUP_SUFFIX}-${Date.now()}`);
     }
-    db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
+    await db.backup(target);
     Log.info("db.backup", `每日备份完成: ${target}`);
     pruneBackups(dir);
   } catch (err) {
     Log.warn("db.backup", `每日备份失败: ${err instanceof Error ? err.message : String(err)}`);
+  } finally {
+    backupRunning = false;
   }
 }

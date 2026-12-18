@@ -47,8 +47,9 @@ describe('website browser IPC', () => {
   it('registers every shared channel after removing stale handlers', () => {
     const channels = Object.values(WEBSITE_BROWSER_CHANNELS);
     expect(IPC.WEBSITE_BROWSER).toBe(WEBSITE_BROWSER_CHANNELS);
-    expect(fixture.removeHandler.mock.calls.map(([channel]) => channel)).toEqual(channels);
-    expect(fixture.handle.mock.calls.map(([channel]) => channel)).toEqual(channels);
+    // 注册顺序不是契约；这里只要求每个共享通道都被摘除并重新注册。
+    expect(fixture.removeHandler.mock.calls.map(([channel]) => channel).sort()).toEqual([...channels].sort());
+    expect(fixture.handle.mock.calls.map(([channel]) => channel).sort()).toEqual([...channels].sort());
 
     const lastRemove = Math.max(...fixture.removeHandler.mock.invocationCallOrder);
     const firstHandle = Math.min(...fixture.handle.mock.invocationCallOrder);

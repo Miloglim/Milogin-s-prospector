@@ -1010,7 +1010,9 @@
 
 .website-browser-actions button,
 .website-browser-external,
-.website-browser-contact-parser {
+.website-browser-contact-parser,
+.website-browser-login,
+.website-browser-login-clear {
   width: 32px;
   height: 32px;
   display: inline-grid;
@@ -1026,7 +1028,9 @@
 
 .website-browser-actions button:hover:not(:disabled),
 .website-browser-external:hover,
-.website-browser-contact-parser:hover {
+.website-browser-contact-parser:hover,
+.website-browser-login:hover,
+.website-browser-login-clear:hover {
   color: var(--workspace-text);
   background: var(--workspace-hover);
 }
@@ -1034,6 +1038,8 @@
 .website-browser-actions button:focus-visible,
 .website-browser-external:focus-visible,
 .website-browser-contact-parser:focus-visible,
+.website-browser-login:focus-visible,
+.website-browser-login-clear:focus-visible,
 .website-browser-failure button:focus-visible {
   outline: 2px solid color-mix(in srgb, #0f766e 48%, transparent);
   outline-offset: 1px;
@@ -1088,6 +1094,11 @@
 }
 
 .website-browser-contact-parser.is-active {
+  color: #0f766e;
+  background: color-mix(in srgb, #0f766e 12%, transparent);
+}
+
+.website-browser-login.is-active {
   color: #0f766e;
   background: color-mix(in srgb, #0f766e 12%, transparent);
 }

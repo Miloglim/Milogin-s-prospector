@@ -92,7 +92,8 @@
 | 表 | 字段 | 约束与用途 |
 |---|---|---|
 | `assistant_reminders` | `reminder_id`、`signature`、`title`、`detail`、`target`、`kind`、`facts_json`、`priority`、`source`、`created_at`、`dismissed_at`、`expires_at` | Logo 助手提醒的当前投影；`kind=mail|quote|task|followup`，`facts_json` 保存结构化卡片字段；`signature` 唯一用于去重，忽略后保留 72 小时不再出现，7 天后清理；`source=ai|rule`。`v0.76-assistant-card-facts` 为旧库补列 |
-| `assistant_state` | `id=1`、`enabled`、`interval_minutes`、`checks_json`、`last_checked_at`、`last_status`、`last_error` | 当前账号的巡检开关、频率、四类检查范围和上次结果；单行表，随账号本地库隔离 |
+| `assistant_state` | `id=1`、`enabled`、`interval_minutes`、`checks_json`、`system_notifications`、`last_checked_at`、`last_status`、`last_error` | 当前账号的巡检开关、频率、四类检查范围、系统通知开关和上次结果；单行表，随账号本地库隔离。`v0.77-assistant-system-notifications` 为旧库补列 |
+| `assistant_notification_delivery` | `reminder_id`、`notified_at` | 系统通知投递去重；同一提醒只推送一次，保留 90 天后清理 |
 
 迁移名：`v0.75-assistant-reminders`。提醒只是中心事实和本地分析的投影，可随时重算；不保存模型原始回复。
 
@@ -113,7 +114,7 @@
 
 | 表 | 字段 | 约束与用途 |
 |---|---|---|
-| `inbox_mail_analyses` | `message_id`、`content_hash`、`category`、`priority`、`requires_action`、`summary`、`next_action`、`due_hint`、`confidence`、`evidence_json`、`source`、`analyzer_version`、`status`、`error`、`updated_at` | 每封本地邮件一行；`message_id` 主键并随邮件级联删除；`status` 为 `pending/ready/failed`；人工结果以 `source=human` 标记且不会被 AI 覆盖 |
+| `inbox_mail_analyses` | `message_id`、`content_hash`、`category`、`priority`、`requires_action`、`summary`、`next_action`、`due_hint`、`confidence`、`evidence_json`、`source`、`analyzer_version`、`status`、`error`、`updated_at` | 每封本地邮件一行；`message_id` 主键并随邮件级联删除；`status` 为 `pending/ready/failed`；`source=qyn-os` 表示当前员工的 YQN OS 邮件分析，`source=ai` 是明确的旧中心模型降级；人工结果以 `source=human` 标记且不会被 AI 覆盖 |
 | `mail_analysis_jobs` | `job_key`、`payload_json`、`status`、`attempt`、`next_attempt_at`、`last_error`、`created_at`、`updated_at`、`completed_at` | 客户邮件 AI 分析的本地可恢复队列；主键为幂等任务键；状态为 `pending/running/retrying/completed/failed`；启动时 `running` 恢复为 `pending`，完成记录保留7天、失败记录保留30天 |
 | `inbox_todo_states` | `message_id`、`state`、`operation_key`、`updated_at` | 单封邮件内联待办状态；`message_id` 主键并随邮件级联删除；`state=open/done`；`operation_key` 唯一用于幂等；与邮件已读状态独立。2026-11-18 起新的 open/done 写入同步投影为中心 `crm_followup_tasks` 的 `mail_manual` 任务；本表保留为离线/快速 UI 缓存，历史 open 记录在打开收件箱时渐进回填 |
 | `inbox_conversation_states` | `conversation_key`、`state`、`source_message_id`、`operation_key`、`updated_at` | 拖拽产生的会话级手动分类；`conversation_key` 为“联系人邮箱+规范化主题”；`state=todo/needs_reply/waiting_other/important`；只挂到该会话最新邮件；与 AI 分析分开 |
@@ -462,4 +463,4 @@ Account prospector.db adds nullable send_campaign_targets.center_reference_json 
 - `081-deal-won-proposals`：允许 `deal_won` 建议和 `applied_pending_confirmation` 状态，成交建议必须可撤销并保留证据；同一 Case 只允许一个待确认成交建议。
 - `082-ai-sales-workflow-integrity`：为同一 Case/邮件报价、同一报价 Case 草稿和事件/版本查询增加唯一约束与索引。迁移只追加表和索引，不重写原 Campaign、联系人、任务或邮件表。
 
-本地 SQLite 同步增加 `inbox_quote_cards`（按邮件缓存报价卡）和 `send_rate_events`（发信速率预约）；两者都是可重建投影，不作为中心事实的替代。
+本地 SQLite 同步增加 `inbox_quote_cards`（按邮件缓存报价卡）、`inbox_quote_followups`（补运价与报价后本地跟进，按 `operation_key` 幂等）和 `send_rate_events`（发信速率预约）。报价卡是可重建投影，跟进表是本地待办事实，由助手队列直接派生并统一完成，均不替代中心联系人、Case 或任务。

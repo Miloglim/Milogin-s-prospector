@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Layout, message, Modal, Spin } from "antd";
 import { Outlet, useRouterState } from "@tanstack/react-router";
 import { Sidebar } from "./Sidebar";
+import { AssistantNextAction } from "./AssistantNextAction";
+import { InterruptedBatchPrompt } from "./InterruptedBatchPrompt";
 import { KEEPALIVE_ROUTE_COMPONENTS } from "../../router";
 import { useOptionalIdentity } from '../../IdentityContext';
 import { OnboardingWizard } from "../OnboardingWizard";
@@ -61,7 +63,8 @@ export function TitleBar({ tone = 'dark', transparent = false }: { tone?: 'dark'
   const hoverBackground = tone === 'light' ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.08)';
   return (
     <div className={`app-titlebar titlebar-drag${tone === 'light' ? ' app-titlebar--light' : ''}${transparent ? ' app-titlebar--transparent' : ''}`}>
-      <div className="app-titlebar-spacer" aria-hidden="true" />
+      <div className="app-titlebar-side" aria-hidden="true" />
+      <div className="app-titlebar-center"><AssistantNextAction /></div>
 
       <div className="app-window-controls titlebar-nodrag">
         <button onClick={() => window.api.send("window:minimize")} style={{ ...btn, color: iconColor }}
@@ -243,7 +246,7 @@ export function AppLayout() {
         <Layout className="app-workspace">
           <Content className="app-content" style={{ minHeight: 0, overflow: "hidden" }}>
             <ScrollArea pathname={pathname} fullScreen={isEdgeToEdgePath(pathname)}>
-              <div className="app-route-host" hidden={centerUnavailable}>{!localAvailable && pathname === '/settings' ? <Spin /> : !localAvailable && !['/customers', '/customers-online', '/account', '/messages', '/team', '/assistant', '/leads'].includes(pathname) && !pathname.startsWith('/leads/') ? null : <KeepAliveOutlet />}</div>
+              <div className="app-route-host" hidden={centerUnavailable}>{!localAvailable && pathname === '/settings' ? <Spin /> : !localAvailable && !['/customers', '/account', '/messages', '/team', '/assistant', '/leads'].includes(pathname) && !pathname.startsWith('/leads/') ? null : <KeepAliveOutlet />}</div>
             </ScrollArea>
           </Content>
         </Layout>
@@ -253,6 +256,7 @@ export function AppLayout() {
         <p style={{ margin: 0, color: "#666" }}>{onboardingMode === 'connect' ? '同步当前账号已有的客户和邮件往来。' : '是否现在配置邮箱账号？'}</p>
       </Modal>
       <OnboardingWizard prefillEmail={onboardingEmail} openSignal={onboardingSignal} />
+      <InterruptedBatchPrompt />
     </div>
   );
 }

@@ -59,13 +59,31 @@ const identity = {
   emailVerified: true,
   identityAdmin: false,
   crmRoles: ['sales'],
-  crmCapabilities: ['leads.claim', 'leads.develop'],
+  crmCapabilities: ['leads.create', 'leads.claim', 'leads.develop'],
   mustChangePassword: false,
 };
 const privateKey = generateKeyPairSync('ed25519').privateKey;
 const ok = data => ({ ok: true, data });
 const fail = (code, message) => ({ ok: false, error: { code, message } });
 const requests = [];
+const candidateId = '11111111-1111-1111-1111-111111111111';
+let candidateStatus = 'new';
+let candidateCustomers = 0;
+const candidate = {
+  id: candidateId,
+  comId: 'a'.repeat(32),
+  companyName: 'Synthetic Candidate Forwarder',
+  country: 'BR',
+  role: 'buyer',
+  segment: 'overseas-agent',
+  emails: ['buyer@candidate.invalid'],
+  phones: ['+55 11 5555 0101'],
+  address: 'Sao Paulo',
+  tradeSummary: { source: 'fixture', shipments: 12 },
+  status: 'new',
+  createdAt: '2026-12-15T00:00:00.000Z',
+  updatedAt: '2026-12-15T00:00:00.000Z',
+};
 let center;
 let base = '';
 
@@ -112,11 +130,72 @@ async function startCenter() {
         userId: identity.userId,
         capabilities: identity.crmCapabilities,
         scope: 'own',
-        summary: { mine: 0, pool: 0 },
+        summary: { mine: candidateCustomers, pool: 0 },
         feedCursor: '0',
       });
+    } else if (url.pathname === '/api/crm/lead-candidates' && request.method === 'GET') {
+      const status = url.searchParams.get('status') ?? '';
+      const visible = (!status || status === candidateStatus) && candidateStatus !== 'converted';
+      result = ok({ items: visible ? [{ ...candidate, status: candidateStatus }] : [], total: visible ? 1 : 0 });
+    } else if (url.pathname === `/api/crm/lead-candidates/${candidateId}/status` && request.method === 'POST') {
+      const body = raw ? JSON.parse(raw) : {};
+      candidateStatus = body.status;
+      result = ok({ ...candidate, status: candidateStatus });
+    } else if (url.pathname === '/api/crm/leads' && request.method === 'POST') {
+      const body = raw ? JSON.parse(raw) : {};
+      candidateCustomers += 1;
+      const contacts = (body.contacts ?? []).map((contact, index) => ({
+        contactId: 100 + index,
+        email: contact.email,
+        phone: contact.phone,
+        name: contact.email,
+        country: body.country,
+      }));
+      result = ok({
+        customerId: 'synthetic-candidate-customer',
+        companyName: body.companyName,
+        country: body.country,
+        version: 1,
+        state: 'owned',
+        origin: 'personal',
+        ownerUserId: identity.userId,
+        source: body.source,
+        sourceDetail: body.sourceDetail,
+        customerKey: 'synthetic-candidate-customer',
+        stage: 'cold',
+        contactCount: contacts.length,
+        contacts,
+        activities: [],
+        canEdit: true,
+        canFollowup: true,
+        canAssign: false,
+      });
     } else if (url.pathname === '/api/crm/contacts') {
-      result = ok({ items: [], total: 0 });
+      const items = candidateCustomers ? [{
+        contactId: 100,
+        customerId: 'synthetic-candidate-customer',
+        companyId: 100,
+        companyName: candidate.companyName,
+        email: candidate.emails[0],
+        firstName: 'Candidate',
+        lastName: 'Buyer',
+        country: candidate.country,
+        stage: 'cold',
+        status: '',
+        tags: [],
+        touchStatus: 'uncontacted',
+        origin: 'personal',
+        state: 'owned',
+        ownerUserId: identity.userId,
+        relationshipStage: 'cold',
+        canEdit: true,
+        canFollowup: true,
+        canAssign: false,
+        canDelete: false,
+        canSendMail: true,
+        permissions: { editableFields: [], canFollowup: true, canChangeStage: true, canSendMail: true, canShare: false },
+      }] : [];
+      result = ok({ items, total: items.length });
     } else if (url.pathname === '/api/crm/tasks') {
       result = ok({ items: [], total: 0 });
     } else if (url.pathname === '/api/crm/notifications') {
@@ -947,6 +1026,43 @@ async function main() {
     pass('leaving browser page keeps hidden WebContentsView', {
       retainedViews: afterLeave.views.length,
       visible: retainedWaimao.visible,
+    });
+
+    report.currentStep = 'candidate-to-customer';
+    await ensureWindowActive(app);
+    await page.evaluate(() => { window.location.hash = '#/leads/candidates'; });
+    await page.getByText(candidate.companyName, { exact: true }).waitFor();
+    const convertButton = page.getByRole('button', { name: '转客户', exact: true });
+    assert.equal(await convertButton.isEnabled(), true, 'candidate convert button is disabled');
+    await convertButton.evaluate(button => button.click());
+    await page.waitForTimeout(500);
+    report.candidateAction = {
+      status: candidateStatus,
+      customers: candidateCustomers,
+      message: await page.locator('.ant-message-notice').innerText().catch(() => ''),
+    };
+    for (let attempt = 0; attempt < 50 && candidateStatus !== 'converted'; attempt += 1) await sleep(100);
+    await page.waitForTimeout(300);
+    assert.equal(candidateStatus, 'converted');
+    assert.equal(candidateCustomers, 1);
+    pass('candidate converts to one customer with the public email', {
+      candidateId,
+      contacts: candidate.emails.length,
+      requestKeys: requests.filter(item => item.path === '/api/crm/leads').map(item => JSON.parse(item.body).idempotencyKey),
+    });
+
+    report.currentStep = 'candidate-first-send';
+    await page.evaluate(() => { window.location.hash = '#/campaigns'; });
+    await page.locator('section[aria-label="开发任务"] button').first().click();
+    await page.getByText('创建任务', { exact: true }).click();
+    await page.getByText('创建开发任务', { exact: true }).waitFor();
+    await page.getByText('Candidate Buyer', { exact: false }).waitFor();
+    await page.locator('.ant-table-row').filter({ hasText: 'Candidate Buyer' }).click();
+    await page.getByText('下一步', { exact: true }).click();
+    await page.getByText('发送模式', { exact: true }).last().waitFor();
+    assert.equal(pageErrors.length, 0, pageErrors.join(' | '));
+    pass('converted customer reaches first-send contact selection and mode setup', {
+      selectedContact: candidate.emails[0],
     });
 
     report.success = true;

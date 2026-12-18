@@ -160,7 +160,8 @@ async function companyCandidates(c: PoolClient, actor: LeadActor, input: LeadIng
       ($2::text<>'' AND lower(btrim(co.domain)) LIKE '%'||split_part($2::text,'.',1)||'%')
       OR lower(btrim(co.name))=lower(btrim($3))
       OR ($4::text<>'' AND lower(btrim(co.name)) LIKE '%'||$4::text||'%')
-    ) AND (($5='operations' AND c.origin='operations') OR ($5='personal' AND c.origin='personal' AND c.owner_user_id=$1))
+    ) AND (($5='operations' AND c.origin='operations') OR ($5='personal' AND c.origin='personal' AND c.owner_user_id=$1)
+      OR (c.customer_id IS NULL AND $5='personal' AND co.crm_created_by=$1))
     ORDER BY co.id,ct.id
     LIMIT 200
     FOR SHARE OF co`, [actor.userId, keys.domain, input.company.name, token, input.kind]);

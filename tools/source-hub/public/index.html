@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>信息源采集控制台</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot" id="centerDot"></span>
+      <strong>信息源采集控制台</strong>
+      <span class="sep">/</span>
+      <span id="centerText" class="muted">检查中心库…</span>
+    </div>
+    <div class="topbar-actions">
+      <button id="btnCenter" class="btn ghost">检测中心库</button>
+      <button id="btnRunAll" class="btn primary">全部拉取</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab on" data-view="sources">采集源</button>
+    <button class="tab" data-view="pool">公海线索</button>
+  </nav>
+
+  <section class="band" id="viewSources">
+    <div class="band-head">
+      <h2>采集源</h2>
+      <span class="muted" id="sourceSummary"></span>
+    </div>
+    <table class="grid" id="sourceTable">
+      <thead>
+        <tr>
+          <th class="w-on">启用</th>
+          <th>名称 / 说明</th>
+          <th class="w-kind">类型</th>
+          <th class="w-plan">计划</th>
+          <th class="w-last">最近运行</th>
+          <th class="w-num">抓取</th>
+          <th class="w-num">有邮箱</th>
+          <th class="w-act">操作</th>
+        </tr>
+      </thead>
+      <tbody id="sourceBody"></tbody>
+    </table>
+  </section>
+
+  <section class="band split" id="viewLogs">
+    <div class="pane">
+      <div class="band-head"><h2>运行记录</h2><span class="muted" id="runSummary"></span></div>
+      <div class="scroll" id="runList"></div>
+    </div>
+    <div class="pane">
+      <div class="band-head"><h2>实时日志</h2></div>
+      <div class="scroll mono" id="logList"></div>
+    </div>
+  </section>
+
+  <section class="band" id="viewPool" hidden>
+    <div class="pool-bar">
+      <input id="poolSearch" class="search" placeholder="搜索公司名、邮箱或官网" />
+      <input id="poolCountry" placeholder="国家代码" maxlength="4" />
+      <select id="poolSource">
+        <option value="">全部来源</option>
+        <option value="tradesparq">外贸公社</option>
+        <option value="fiata">企业名录</option>
+        <option value="freightnet">货代目录</option>
+      </select>
+      <select id="poolLane">
+        <option value="">全部航线</option>
+        <option value="latam">拉美</option>
+        <option value="eu">欧地</option>
+        <option value="sea">东南亚</option>
+        <option value="mir">中印红</option>
+        <option value="bsi">黑以</option>
+        <option value="af">非洲</option>
+        <option value="na">美加</option>
+      </select>
+      <label class="check"><input type="checkbox" id="poolHasEmail" />只看有邮箱</label>
+      <button id="poolQuery" class="btn primary">查询</button>
+      <button id="poolReload" class="btn ghost" title="重新加载当前筛选">刷新</button>
+      <button id="poolExport" class="btn ghost">导出 Excel</button>
+      <span class="muted" id="poolStats"></span>
+    </div>
+    <table class="grid pool-grid">
+      <thead>
+        <tr>
+          <th>公司</th>
+          <th class="w-country">国家</th>
+          <th class="w-src">来源</th>
+          <th class="w-mail">邮箱</th>
+          <th class="w-site">官网</th>
+          <th class="w-person">负责人</th>
+          <th class="w-dup">重复</th>
+          <th class="w-seen">最近出现</th>
+        </tr>
+      </thead>
+      <tbody id="poolBody"></tbody>
+    </table>
+    <div class="pool-more" id="poolMore"><span id="poolMoreText">向下滚动继续加载</span></div>
+  </section>
+
+  <dialog id="editDialog">
+    <form method="dialog" id="editForm">
+      <h3 id="editTitle">配置采集源</h3>
+      <label>名称<input id="fName" maxlength="60" /></label>
+      <label>间隔（小时）<input id="fInterval" type="number" min="1" max="720" step="1" /></label>
+      <label>国家代码<span class="hint">逗号分隔，如 gb,de,vn；留空或 all 表示全部</span><input id="fCountries" maxlength="400" placeholder="all" /></label>
+      <label>地址<span class="hint">CSV 源填 http(s) 链接或本机绝对路径</span><input id="fUrl" maxlength="500" /></label>
+      <div class="dialog-actions">
+        <button value="cancel" class="btn ghost" formnovalidate>取消</button>
+        <button value="save" class="btn primary" id="btnSave">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -14,13 +14,13 @@ vi.mock('../../src/main/db', () => ({
       if (sql.includes('LEFT JOIN email_accounts')) {
         return { get: (id: number) => state.rows.get(Number(id)) };
       }
-      if (sql.includes('a.analyzer_version<>?')) {
-        return { all: () => [] };
-      }
       if (sql.includes('LEFT JOIN inbox_mail_analyses')) {
         if (sql.includes('analysisSummary')) return { all: () => state.contextRows };
         return {
-          all: (limit: number) => [...state.rows.keys()].slice(0, limit).map(id => ({ id })),
+          all: (...args: unknown[]) => {
+            const limit = Number(args[args.length - 1]);
+            return [...state.rows.keys()].slice(0, Number.isFinite(limit) ? limit : undefined).map(id => ({ id }));
+          },
         };
       }
       if (sql.includes('INSERT INTO inbox_mail_analyses')) {
@@ -96,6 +96,30 @@ describe('local inbox analysis routing', () => {
     service.stop();
   });
 
+  it('classifies an explicit freight RFQ before touching the AI queue', () => {
+    state.rows.set(24, row({
+      id: 24,
+      fromEmail: 'KeremPasinligil@allcargo.global',
+      subject: "Bestwill new orders---NAKLİYE ÜCRETİ--- OCAK SEVKİYATI",
+      bodyPreview: 'Please advise rates. EXW 3X20DC + FOB 6X20DC. POL QINGDAO. POD AMBARLI. We need the rates within today working hours.',
+      classification: 'other',
+    }));
+    const analyzeJson = vi.fn();
+    const qynAnalyze = vi.fn();
+    const service = createInboxAnalysisService({
+      model: { analyzeJson },
+      qynOs: { isConfigured: () => true, analyze: qynAnalyze },
+    });
+
+    expect(service.enqueueRecent()).toBe(1);
+    expect(state.analyses.get(24)).toMatchObject({
+      source: 'rule', category: 'quote_request', requires_action: 1, status: 'ready',
+    });
+    expect(analyzeJson).not.toHaveBeenCalled();
+    expect(qynAnalyze).not.toHaveBeenCalled();
+    service.stop();
+  });
+
   it('passes recent contact history into the AI prompt', async () => {
     state.aiConfigured = true;
     state.rows.set(2, row({
@@ -134,6 +158,190 @@ describe('local inbox analysis routing', () => {
 
     expect(analyzeJson).toHaveBeenCalledTimes(1);
     expect(state.analyses.get(2)).toMatchObject({ source: 'ai', category: 'schedule_request' });
+    service.stop();
+  });
+
+  it('uses the QYN OS email analyzer before the legacy model', async () => {
+    state.aiConfigured = true;
+    state.rows.set(21, row({
+      id: 21,
+      fromEmail: 'buyer@example.test',
+      to: 'sales@example.test',
+      subject: 'Re: shipment update',
+      bodyPreview: 'Could you look into 2x40HQ and let me know?',
+      classification: 'replied',
+    }));
+    const qynOs = {
+      isConfigured: vi.fn(() => true),
+      analyze: vi.fn(async (input: { mail: { bodyText: string } }) => {
+        expect(input.mail.bodyText).toContain('2x40HQ');
+        return {
+          success: true as const,
+          data: {
+            category: 'quote_request', priority: 'important', requiresAction: true,
+            summary: '客户询问上海到桑托斯 2x40HQ 报价',
+            nextAction: '补齐货好日期后查询并回复运价', dueHint: '今天',
+            confidence: 0.91, evidence: ['Please quote 2x40HQ'],
+          },
+        };
+      }),
+    };
+    const service = createInboxAnalysisService({ qynOs });
+
+    expect(service.enqueueRecent()).toBe(1);
+    await vi.waitFor(() => expect(state.analyses.get(21)?.status).toBe('ready'));
+
+    expect(qynOs.analyze).toHaveBeenCalledTimes(1);
+    expect(state.modelCalls).toBe(0);
+    expect(state.analyses.get(21)).toMatchObject({
+      source: 'qyn-os',
+      category: 'quote_request',
+      analyzer_version: 'qyn-os-email-v1',
+    });
+    service.stop();
+  });
+
+  it('labels legacy model fallback as ai when QYN OS is unavailable', async () => {
+    state.aiConfigured = true;
+    state.rows.set(22, row({
+      id: 22,
+      fromEmail: 'buyer@example.test',
+      subject: 'Re: schedule',
+      bodyPreview: 'Please confirm the latest schedule.',
+      classification: 'replied',
+    }));
+    const qynOs = {
+      isConfigured: vi.fn(() => true),
+      analyze: vi.fn(async () => ({ success: false as const, error: 'YQN OS unavailable' })),
+    };
+    const service = createInboxAnalysisService({ qynOs });
+
+    expect(service.enqueueRecent()).toBe(1);
+    await vi.waitFor(() => expect(state.analyses.get(22)?.status).toBe('ready'));
+
+    expect(qynOs.analyze).toHaveBeenCalledTimes(1);
+    expect(state.modelCalls).toBe(1);
+    expect(state.analyses.get(22)).toMatchObject({ source: 'ai', analyzer_version: 'inbox-ai-v5' });
+    service.stop();
+  });
+
+  it('does not retry a rejected QYN OS login for every queued mail', async () => {
+    state.rows.set(31, row({
+      id: 31,
+      fromEmail: 'buyer@example.test',
+      subject: 'Re: shipment update',
+      bodyPreview: 'Could you look into this and let me know?',
+      classification: 'replied',
+    }));
+    state.rows.set(32, row({
+      id: 32,
+      fromEmail: 'buyer2@example.test',
+      subject: 'Re: another update',
+      bodyPreview: 'Could you check this and reply?',
+      classification: 'replied',
+    }));
+    const analyzeJson = vi.fn(async () => ({
+      success: true as const,
+      data: { category: 'other', priority: 'normal', requiresAction: false, summary: 'model result', nextAction: null, dueHint: null, confidence: 0.8, evidence: [] },
+    }));
+    const qynAnalyze = vi.fn(async () => ({
+      success: false as const,
+      error: 'YQN OS 登录已失效：会话已被顶号或已登出，请在设置中重新连接',
+    }));
+    const service = createInboxAnalysisService({
+      model: { analyzeJson },
+      qynOs: { isConfigured: () => true, analyze: qynAnalyze },
+    });
+
+    expect(service.retry(31)).toBe(true);
+    await vi.waitFor(() => expect(state.analyses.get(31)?.status).toBe('ready'));
+    expect(service.retry(32)).toBe(true);
+    await vi.waitFor(() => expect(state.analyses.get(32)?.status).toBe('ready'));
+
+    expect(qynAnalyze).toHaveBeenCalledTimes(1);
+    expect(analyzeJson).toHaveBeenCalledTimes(2);
+    service.stop();
+  });
+
+  it('keeps the YQN OS login reason when the fallback model is also unavailable', async () => {
+    state.rows.set(33, row({
+      id: 33,
+      fromEmail: 'buyer@example.test',
+      subject: 'Re: shipment update',
+      bodyPreview: 'Could you look into this and let me know?',
+      classification: 'replied',
+    }));
+    const service = createInboxAnalysisService({
+      model: { analyzeJson: vi.fn(async () => ({ success: false as const, error: '备用模型未配置' })) },
+      qynOs: {
+        isConfigured: () => true,
+        analyze: vi.fn(async () => ({ success: false as const, error: 'YQN OS 登录已失效：会话已被顶号或已登出' })),
+      },
+    });
+
+    expect(service.enqueueRecent()).toBe(1);
+    await vi.waitFor(() => expect(state.analyses.get(33)?.status).toBe('failed'));
+    expect(String(state.analyses.get(33)?.error)).toContain('YQN OS 登录已失效');
+    expect(String(state.analyses.get(33)?.error)).toContain('备用模型：备用模型未配置');
+    service.stop();
+  });
+
+  it('pauses the automatic queue after both AI providers are unavailable', async () => {
+    for (let id = 40; id < 50; id++) {
+      state.rows.set(id, row({
+        id,
+        fromEmail: `buyer${id}@example.test`,
+        subject: `Re: shipment update ${id}`,
+        bodyPreview: 'Could you look into this and let me know?',
+        classification: 'replied',
+      }));
+    }
+    const analyzeJson = vi.fn(async () => ({ success: false as const, error: '本地模型未配置' }));
+    const qynAnalyze = vi.fn(async () => ({
+      success: false as const,
+      error: 'YQN OS 登录已失效：会话已被顶号或已登出',
+    }));
+    const service = createInboxAnalysisService({
+      model: { analyzeJson },
+      qynOs: { isConfigured: () => true, analyze: qynAnalyze },
+    });
+
+    expect(service.enqueueRecent()).toBe(10);
+    await vi.waitFor(() => expect(state.analyses.get(40)?.status).toBe('failed'));
+    expect(qynAnalyze).toHaveBeenCalledTimes(1);
+    expect(analyzeJson).toHaveBeenCalledTimes(1);
+    expect([...state.analyses.entries()].filter(([, value]) => value.status === 'failed')).toHaveLength(1);
+    expect([...state.analyses.entries()].filter(([, value]) => value.status === 'pending')).toHaveLength(9);
+    service.stop();
+  });
+
+  it('bounds long real-mail fields before sending to QYN OS', async () => {
+    state.aiConfigured = false;
+    state.rows.set(23, row({
+      id: 23,
+      fromEmail: 'buyer@example.test',
+      subject: `Shipment details ${'long-subject '.repeat(80)}`,
+      bodyPreview: `Could you review 2x40HQ?\0 ${'detail '.repeat(1200)}`,
+      classification: 'replied',
+    }));
+    const analyze = vi.fn(async (input: { mail: { subject: string; bodyText: string } }) => {
+      expect(input.mail.subject.length).toBeLessThanOrEqual(500);
+      expect(input.mail.bodyText.length).toBeLessThanOrEqual(6000);
+      expect(input.mail.bodyText).not.toContain('\0');
+      return {
+        success: true as const,
+        data: {
+          category: 'quote_request', priority: 'important', requiresAction: true,
+          summary: '客户询价', nextAction: '查询运价', dueHint: null,
+          confidence: 0.9, evidence: ['Please quote 2x40HQ'],
+        },
+      };
+    });
+    const service = createInboxAnalysisService({ qynOs: { isConfigured: () => true, analyze } });
+
+    expect(service.enqueueRecent()).toBe(1);
+    await vi.waitFor(() => expect(state.analyses.get(23)?.status).toBe('ready'));
+    expect(analyze).toHaveBeenCalledTimes(1);
     service.stop();
   });
 
@@ -182,8 +390,8 @@ describe('local inbox analysis routing', () => {
     state.rows.set(5, row({
       id: 5,
       fromEmail: 'buyer@example.test',
-      subject: 'Please quote Shanghai to Rotterdam',
-      bodyPreview: '2x40HQ urgently.',
+      subject: 'Re: shipment update',
+      bodyPreview: 'Could you look into 2x40HQ and let me know?',
       classification: 'replied',
     }));
     const service = createInboxAnalysisService();
@@ -222,8 +430,8 @@ describe('local inbox analysis routing', () => {
     state.rows.set(6, row({
       id: 6,
       fromEmail: 'buyer@example.test',
-      subject: '[MOCK:quote_request] RFQ Shanghai to Rotterdam',
-      bodyPreview: 'Please quote 2x40HQ.',
+      subject: '[MOCK:quote_request] Shipment update',
+      bodyPreview: 'Could you look into 2x40HQ and let me know?',
       classification: 'replied',
     }));
     const service = createInboxAnalysisService();
@@ -232,7 +440,7 @@ describe('local inbox analysis routing', () => {
     await vi.waitFor(() => expect(state.analyses.get(6)?.status).toBe('ready'));
 
     expect(state.analyses.get(6)).toMatchObject({ source: 'mock', category: 'quote_request', requires_action: 1 });
-    expect(state.analyses.get(6)?.analyzer_version).toBe('inbox-ai-v4-mock');
+    expect(state.analyses.get(6)?.analyzer_version).toBe('inbox-ai-v5-mock');
     expect(state.modelCalls).toBe(0);
     service.stop();
   });

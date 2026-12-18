@@ -12,8 +12,10 @@ import { toolLabelText, useToolMetaVersion } from "../../lib/tool-meta";
 import { CONVS_CHANGED } from "../../lib/agent-route";
 import type { NavigatorResult, NavigatorStatus } from "../../../shared/navigator";
 import { DEFAULT_MAIL_SERVERS } from "../../../shared/mail-defaults";
+import { ONLINE_CHANNELS, type KbAgentAvailability, type KbAgentBindStatus } from "../../../shared/online-crm";
 import { applyWorkspaceDark, workspaceDarkEnabled } from '../../lib/workspace-preferences';
 import { EMPTY_UPDATE_STATE, friendlyUpdateError, formatCheckedAt, formatEta, formatUpdateSize, formatUpdateSpeed, type UpdateState } from '../../lib/update-status';
+import '../../components/FluentPage.css';
 
 interface EmailAccount {
   id: number; email: string; provider: string;
@@ -224,6 +226,62 @@ function ControlRow({ label, hint, children }: {
   </div>;
 }
 
+type OnlineResult<T> = { ok: true; data: T } | { ok: false; error: { code: string; message: string } };
+
+function QynOsBindingCard() {
+  const qc = useQueryClient();
+  const [bindState, setBindState] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const { data } = useQuery({
+    queryKey: ["qyn-os", "status"],
+    queryFn: () => window.api.invoke(ONLINE_CHANNELS.QYN_OS_STATUS) as Promise<OnlineResult<KbAgentAvailability>>,
+    refetchInterval: bindState ? false : 15_000,
+  });
+  const availability = data?.ok ? data.data : null;
+  const qyn = (availability?.items ?? []).find(item => item.key === "qyn-os-sales") ?? null;
+  const bound = qyn?.bound === true && !availability?.last_error;
+
+  useEffect(() => {
+    if (!bindState) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const poll = async () => {
+      const result = await window.api.invoke(ONLINE_CHANNELS.QYN_OS_BIND_STATUS, bindState) as OnlineResult<KbAgentBindStatus>;
+      if (stopped) return;
+      if (result.ok && result.data.status === "connected") {
+        setBindState(null);
+        message.success("YQN OS 已连接");
+        void qc.invalidateQueries({ queryKey: ["qyn-os", "status"] });
+        return;
+      }
+      timer = setTimeout(() => void poll(), 2_000);
+    };
+    void poll();
+    return () => { stopped = true; if (timer) clearTimeout(timer); };
+  }, [bindState, qc]);
+
+  const start = async () => {
+    setStarting(true);
+    try {
+      const result = await window.api.invoke(ONLINE_CHANNELS.QYN_OS_BIND_START) as OnlineResult<{ auth_url: string; state: string; expires_in: number }>;
+      if (!result.ok) { message.error(result.error.message); return; }
+      setBindState(result.data.state);
+      message.info("已打开钉钉授权，请在浏览器中确认");
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  return <SettingCard title="YQN OS 邮件分析"
+    status={<Tag color={bound ? "green" : bindState ? "processing" : "orange"}>{bound ? "已连接" : bindState ? "等待确认" : "未连接"}</Tag>}>
+    <ControlRow label={bound ? qyn?.agent_name || "销售助手" : "连接个人销售助手"} hint={bound ? "邮件分析会使用你本人绑定的 YQN OS Agent。" : data?.ok && data.data?.last_error ? data.data.last_error : "首次使用需通过钉钉确认一次。"}>
+      <Button size="small" loading={starting} disabled={bound || !!bindState} onClick={() => void start()}>
+        {bound ? "已连接" : bindState ? "等待钉钉确认" : "连接 YQN OS"}
+      </Button>
+    </ControlRow>
+  </SettingCard>;
+}
+
 // ── 运价台账：用户授权后实时查询 ──
 function RatesSourceCard() {
   const qc = useQueryClient();
@@ -291,7 +349,7 @@ function RatesSourceCard() {
         使用 Navigator 账号授权后实时查价，查询记录归属当前账号。私有局域网 IP 支持 HTTP，公网地址使用 HTTPS。
       </div>
       <div className="flex items-center gap-2">
-        <Input size="small" aria-label="Navigator 服务地址" placeholder="http://192.168.190.244:8795" value={url} onChange={e => setUrl(e.target.value)} onPressEnter={() => { if (url.trim()) void save(); }} />
+        <Input size="small" aria-label="Navigator 服务地址" placeholder="https://pro-22125.iyunquna.com" value={url} onChange={e => setUrl(e.target.value)} onPressEnter={() => { if (url.trim()) void save(); }} />
         <Button size="small" loading={busy} disabled={!url.trim()} onClick={() => void save()}>保存地址</Button>
       </div>
       <div className="mt-2 text-[11px] text-gray-400">
@@ -679,7 +737,7 @@ export function SettingsPage() {
     mutationFn: (input: unknown) => window.api.invoke("system:updateConfig", input) as Promise<{ success: boolean; error?: string }>,
     onSuccess: result => {
       if (!result.success) { message.error(result.error || "保存失败"); return; }
-      void invalidateDomain(qc, "settings"); message.success("已保存");
+      void invalidateDomain(qc, "settings"); message.success({ key: "settings-saved", content: "已保存", duration: 1.2 });
     },
     onError: error => message.error(`保存失败：${error.message}`),
   });
@@ -830,7 +888,7 @@ export function SettingsPage() {
   };
 
   return (
-    <div className="settings-page mx-auto flex w-full max-w-6xl gap-8">
+    <div className="settings-page fluent-page mx-auto flex w-full max-w-6xl gap-8">
       {/* 主内容 */}
       <div className="min-w-[560px] max-w-[820px] flex-1 space-y-8">
         {/* ═══ 通用 ═══ */}
@@ -905,6 +963,7 @@ export function SettingsPage() {
         <SettingsPanel id="sec-advanced" title="高级" description="客户跟进、数据与测试模式">
           <SettingCard title="服务与助手">
           <RatesSourceCard />
+          <QynOsBindingCard />
           <AgentConversationCard />
           <AgentAuditCard />
           </SettingCard>

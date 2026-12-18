@@ -47,8 +47,13 @@ describe('settings information architecture', () => {
     expect(campaign).not.toContain('dailyCap');
     expect(campaign).not.toContain('单日上限');
     expect(campaign).not.toContain('单日放行上限');
-    expect(campaign).toContain('import { RichTextEditor }');
+    expect(campaign).toContain('import { RichTextEditor, type RichTextEditorHandle, type TemplateVariable }');
     expect(campaign).toContain('粘贴正文、HTML 或图片');
+    expect(campaign).toContain('aria-label="插入变量"');
+    expect(campaign).toContain('{ key: "firstName", label: "名字" }');
+    expect(campaign).toContain('variables={sendMode === "individual" ? TEMPLATE_VARIABLES : []}');
+    expect(campaign).not.toContain('固定内容</Tag>');
+    expect(campaign).toContain('内容未填完');
     expect(campaign).not.toContain('Input.TextArea size="small" rows={6} placeholder="邮件正文');
   });
 

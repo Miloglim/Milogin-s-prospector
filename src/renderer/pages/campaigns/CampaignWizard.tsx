@@ -1,18 +1,19 @@
 import type { CenterContactRef } from "../../../shared/online-crm";
 import { invalidateDomain } from "../../lib/cacheDeps";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Card, Input, InputNumber, Modal, Segmented, Select, Steps, Switch, Tag, message } from "antd";
 import { PlusOutlined, DeleteOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ContactPicker } from "./ContactPicker";
-import { takeDevLetterPreset } from "../../lib/homeCards";
+import { takeDevLetterPreset, takeLeadPlanDraft } from "../../lib/homeCards";
 import { nextCampaignName } from "../../../shared/campaign-name";
-import { RichTextEditor } from "../../components/RichTextEditor";
+import { hasPersonalizationVariables } from "../../../shared/template-variables";
+import { RichTextEditor, type RichTextEditorHandle, type TemplateVariable } from "../../components/RichTextEditor";
 
 /**
  * 开发任务创建向导（定时器式任务组营销）：子窗口内完成 5 步 —— 选人 → 发送模式 → 触点计划 → 定时与账号 → 确认。
  * 「添加任务」= 创建草稿（不排触点），启动由用户在任务卡片上手动点；提交走 send:campaignCreate（startNow=false），
- * 编辑草稿走 send:campaignUpdateDraft。引擎不动：任务只是"策源"，启动后到期触点由调度器每 10 分钟喂进既有队列。
+ * 编辑草稿走 send:campaignUpdateDraft。引擎不动：任务只是"策源"，启动后到期触点由常驻调度器喂进既有队列。
  */
 
 const STAGE_OPTIONS = [
@@ -24,10 +25,15 @@ const STAGE_OPTIONS = [
 ];
 const STAGE_LABELS: Record<string, string> = Object.fromEntries(STAGE_OPTIONS.map(o => [o.value, o.label]));
 const HOUR_OPTIONS = Array.from({ length: 24 }, (_, h) => ({ value: h, label: `${String(h).padStart(2, "0")}:00` }));
+const TEMPLATE_VARIABLES: TemplateVariable[] = [
+  { key: "firstName", label: "名字" },
+  { key: "lastName", label: "姓氏" },
+  { key: "company", label: "公司" },
+];
 
 type TouchMode = "fixed" | "userTpl" | "adaptive" | "system";
 const MODE_CARDS: Array<{ key: TouchMode; title: string; desc: string }> = [
-  { key: "fixed", title: "固定内容", desc: "自己粘贴主题与正文，支持 {{firstName}} {{company}} 变量，所见即所发" },
+  { key: "fixed", title: "固定内容", desc: "自己粘贴主题与正文；单独发送支持变量，BCC 使用共享内容" },
   { key: "userTpl", title: "用户模板", desc: "用素材库模板，按阶段/语言自动匹配（模板可随时改，每轮入队取最新）" },
   { key: "adaptive", title: "自适应", desc: "同一匹配范围内随机取一条用户模板发信——多轮触达内容轮换，模板增删即时生效" },
   { key: "system", title: "系统句库", desc: "程序内置多语言句库（EN/ES/PT），按联系人类型+阶段自动组装" },
@@ -72,8 +78,15 @@ interface DetailResult {
 const newRound = (stage: string, delayDays: number, mode: TouchMode): RoundDraft =>
   ({ stage, delayDays, mode, subject: "", body: "" });
 
-export function CampaignWizard({ open, draftId, onClose, onDone }: {
-  open: boolean; draftId: string | null; onClose: () => void; onDone: () => void;
+export interface CampaignWizardPreset {
+  contactIds: number[];
+  centerRefs: CenterContactRef[];
+  note: string;
+}
+
+export function CampaignWizard({ open, draftId, initialPreset, onClose, onDone }: {
+  open: boolean; draftId: string | null; initialPreset?: CampaignWizardPreset | null;
+  onClose: () => void; onDone: () => void;
 }) {
   const [step, setStep] = useState(0);
   const [presetNote, setPresetNote] = useState<string | null>(null);
@@ -91,6 +104,9 @@ export function CampaignWizard({ open, draftId, onClose, onDone }: {
   const [winStart, setWinStart] = useState(9);
   const [winEnd, setWinEnd] = useState(18);
   const [submitting, setSubmitting] = useState(false);
+  const subjectInputs = useRef(new Map<number, HTMLInputElement>());
+  const bodyEditors = useRef(new Map<number, RichTextEditorHandle>());
+  const activeTextTarget = useRef<{ roundIndex: number; field: "subject" | "body"; start: number; end: number } | null>(null);
   const qc = useQueryClient();
 
   const { data: templateData } = useQuery({
@@ -112,6 +128,21 @@ export function CampaignWizard({ open, draftId, onClose, onDone }: {
   });
   const automaticName = nextCampaignName(campaignsData?.success ? (campaignsData.data || []).map(row => row.name) : []);
   const effectiveName = name.trim() || automaticName;
+  const roundHasPersonalization = (round: RoundDraft): boolean => {
+    if (round.mode === "fixed") return hasPersonalizationVariables(round.subject, round.body);
+    if (round.mode === "userTpl") {
+      const template = templates.find(item => item.id === round.templateId);
+      return hasPersonalizationVariables(template?.subject, template?.body);
+    }
+    if (round.mode === "adaptive") {
+      return templates.some(template => (template.stage ?? "") === round.stage
+        && hasPersonalizationVariables(template.subject, template.body));
+    }
+    return false;
+  };
+  const bccVariableRounds = sendMode === "bcc"
+    ? rounds.flatMap((round, index) => roundHasPersonalization(round) ? [index + 1] : [])
+    : [];
 
   // 草稿编辑：拉详情预填（名单/计划/账号/调度全量回填，保存时全量替换）
   useEffect(() => {
@@ -152,10 +183,57 @@ export function CampaignWizard({ open, draftId, onClose, onDone }: {
       if (p.centerRefs.length === p.ids.length) setCenterRefs(p.centerRefs);
       setPresetNote(p.note);
     }
+    const ai = takeLeadPlanDraft();
+    if (ai) {
+      setMode("fixed");
+      setRounds(prev => {
+        const first = prev[0] ?? newRound("cold", 0, "fixed");
+        return [{ ...first, mode: "fixed", subject: ai.subject, body: ai.body }, ...prev.slice(1)];
+      });
+      setPresetNote(ai.note);
+    }
   }, [open, draftId]);
+
+  useEffect(() => {
+    if (!open || draftId || !initialPreset?.contactIds.length) return;
+    setSelectedIds([...initialPreset.contactIds]);
+    setCenterRefs(initialPreset.centerRefs.length === initialPreset.contactIds.length ? [...initialPreset.centerRefs] : []);
+    setPresetNote(initialPreset.note);
+    setStep(1);
+  }, [open, draftId, initialPreset]);
 
   const setRound = (i: number, patch: Partial<RoundDraft>) =>
     setRounds(prev => prev.map((r, idx) => idx === i ? { ...r, ...patch } : r));
+
+  const rememberSubjectCaret = (roundIndex: number, input: HTMLInputElement) => {
+    activeTextTarget.current = {
+      roundIndex,
+      field: "subject",
+      start: input.selectionStart ?? input.value.length,
+      end: input.selectionEnd ?? input.selectionStart ?? input.value.length,
+    };
+  };
+
+  const insertVariable = (roundIndex: number, variable: TemplateVariable) => {
+    const active = activeTextTarget.current;
+    if (active?.roundIndex === roundIndex && active.field === "subject") {
+      const input = subjectInputs.current.get(roundIndex);
+      if (input) {
+        const start = Math.min(active.start, input.value.length);
+        const end = Math.min(active.end, input.value.length);
+        const token = `{{${variable.key}}}`;
+        setRound(roundIndex, { subject: `${input.value.slice(0, start)}${token}${input.value.slice(end)}` });
+        requestAnimationFrame(() => {
+          const caret = start + token.length;
+          input.focus();
+          input.setSelectionRange(caret, caret);
+          rememberSubjectCaret(roundIndex, input);
+        });
+        return;
+      }
+    }
+    bodyEditors.current.get(roundIndex)?.insertVariable(variable, active?.roundIndex === roundIndex && active.field === "body");
+  };
 
   /** 全局模式切换：所有轮次一起改（用户在向导第 2 步做的是全局决策） */
   const applyMode = (m: TouchMode) => {
@@ -168,7 +246,7 @@ export function CampaignWizard({ open, draftId, onClose, onDone }: {
     selectedIds.length > 0,                                          // 1 选人
     true,                                                            // 2 模式
     rounds.length > 0 && rounds.every(r => r.stage),                 // 3 计划
-    accountReady,                                                     // 4 定时账号
+    accountReady && bccVariableRounds.length === 0,                    // 4 定时账号
     true,                                                            // 5 确认
   ][step] ?? false;
 
@@ -178,14 +256,16 @@ export function CampaignWizard({ open, draftId, onClose, onDone }: {
     if (i === 1) return selectedIds.length > 0;
     if (i === 2) return true;
     if (i === 3) return rounds.length > 0 && rounds.every(r => !!r.stage && !roundInvalid(r));
-    return accountReady
+    return accountReady && bccVariableRounds.length === 0
       && rounds.length > 0 && rounds.every(r => !!r.stage && !roundInvalid(r));
   };
   const goStep = (i: number) => {
     if (i === step) return;
     if (i < step) { setStep(i); return; }
     if (!stepReady(i)) {
-      message.warning(rounds.some(roundInvalid) ? "有轮次的内容/模板没填完（第 3 步）" : "还有必填项没配齐");
+      message.warning(bccVariableRounds.length
+        ? "BCC 使用共享内容，请先删除个性化变量或改用单独发送"
+        : rounds.some(roundInvalid) ? "有轮次的内容/模板没填完（第 3 步）" : "还有必填项没配齐");
       return;
     }
     setStep(i);
@@ -216,6 +296,11 @@ export function CampaignWizard({ open, draftId, onClose, onDone }: {
   const submit = async () => {
     if (!accountReady) { message.warning("没有可用发信账号，请先在设置中启用邮箱账号"); return; }
     if (rounds.some(roundInvalid)) { message.warning("有轮次的内容/模板未填完（第 3 步）"); setStep(2); return; }
+    if (bccVariableRounds.length) {
+      message.warning(`BCC 使用共享内容，第 ${bccVariableRounds.join("、")} 轮含个性化变量；请删除变量或改用单独发送`);
+      setStep(2);
+      return;
+    }
     setSubmitting(true);
     try {
       const payload = {
@@ -236,7 +321,6 @@ export function CampaignWizard({ open, draftId, onClose, onDone }: {
       const eligible = r.data?.eligible ?? selectedIds.length;
       const finalName = r.data?.name || effectiveName;
       message.success(`已添加任务「${finalName}」：${eligible} 人 × ${rounds.length} 轮——到任务卡片点「启动」开始执行`);
-      invalidateDomain(qc, "send");
       // 名单已归属任务 → 首页推荐与选人器灰显一起重算（漏一条就会"还在推荐同一批人"，规范 §5）
       void invalidateDomain(qc, "send");
       onDone();
@@ -285,6 +369,7 @@ export function CampaignWizard({ open, draftId, onClose, onDone }: {
       {step === 1 && (
         <Card size="small" title={<span className="text-xs font-semibold text-gray-600">发送模式</span>}>
           <div className="flex flex-col gap-2">
+            {presetNote && <div className="rounded-md bg-teal-50 px-3 py-2 text-[11px] text-teal-800">{presetNote}</div>}
             {MODE_CARDS.map(m => (
               <div key={m.key}
                 className={`cursor-pointer rounded-lg border p-3 transition-colors ${mode === m.key ? "border-teal-400 bg-teal-50/50" : "border-gray-200 bg-white hover:border-gray-300"}`}
@@ -304,97 +389,109 @@ export function CampaignWizard({ open, draftId, onClose, onDone }: {
       )}
 
       {step === 2 && (
-        <Card size="small" title={<span className="text-xs font-semibold text-gray-600">触点计划（{rounds.length} 轮{mode === "fixed" ? " · 每轮内容" : ""}）</span>}
-        >
-          <div className="space-y-3">
-            {mode === "system" && (
-              <div className="text-[11px] text-gray-400 bg-gray-50 rounded px-3 py-2">
-                系统句库自动按联系人语言/类型/阶段组装，无需逐轮配置内容。轮次只决定「什么时候发、发哪种阶段」。
+        <div className="space-y-3">
+          {mode === "system" && (
+            <div className="text-[11px] text-gray-400">内容由系统句库按联系人语言和阶段自动生成。</div>
+          )}
+          {mode === "adaptive" && (
+            <div className="text-[11px] text-gray-400">每轮从该阶段模板中随机选择；没有模板时使用系统句库。</div>
+          )}
+          {rounds.map((r, i) => (
+            <div key={i} className="rounded-lg border border-gray-200 bg-white p-3">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-semibold text-gray-700">第 {i + 1} 轮</span>
+                {mode !== "fixed" && (
+                  <Select size="small" style={{ width: 120 }} value={r.stage}
+                    options={STAGE_OPTIONS} onChange={v => setRound(i, { stage: v })} />
+                )}
+                {i === 0 ? (
+                  <span className="text-[11px] text-gray-400">立即发送</span>
+                ) : (
+                  <span className="flex items-center gap-1 text-[11px] text-gray-500">
+                    上一封后
+                    <InputNumber size="small" min={1} max={60} value={r.delayDays}
+                      onChange={v => setRound(i, { delayDays: Math.floor(Number(v) || 0) })} />
+                    天
+                  </span>
+                )}
+                <span className="flex-1" />
+                {rounds.length > 1 && (
+                  <Button size="small" type="text" danger icon={<DeleteOutlined />}
+                    onClick={() => setRounds(prev => prev.filter((_, idx) => idx !== i))} />
+                )}
               </div>
-            )}
-            {mode === "adaptive" && (
-              <div className="text-[11px] text-gray-400 bg-gray-50 rounded px-3 py-2">
-                自适应不锁定具体模板：每轮在该阶段的启用模板里，按联系人语言随机取一条发送——同一批人多轮收信内容会轮换。该阶段没有模板时自动回落系统句库。
-              </div>
-            )}
-            {rounds.map((r, i) => (
-              <div key={i} className="border border-gray-200 rounded-lg p-3 bg-white"
-                style={{ boxShadow: "0 1px 4px rgba(15, 23, 42, 0.07)" }}>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[11px] font-medium text-gray-500 w-12">第 {i + 1} 轮</span>
-                  {/* fixed 模式内容自定，阶段与内容生成无关 → 不显示阶段选择（避免误导"选了阶段干什么用"） */}
-                  {mode === "fixed" ? (
-                    <Tag color="default" className="text-[10px] my-0 leading-none py-0.5">固定内容</Tag>
-                  ) : (
-                    <Select size="small" style={{ width: 120 }} value={r.stage}
-                      options={STAGE_OPTIONS} onChange={v => setRound(i, { stage: v })} />
-                  )}
-                  {i === 0 ? (
-                    <span className="text-[11px] text-gray-400">首信（立即）</span>
-                  ) : (
-                    <span className="flex items-center gap-1 text-[11px] text-gray-500">
-                      上封发出后
-                      <InputNumber size="small" min={1} max={60} value={r.delayDays}
-                        onChange={v => setRound(i, { delayDays: Math.floor(Number(v) || 0) })} />
-                      天
-                    </span>
-                  )}
-                  <span className="flex-1" />
-                  {rounds.length > 1 && (
-                    <Button size="small" type="text" danger icon={<DeleteOutlined />}
-                      onClick={() => setRounds(prev => prev.filter((_, idx) => idx !== i))} />
-                  )}
+              {mode === "adaptive" && (
+                <div className="text-[10px] text-gray-400 mt-1.5">
+                  {stageTplCount(r.stage) > 0
+                    ? `可用模板 ${stageTplCount(r.stage)} 条，每次随机选择`
+                    : "暂无模板，将使用系统句库"}
                 </div>
-                {mode === "adaptive" && (
-                  <div className="text-[10px] text-gray-400 mt-1.5 pl-14">
-                    {stageTplCount(r.stage) > 0
-                      ? `该阶段可用模板 ${stageTplCount(r.stage)} 条 · 每次随机取一条`
-                      : "该阶段还没有启用模板 — 这一轮回落系统句库"}
-                  </div>
-                )}
-                {mode === "fixed" && (
-                  <div className="mt-2 space-y-2">
-                    <Input size="small" placeholder="邮件主题（支持 {{firstName}} {{company}} 变量）"
-                      value={r.subject} onChange={e => setRound(i, { subject: e.target.value })} />
-                    <RichTextEditor
-                      placeholder="粘贴正文、HTML 或图片（变量：{{firstName}} {{lastName}} {{company}} {{title}} {{email}}）"
-                      value={r.body}
-                      onChange={body => setRound(i, { body })}
-                      style={{ minHeight: 110, maxHeight: 260, overflowY: "auto", border: "1px solid #d9d9d9", borderRadius: 6, padding: 8 }}
-                    />
-                    <Input size="small" placeholder="抄送（可选，多个用逗号分隔；抄送方对客户可见）"
-                      value={r.cc ?? ""} onChange={e => setRound(i, { cc: e.target.value })} />
-                  </div>
-                )}
-                {mode === "userTpl" && (
-                  <div className="mt-2">
-                    <Select size="small" style={{ width: "100%" }} allowClear placeholder="选择模板（建议与阶段匹配）"
-                      value={r.templateId}
-                      options={templates.map(t => ({
-                        value: t.id,
-                        label: `${t.name}（${t.language}${t.stage ? ` · ${STAGE_LABELS[t.stage] ?? t.stage}` : ""}）`,
-                      }))}
-                      onChange={v => setRound(i, { templateId: v })} />
-                    <div className="text-[10px] text-gray-400 mt-1">
-                      未指定时按阶段+联系人语言自动匹配；模板后续修改会自动生效（每轮入队取最新版）
+              )}
+              {mode === "fixed" && (
+                <div className="mt-2 space-y-2">
+                  {sendMode === "individual" ? (
+                    <div className="flex flex-wrap items-center gap-1" aria-label="插入变量">
+                      {TEMPLATE_VARIABLES.map(variable => (
+                        <Tag key={variable.key} title={`{{${variable.key}}}`}
+                          className="!m-0 cursor-pointer select-none !border-teal-100 !bg-teal-50 !px-2 !py-0.5 !text-[10px] !text-teal-700"
+                          onMouseDown={event => event.preventDefault()}
+                          onClick={() => insertVariable(i, variable)}>
+                          {variable.label}
+                        </Tag>
+                      ))}
                     </div>
-                  </div>
-                )}
-              </div>
-            ))}
-            <div className="flex items-center justify-between">
+                  ) : (
+                    <div className="text-[10px] text-amber-600" role="status">BCC 使用共享内容，不支持个性化变量</div>
+                  )}
+                  <Input size="small" placeholder="邮件主题"
+                    value={r.subject}
+                    onFocus={event => { subjectInputs.current.set(i, event.currentTarget); rememberSubjectCaret(i, event.currentTarget); }}
+                    onSelect={event => rememberSubjectCaret(i, event.currentTarget)}
+                    onKeyUp={event => rememberSubjectCaret(i, event.currentTarget)}
+                    onMouseUp={event => rememberSubjectCaret(i, event.currentTarget)}
+                    onChange={e => setRound(i, { subject: e.target.value })} />
+                  <RichTextEditor
+                    ref={handle => {
+                      if (handle) bodyEditors.current.set(i, handle);
+                      else bodyEditors.current.delete(i);
+                    }}
+                    variables={sendMode === "individual" ? TEMPLATE_VARIABLES : []}
+                    onFocus={() => { activeTextTarget.current = { roundIndex: i, field: "body", start: 0, end: 0 }; }}
+                    placeholder="粘贴正文、HTML 或图片"
+                    value={r.body}
+                    onChange={body => setRound(i, { body })}
+                    style={{ minHeight: 96, maxHeight: 260, overflowY: "auto", border: "1px solid #d9d9d9", borderRadius: 6, padding: 8 }}
+                  />
+                  <Input size="small" placeholder="抄送（可选）" title="多个邮箱用逗号分隔，抄送方对客户可见"
+                    value={r.cc ?? ""} onChange={e => setRound(i, { cc: e.target.value })} />
+                </div>
+              )}
+              {mode === "userTpl" && (
+                <div className="mt-2">
+                  <Select size="small" style={{ width: "100%" }} allowClear placeholder="选择模板"
+                    value={r.templateId}
+                    options={templates.map(t => ({
+                      value: t.id,
+                      label: `${t.name}（${t.language}${t.stage ? ` · ${STAGE_LABELS[t.stage] ?? t.stage}` : ""}）`,
+                    }))}
+                    onChange={v => setRound(i, { templateId: v })} />
+                  <div className="text-[10px] text-gray-400 mt-1">不选则按阶段和联系人语言自动匹配。</div>
+                </div>
+              )}
+            </div>
+          ))}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2">
               <Button size="small" icon={<PlusOutlined />} disabled={rounds.length >= 6}
                 onClick={() => setRounds(prev => [...prev, newRound("followup2", 5, mode)])}>
                 添加一轮
               </Button>
-              <Button type="primary" size="small" disabled={!canNext || rounds.some(roundInvalid)}
-                onClick={() => setStep(3)}>下一步</Button>
+              {rounds.some(roundInvalid) && <span className="truncate text-[11px] text-amber-600">内容未填完</span>}
             </div>
-            {rounds.some(roundInvalid) && (
-              <div className="text-[11px] text-amber-600">有轮次的内容或模板还没填完，补齐才能下一步</div>
-            )}
+            <Button type="primary" size="small" disabled={!canNext || rounds.some(roundInvalid)}
+              onClick={() => setStep(3)}>下一步</Button>
           </div>
-        </Card>
+        </div>
       )}
 
       {step === 3 && (
@@ -411,7 +508,7 @@ export function CampaignWizard({ open, draftId, onClose, onDone }: {
               <div className="flex items-center gap-2 flex-wrap">
                 <Select size="small" style={{ width: 160 }} value={acctMode}
                   onChange={v => setAcctMode(v)} options={[
-                    { value: "rotate", label: "智能轮换（推荐）" },
+                    { value: "rotate", label: "智能轮换" },
                     { value: "fixed", label: "仅用指定账号" },
                   ]} />
                 {acctMode === "fixed" && (
@@ -435,8 +532,13 @@ export function CampaignWizard({ open, draftId, onClose, onDone }: {
               <div className="text-[10px] text-gray-400 mt-1">
                 {sendMode === "individual"
                   ? "收件人走 To，像人工一封封发出去的邮件；同一公司多人也不会互相出现在一封里"
-                  : "一组人共用一封、收件人走 BCC 互不可见；省额度、发得快"}
+                  : "同组共用一封，收件人走 BCC 互不可见；使用共享内容，不支持个性化变量"}
               </div>
+              {bccVariableRounds.length > 0 && (
+                <div className="mt-1 text-[10px] text-amber-600" role="alert">
+                  第 {bccVariableRounds.join("、")} 轮含个性化变量，请返回触点计划删除变量或改用单独发送。
+                </div>
+              )}
             </div>
             <div>
               <div className="text-[11px] text-gray-500 mb-1">发送时段（仅本任务，不勾选 = 不限时段）</div>

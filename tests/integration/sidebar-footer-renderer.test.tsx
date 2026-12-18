@@ -113,7 +113,7 @@ describe('sidebar account, search and messages footer', () => {
     expect(host.textContent).toMatch(/新对话|任务|待处理/);
     expect(host.textContent).not.toContain('还没有会话');
     expect(host.textContent).toContain('我的');
-    expect(host.textContent).toContain('发送中心');
+    expect(host.textContent).not.toContain('发送中心');
     expect(host.textContent).not.toContain('素材库');
   });
 
@@ -174,7 +174,7 @@ describe('sidebar account, search and messages footer', () => {
     window.location.hash = '';
     await mount();
     const entry = host.querySelector<HTMLElement>('li[data-nav-key="/assistant"]')!;
-    expect(entry.textContent).toContain('待处理');
+    expect(entry.textContent).toMatch(/任务|待处理/);
     await act(async () => { entry.click(); });
     expect(window.location.hash).toBe('#/assistant');
   });

@@ -85,7 +85,7 @@ export function contactMirrorGroups(rows: CenterContact[], query: CenterContactG
     if (query.scope === 'assigned' && ((row.origin !== 'operations' || row.ownerUserId !== userId) && row.isShared !== true)) continue;
     const key = mirrorContactGroupKey(row, query.dimension);
     const label = groupLabel(row, query.dimension, key);
-    const memberMatch = [row.email, row.firstName, row.lastName, row.companyName, row.title, row.phone].some(value => value?.toLowerCase().includes(search));
+    const memberMatch = [row.email, row.firstName, row.lastName, row.companyName, row.title, row.phone, typeof row.extra?.note === 'string' ? row.extra.note : undefined].some(value => value?.toLowerCase().includes(search));
     if (search && !label.toLowerCase().includes(search) && !memberMatch) continue;
     const current = grouped.get(key) ?? {
       key, label, count: 0, companyCount: 0, countryCount: 0, touchedCount: 0,
@@ -143,7 +143,7 @@ export function contactMirrorPage(rows: CenterContact[], query: CenterContactQue
     if (query.crmStage && stage(row) !== query.crmStage) return false;
     if (query.touchStatus && row.touchStatus !== query.touchStatus) return false;
     if (query.stage && row.stage !== query.stage || query.status && row.status !== query.status || query.tags && !row.tags.includes(query.tags) || query.clientType && row.clientType !== query.clientType || query.country && row.country !== query.country || query.language && row.language !== query.language) return false;
-    return !search || [row.email, row.firstName, row.lastName, row.title, row.companyName].some(value => value?.toLowerCase().includes(search));
+    return !search || [row.email, row.firstName, row.lastName, row.title, row.companyName, typeof row.extra?.note === 'string' ? row.extra.note : undefined].some(value => value?.toLowerCase().includes(search));
   });
   filtered.sort((a, b) => (attentionOnly ? descendingTime(a.lastFollowupAt, b.lastFollowupAt) : 0) || descendingTime(a.updatedAt, b.updatedAt) || b.contactId - a.contactId);
   return { items: filtered.slice(query.offset, query.offset + query.limit), total: filtered.length };

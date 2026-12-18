@@ -215,7 +215,8 @@ export function MessageCenterPanel({ compact = false }: { compact?: boolean } = 
   const [filter, setFilter] = useState<MessageFilter>('全部');
   const [panelSize, setPanelSize] = useState<PanelSize | null>(null);
   const [markingAllRead, setMarkingAllRead] = useState(false);
-  const [cancellingDeal, setCancellingDeal] = useState<string | null>(null);
+  const [dealAction, setDealAction] = useState<{ proposalId: string; action: 'accept' | 'cancel' } | null>(null);
+  const [resolvedDeals, setResolvedDeals] = useState<Set<string>>(() => new Set());
   const panelRef = useRef<HTMLElement>(null);
   const resizeCleanupRef = useRef<(() => void) | null>(null);
   const dedupedItems: OnlineNotification[] = [];
@@ -267,20 +268,21 @@ export function MessageCenterPanel({ compact = false }: { compact?: boolean } = 
     }
   };
 
-  const cancelDealWon = async (item: OnlineNotification) => {
-    if (!item.salesCaseId || !item.proposalId || cancellingDeal !== null) return;
-    setCancellingDeal(item.proposalId);
+  const actDealWon = async (item: OnlineNotification, action: 'accept' | 'cancel') => {
+    if (!item.salesCaseId || !item.proposalId || dealAction !== null) return;
+    setDealAction({ proposalId: item.proposalId, action });
     try {
       const result = await window.api.invoke(ONLINE_CHANNELS.SALES_CASE_PROPOSAL_ACT, {
         caseId: item.salesCaseId,
         proposalId: item.proposalId,
-        action: 'cancel',
+        action,
       }) as { ok: boolean; error?: { message?: string } };
-      if (!result?.ok) { message.error(result?.error?.message || '取消失败'); return; }
-      message.success('已取消 AI 成交记录');
+      if (!result?.ok) { message.error(result?.error?.message || (action === 'accept' ? '确认失败' : '取消失败')); return; }
+      setResolvedDeals(current => new Set(current).add(item.proposalId!));
+      message.success(action === 'accept' ? '已确认 AI 成交' : '已取消 AI 成交记录');
       await notifications?.refresh(true);
     } finally {
-      setCancellingDeal(null);
+      setDealAction(null);
     }
   };
 
@@ -387,7 +389,10 @@ export function MessageCenterPanel({ compact = false }: { compact?: boolean } = 
             </>;
             return <div key={item.id} className={`message-row${item.read ? '' : ' is-unread'}`}>
               {canOpen ? <button type="button" className="message-main" onClick={() => void open(item)}>{content}</button> : <div className="message-main">{content}</div>}
-              {item.eventType === 'crm.ai.deal_won' && item.salesCaseId && item.proposalId && <Button className="message-deal-action" danger type="text" size="small" loading={cancellingDeal === item.proposalId} onClick={() => void cancelDealWon(item)}>取消成交</Button>}
+              {item.eventType === 'crm.ai.deal_won' && item.proposalStatus === 'applied_pending_confirmation' && item.salesCaseId && item.proposalId && !resolvedDeals.has(item.proposalId) && <span className="message-deal-actions">
+                <Button className="message-deal-action" type="primary" size="small" loading={dealAction?.proposalId === item.proposalId && dealAction.action === 'accept'} disabled={dealAction !== null && dealAction.proposalId !== item.proposalId} onClick={() => void actDealWon(item, 'accept')}>确认成交</Button>
+                <Button className="message-deal-action" danger type="text" size="small" loading={dealAction?.proposalId === item.proposalId && dealAction.action === 'cancel'} disabled={dealAction !== null && dealAction.proposalId !== item.proposalId} onClick={() => void actDealWon(item, 'cancel')}>取消成交</Button>
+              </span>}
               <span className="message-status">
                 {!item.read && <span className="message-unread-dot" aria-label="未读" />}
               </span>

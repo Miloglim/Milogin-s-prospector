@@ -66,6 +66,7 @@ export function createNavigatorQueries(ports: NavigatorQueryPorts) {
       pol: row.pol ?? null, note: row.note ?? null, sourceGroup: row.sourceGroup ?? null, msgTime: row.msgTime ?? null,
       validityRaw: row.validityRaw ?? null, freeDays: row.freeDays ?? null, shortfallFee: row.shortfallFee ?? null,
       sender: row.sender ?? null, imageUrl: row.imageName ?? null, etd: row.etd ?? null,
+      messageText: row.messageText ?? null,
     })));
   }
   async function listQuoteRaws(f: QuoteFilters, maxRows = 200, queryId = ports.queryId()): Promise<Result<RawQuote[]>> {

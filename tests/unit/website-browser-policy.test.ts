@@ -73,6 +73,9 @@ describe('website browser channels', () => {
       stopContactWatch: 'websiteBrowser:stopContactWatch',
       close: 'websiteBrowser:close',
       openExternal: 'websiteBrowser:openExternal',
+      loginStatus: 'websiteBrowser:loginStatus',
+      saveLogin: 'websiteBrowser:saveLogin',
+      clearLogin: 'websiteBrowser:clearLogin',
     });
     for (const channel of Object.values(WEBSITE_BROWSER_CHANNELS)) {
       expect(channel.startsWith('websiteBrowser:')).toBe(true);

@@ -2,8 +2,8 @@ import { invalidateDomain } from "../lib/cacheDeps";
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 
 // 客户页离开后短时间内返回，直接使用查询缓存；挂载中的 5 秒轮询和写入失效仍负责保持内容新鲜。
-const CONTACT_CACHE_STALE_MS = 30_000;
-const CONTACT_REFRESH_MS = 30_000;
+const CONTACT_CACHE_STALE_MS = 15_000;
+const CONTACT_REFRESH_MS = 15_000;
 
 export interface Contact {
   /** Explicit source identity: center records must never reach local ID APIs. */

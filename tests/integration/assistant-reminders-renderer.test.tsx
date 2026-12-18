@@ -8,7 +8,7 @@ import { AssistantReminders } from '../../src/renderer/components/AssistantRemin
 
 const snapshot = {
   reminders: [{ reminderId: 'r1', title: '报价待你确认：Acme', detail: 'Shanghai → Santos · CMA', target: 'team_review', priority: 2, source: 'ai', createdAt: '2026-11-18T01:00:00.000Z' }],
-  settings: { enabled: true, intervalMinutes: 60, checks: { mail: true, task: true, quoteReview: true, stalled: true } },
+  settings: { enabled: true, intervalMinutes: 60, checks: { mail: true, task: true, quoteReview: true, stalled: true }, systemNotifications: true },
   lastCheckedAt: '2026-11-18T01:00:00.000Z', lastError: null, aiConfigured: true, due: false,
 };
 
@@ -60,7 +60,16 @@ describe('assistant reminders card', () => {
     expect(document.body.textContent).toContain('客户回复');
     expect(document.body.textContent).toContain('报价确认');
     expect(document.body.textContent).toContain('到期待办');
-    expect(document.body.textContent).toContain('停滞跟进');
+    expect(document.body.textContent).toContain('开发任务');
     expect(document.body.textContent).toContain('展开其余 2 件');
+  });
+
+  it('does not crash when an older center returns a non-object assistant snapshot', async () => {
+    await act(async () => root.unmount());
+    invoke.mockImplementation(async (channel: string) => channel === 'assistant:snapshot' ? { success: true, data: [] } : { success: true, data: null });
+    query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    root = createRoot(host);
+    await act(async () => root.render(<QueryClientProvider client={query}><AntApp><AssistantReminders /></AntApp></QueryClientProvider>));
+    expect(host.textContent).toContain('今天暂时没有紧急事项');
   });
 });

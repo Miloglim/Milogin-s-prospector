@@ -161,6 +161,7 @@ CREATE TABLE IF NOT EXISTS send_queue (
   id text PRIMARY KEY NOT NULL,
   batch_id text NOT NULL,
   campaign_id text,
+  mode text DEFAULT 'live' NOT NULL,
   company_name text, company_id integer,
   recipients text NOT NULL,
   account_id integer NOT NULL, account_email text,
@@ -232,6 +233,7 @@ CREATE TABLE IF NOT EXISTS send_campaigns (
   account_ids_json text,
   schedule_json text,
   send_mode text DEFAULT 'individual' NOT NULL,
+  mode text DEFAULT 'live' NOT NULL,
   created_at text DEFAULT CURRENT_TIMESTAMP NOT NULL,
   updated_at text DEFAULT CURRENT_TIMESTAMP NOT NULL
 );

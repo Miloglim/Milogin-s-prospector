@@ -23,6 +23,21 @@ import {
   type CapturedContactList,
   type ContactCaptureSignal,
 } from '../../shared/website-contact-capture';
+import {
+  buildWebsiteLoginFillScript,
+  isLoginAllowedHost,
+  isLoginAutofillSite,
+  parseWebsiteLoginCapture,
+  parseWebsiteLoginFillOutcome,
+  WEBSITE_LOGIN_CAPTURE_SCRIPT,
+  type WebsiteLoginCredentialStatus,
+} from '../../shared/website-login-autofill';
+import {
+  clearWebsiteLoginCredential,
+  readWebsiteLoginCredential,
+  saveWebsiteLoginCredential,
+  websiteLoginCredentialStatus,
+} from './website-login-credential.adapter';
 import { Log } from '../logger';
 
 const PARTITION_PREFIX = 'persist:prospector-website-browser-';
@@ -30,6 +45,9 @@ const ABORTED_ERROR_CODE = -3;
 const UNKNOWN_HOST = 'unknown';
 const DEFAULT_CHROME_MAJOR = '131';
 const CAPTURE_TIMEOUT_MS = 8_000;
+const LOGIN_CAPTURE_TIMEOUT_MS = 5_000;
+const LOGIN_AUTOFILL_MAX_ATTEMPTS = 3;
+const LOGIN_AUTOFILL_RETRY_MS = 1_200;
 const WEBSITE_BROWSER_BORDER_RADIUS = 8;
 export const CAPTURE_WATCH_INTERVAL_MS = 6_000;
 export const WEBSITE_TABS_FILE = 'website-tabs.json';
@@ -42,7 +60,6 @@ export const WEBSITE_BROWSER_ZOOM_STEP = 0.5;
 export const WEBSITE_BROWSER_ZOOM_MIN = -3;
 export const WEBSITE_BROWSER_ZOOM_MAX = 5;
 export const WEBSITE_BROWSER_ZOOM_DEFAULT = -0.5;
-export const WEBSITE_BROWSER_DEFAULT_FIT_RATIO = 0.9;
 
 export function isBrowserPermissionAllowed(permission: string, requestingUrl: string): boolean {
   if (permission !== 'notifications') return false;
@@ -131,10 +148,10 @@ interface WebsiteTabEntry {
   loaded: boolean;
   navigationFailed: boolean;
   zoomLevel: number;
-  autoFit: boolean;
-  preferredWidth: number;
   pendingLoad: boolean;
   lastContactSignature: string;
+  loginAutofillAttempts: number;
+  loginAutofillTimer: ReturnType<typeof setTimeout> | null;
 }
 
 interface PersistedWebsiteTabs {
@@ -339,18 +356,6 @@ export function nextZoomLevel(current: number, direction: WebsiteZoomDirection):
   return Math.min(WEBSITE_BROWSER_ZOOM_MAX, Math.max(WEBSITE_BROWSER_ZOOM_MIN, next));
 }
 
-export function preferredFitFactor(width: number, preferredWidth: number): number {
-  if (!Number.isFinite(width) || !Number.isFinite(preferredWidth) || width <= 0 || preferredWidth <= 0) return 1;
-  return Math.max(0.5, Math.min(1, (width / preferredWidth) * WEBSITE_BROWSER_DEFAULT_FIT_RATIO));
-}
-
-/** Preferred size is reported in DIPs, so undo the current zoom before comparing widths. */
-export function preferredWidthCssPx(width: number, zoomFactor: number): number {
-  if (!Number.isFinite(width) || width <= 0) return 0;
-  const factor = Number.isFinite(zoomFactor) && zoomFactor > 0 ? zoomFactor : 1;
-  return Math.max(0, Math.round(width / factor));
-}
-
 export function zoomDirectionForKey(input: WebsiteZoomKeyInput): WebsiteZoomDirection | null {
   if (input.type !== 'keyDown' || !input.control || input.alt || input.meta) return null;
   const key = input.key ?? '';
@@ -496,7 +501,6 @@ export class WebsiteBrowserController {
       const normalized = normalizeWebsiteBrowserBounds(bounds, maxWidth, maxHeight);
       this.lastBounds = normalized;
       view.setBounds(normalized);
-      if (this.tabForView(view)?.autoFit) this.applyPreferredFit(view);
       return ok(normalized);
     } catch (error) {
       Log.error('website-browser', errorMessage(error, '设置网站区域失败'));
@@ -622,6 +626,77 @@ export class WebsiteBrowserController {
     }
   }
 
+  loginStatus(siteId: string): WebsiteBrowserResult<WebsiteLoginCredentialStatus> {
+    try {
+      if (!isLoginAutofillSite(siteId)) return fail('NOT_SUPPORTED', '该网站不支持记住登录');
+      const identityKey = this.identityKey ?? this.dependencies.getIdentityKey();
+      if (!identityKey) return fail('UNAUTHORIZED', '请先登录后再使用');
+      return ok(websiteLoginCredentialStatus(identityKey, siteId));
+    } catch (error) {
+      Log.error('website-browser', errorMessage(error, '读取登录信息状态失败'));
+      return fail('INTERNAL', '读取登录信息状态失败');
+    }
+  }
+
+  async saveLogin(siteId: string): Promise<WebsiteBrowserResult<WebsiteLoginCredentialStatus>> {
+    try {
+      if (!isLoginAutofillSite(siteId)) return fail('NOT_SUPPORTED', '该网站不支持记住登录');
+      const tab = this.activeTab();
+      if (!tab || tab.view.webContents.isDestroyed()) return fail('NOT_OPEN', '网站尚未打开');
+      if (tab.siteId !== siteId) return fail('NOT_OPEN', '请先切换到这个网站标签');
+      const host = urlHostname(tab.url);
+      if (!isLoginAllowedHost(siteId, host)) return fail('BLOCKED', '请在该网站的登录页保存');
+      const identityKey = this.identityKey ?? this.dependencies.getIdentityKey();
+      if (!identityKey) return fail('UNAUTHORIZED', '请先登录后再使用');
+
+      let raw: unknown;
+      try {
+        raw = await this.runInPageWithTimeout(
+          tab.view,
+          WEBSITE_LOGIN_CAPTURE_SCRIPT,
+          LOGIN_CAPTURE_TIMEOUT_MS,
+          '读取登录表单超时',
+        );
+      } catch (error) {
+        if (error instanceof WebsiteCaptureError) return fail(error.code, error.message);
+        return fail('CAPTURE_FAILED', '无法读取登录表单');
+      }
+      const captured = parseWebsiteLoginCapture(raw);
+      if (!captured) return fail('LOGIN_NOT_FOUND', '请先在登录页填写账号和密码');
+      if (!isLoginAllowedHost(siteId, captured.host)) return fail('BLOCKED', '登录页面域名不受支持');
+      try {
+        const status = saveWebsiteLoginCredential(identityKey, {
+          siteId,
+          host: captured.host,
+          username: captured.username,
+          password: captured.password,
+        });
+        Log.info('website-browser', `已保存登录信息 site=${siteId} host=${captured.host}`);
+        return ok(status);
+      } catch (error) {
+        const message = errorMessage(error, '保存登录信息失败');
+        return fail(message.includes('安全存储') ? 'SECURE_STORAGE_UNAVAILABLE' : 'INTERNAL', message);
+      }
+    } catch (error) {
+      Log.error('website-browser', errorMessage(error, '保存登录信息失败'));
+      return fail('INTERNAL', '保存登录信息失败');
+    }
+  }
+
+  clearLogin(siteId: string): WebsiteBrowserResult<WebsiteLoginCredentialStatus> {
+    try {
+      if (!isLoginAutofillSite(siteId)) return fail('NOT_SUPPORTED', '该网站不支持记住登录');
+      const identityKey = this.identityKey ?? this.dependencies.getIdentityKey();
+      if (!identityKey) return fail('UNAUTHORIZED', '请先登录后再使用');
+      clearWebsiteLoginCredential(identityKey, siteId);
+      Log.info('website-browser', `已清除登录信息 site=${siteId}`);
+      return ok({ siteId, saved: false });
+    } catch (error) {
+      Log.error('website-browser', errorMessage(error, '清除登录信息失败'));
+      return fail('INTERNAL', '清除登录信息失败');
+    }
+  }
+
   startContactWatch(siteId: string): WebsiteBrowserResult<void> {
     try {
       if (!CAPTURE_SITE_IDS.includes(siteId)) {
@@ -693,6 +768,68 @@ export class WebsiteBrowserController {
       return Promise.reject(new WebsiteCaptureError('VIEW_NOT_READY', '当前网页尚未加载完成'));
     }
     return view.webContents.executeJavaScript(script, true) as Promise<unknown>;
+  }
+
+  private runInPageWithTimeout(
+    view: WebContentsView,
+    script: string,
+    timeoutMs: number,
+    message: string,
+  ): Promise<unknown> {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new WebsiteCaptureError('CAPTURE_FAILED', message)), timeoutMs);
+    });
+    return Promise.race([this.runInPage(view, script), timeout])
+      .finally(() => { if (timer) clearTimeout(timer); });
+  }
+
+  private resetLoginAutofill(tab: WebsiteTabEntry): void {
+    if (tab.loginAutofillTimer !== null) {
+      clearTimeout(tab.loginAutofillTimer);
+      tab.loginAutofillTimer = null;
+    }
+    tab.loginAutofillAttempts = 0;
+  }
+
+  private scheduleLoginAutofill(tab: WebsiteTabEntry, view: WebContentsView, delayMs = 0): void {
+    if (!isLoginAutofillSite(tab.siteId)) return;
+    if (tab.loginAutofillTimer !== null) return;
+    if (tab.loginAutofillAttempts >= LOGIN_AUTOFILL_MAX_ATTEMPTS) return;
+    tab.loginAutofillAttempts += 1;
+    tab.loginAutofillTimer = setTimeout(() => {
+      tab.loginAutofillTimer = null;
+      void this.autofillLogin(tab, view);
+    }, delayMs);
+  }
+
+  private async autofillLogin(tab: WebsiteTabEntry, view: WebContentsView): Promise<void> {
+    try {
+      if (!this.tabs.has(tab.id) || view.webContents.isDestroyed() || this.activeView() !== view) return;
+      const identityKey = this.identityKey ?? this.dependencies.getIdentityKey();
+      if (!identityKey) return;
+      const host = urlHostname(view.webContents.getURL() || tab.url);
+      if (!isLoginAllowedHost(tab.siteId, host)) return;
+      const entry = readWebsiteLoginCredential(identityKey, tab.siteId);
+      if (!entry) return;
+      const outcome = parseWebsiteLoginFillOutcome(
+        await this.runInPage(view, buildWebsiteLoginFillScript(entry)),
+      );
+      if (outcome.filled) {
+        Log.info('website-browser', `登录页已填充 site=${tab.siteId} host=${host}`);
+        tab.loginAutofillAttempts = LOGIN_AUTOFILL_MAX_ATTEMPTS;
+        return;
+      }
+      if (outcome.reason === 'already-filled') {
+        tab.loginAutofillAttempts = LOGIN_AUTOFILL_MAX_ATTEMPTS;
+        return;
+      }
+      if (outcome.reason === 'no-password-field') {
+        this.scheduleLoginAutofill(tab, view, LOGIN_AUTOFILL_RETRY_MS);
+      }
+    } catch (error) {
+      Log.warn('website-browser', `登录页自动填充失败: ${errorMessage(error, '未知错误')}`);
+    }
   }
 
   private emitContacts(siteId: string, capture: CapturedContactList): void {
@@ -898,7 +1035,6 @@ export class WebsiteBrowserController {
         devTools: false,
         allowRunningInsecureContent: false,
         spellcheck: false,
-        enablePreferredSizeMode: true,
       },
     });
     view.setBorderRadius(WEBSITE_BROWSER_BORDER_RADIUS);
@@ -913,10 +1049,10 @@ export class WebsiteBrowserController {
       loaded: false,
       navigationFailed: false,
       zoomLevel: WEBSITE_BROWSER_ZOOM_DEFAULT,
-      autoFit: true,
-      preferredWidth: 0,
       pendingLoad: deferLoad,
       lastContactSignature: '',
+      loginAutofillAttempts: 0,
+      loginAutofillTimer: null,
     };
     this.tabs.set(tab.id, tab);
     this.setViewZoomLevel(view, tab.zoomLevel);
@@ -971,13 +1107,16 @@ export class WebsiteBrowserController {
       tab.navigationFailed = false;
       tab.loaded = false;
       tab.url = event.url;
+      this.resetLoginAutofill(tab);
       if (this.activeView() === view) {
         this.publish({ status: 'loading', displayUrl: displayWebsiteUrl(event.url), blockedHost: undefined, message: undefined });
       }
     });
     contents.on('did-navigate', (_event, url) => this.updateAddress(view, url));
     contents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
-      if (isMainFrame) this.updateAddress(view, url);
+      if (!isMainFrame) return;
+      this.updateAddress(view, url);
+      this.scheduleLoginAutofill(tab, view, LOGIN_AUTOFILL_RETRY_MS);
     });
     contents.on('page-title-updated', (_event, title) => {
       if (!title || title === tab.title) return;
@@ -988,15 +1127,7 @@ export class WebsiteBrowserController {
     });
     contents.on('did-stop-loading', () => {
       this.finishLoading(view);
-      if (tab.autoFit) this.applyPreferredFit(view);
-    });
-    contents.on('preferred-size-changed', (_event, size) => {
-      const zoomFactor = contents.getZoomFactor();
-      const width = preferredWidthCssPx(size.width, zoomFactor);
-      // Ignore sub-pixel and zoom-induced jitter; only a real layout change should refit.
-      if (Math.abs(width - tab.preferredWidth) < 4) return;
-      tab.preferredWidth = width;
-      if (tab.autoFit) this.applyPreferredFit(view);
+      this.scheduleLoginAutofill(tab, view);
     });
     contents.on('zoom-changed', (_event, direction) => {
       if (direction !== 'in' && direction !== 'out') return;
@@ -1089,7 +1220,6 @@ export class WebsiteBrowserController {
     }
 
     this.setViewZoomLevel(tab.view, tab.zoomLevel);
-    if (tab.autoFit) this.applyPreferredFit(tab.view);
     this.syncVisibility();
     if (this.watchEnabled) this.startWatchForActive();
     this.schedulePersist();
@@ -1116,6 +1246,7 @@ export class WebsiteBrowserController {
   }
 
   private destroyTab(tab: WebsiteTabEntry): void {
+    this.resetLoginAutofill(tab);
     if (this.activeTabId === tab.id) this.stopWatchTimer();
     this.tabs.delete(tab.id);
     const win = this.currentWindow();
@@ -1226,32 +1357,13 @@ export class WebsiteBrowserController {
     const tab = this.tabForView(view);
     if (!tab) return;
     if (direction === 'reset') {
-      tab.autoFit = true;
       tab.zoomLevel = WEBSITE_BROWSER_ZOOM_DEFAULT;
-      try { view.webContents.setZoomFactor(1); } catch (error) {
-        Log.warn('website-browser', `重置网页缩放失败: ${errorMessage(error, '未知错误')}`);
-      }
-      this.applyPreferredFit(view);
+      this.setViewZoomLevel(view, tab.zoomLevel);
       return;
     }
     const level = nextZoomLevel(tab.zoomLevel, direction);
-    tab.autoFit = false;
     tab.zoomLevel = level;
     this.setViewZoomLevel(view, level);
-  }
-
-  /** 默认留 10% 横向余量，窗口变窄时继续按 preferred size 缩小；最小 50%，避免把响应式页面放大。 */
-  private applyPreferredFit(view: WebContentsView): void {
-    const tab = this.tabForView(view);
-    if (!tab?.autoFit || tab.preferredWidth <= 0 || view.webContents.isDestroyed()) return;
-    const width = view.getBounds().width;
-    if (!width) return;
-    const factor = preferredFitFactor(width, tab.preferredWidth);
-    try {
-      if (Math.abs(view.webContents.getZoomFactor() - factor) > 0.02) view.webContents.setZoomFactor(factor);
-    } catch (error) {
-      Log.warn('website-browser', `自适应网页缩放失败: ${errorMessage(error, '未知错误')}`);
-    }
   }
 
   private setViewZoomLevel(view: WebContentsView, level: number): void {
@@ -1300,8 +1412,7 @@ export class WebsiteBrowserController {
       this.schedulePersist();
       return;
     }
-    if (tab.autoFit) this.applyPreferredFit(view);
-    else this.setViewZoomLevel(view, tab.zoomLevel);
+    this.setViewZoomLevel(view, tab.zoomLevel);
     this.publish({ displayUrl: displayWebsiteUrl(url), ...this.navigationFlags(view) });
     this.schedulePersist();
   }
@@ -1322,7 +1433,6 @@ export class WebsiteBrowserController {
         ...this.navigationFlags(view),
       });
       this.setViewZoomLevel(view, tab.zoomLevel);
-      if (tab.autoFit) this.applyPreferredFit(view);
       this.syncVisibility();
     }
     this.schedulePersist();

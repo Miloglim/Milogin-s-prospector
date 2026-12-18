@@ -20,4 +20,12 @@ describe('lead candidate contract', () => {
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.data.segment).toBeUndefined();
   });
+
+  it('accepts large public email sets such as a 45-address logistics company', () => {
+    const emails = Array.from({ length: 45 }, (_, index) => `mailbox${index}@shipco.invalid`);
+    const result = parseLeadCandidate({ ...base, emails });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.data.emails).toHaveLength(45);
+    expect(parseLeadCandidate({ ...base, emails: Array.from({ length: 101 }, (_, index) => `mailbox${index}@shipco.invalid`) }).ok).toBe(false);
+  });
 });

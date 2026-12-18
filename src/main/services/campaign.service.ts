@@ -6,17 +6,19 @@
 //  · 资格闸已按用户要求解除：已触达/已回复可入队（发不发由用户圈名单决定），
 //    界面只在人数计数处提示包含多少位已触达/已回复。
 import type { CenterContactRef } from "../../shared/online-crm";
-import { resolveCenterSendContacts, type CenterSendContact, type CenterSendItem } from "./center-send.service";
+import { getCenterSendPort, resolveCenterSendContacts, type CenterSendContact, type CenterSendItem } from "./center-send.service";
 import * as crypto from "crypto";
 import { and, eq, inArray, lte, ne, sql } from "drizzle-orm";
 import { getDb } from "../db";
 import { sendCampaigns, sendCampaignTargets, contacts, templates, emailAccounts, sendQueue } from "../db/schema";
-import { buildDynamicQueue, getSendStatus, getQuotaStatus, normalizeLang, type SendItem, type EnqueueResult } from "./send.service";
+import { buildDynamicQueue, cancelCampaignQueue, getSendStatus, getQuotaStatus, normalizeLang, type SendItem, type EnqueueResult } from "./send.service";
 import { assembleEmail, type Stage } from "./sentence-library";
 import { isCircuitOpen } from "./sender-block.service";
+import { loadConfig } from "../config";
 import { Log } from "../logger";
 import { okResult, failResult, type Result } from "../errors";
 import { nextCampaignName } from "../../shared/campaign-name";
+import { hasPersonalizationVariables } from "../../shared/template-variables";
 
 export interface CampaignTouch {
   stage: string;
@@ -61,10 +63,13 @@ export interface CreateCampaignInput {
   sendMode?: "individual" | "bcc";
 }
 
+type SendModeScope = "live" | "test";
+function currentSendMode(): SendModeScope { return loadConfig().test.dryRun ? "test" : "live"; }
+
 /** 已触达/已回复状态集合：不再拦截入队，仅用于界面计数提示（用户拍板：发不发由圈名单决定） */
 const REACHED_REPLIED = new Set(["replied", "reached"]);
 
-type EnqueueFn = (items: SendItem[], autoStart: boolean, opts?: { accountIds?: number[]; append?: boolean }) => Promise<Result<{ batchId: string; deferredContactIds?: number[] }>>;
+type EnqueueFn = (items: SendItem[], autoStart: boolean, opts?: { accountIds?: number[]; append?: boolean }) => Promise<Result<{ batchId: string; droppedContactIds?: number[]; deferredContactIds?: number[] }>>;
 let enqueueFn: EnqueueFn | null = null;
 /** 由发送 transport 注入真实队列入口（startQueue）；未注入时扫描器只记日志不动 */
 export function setCampaignQueueFn(fn: EnqueueFn): void { enqueueFn = fn; }
@@ -72,6 +77,12 @@ export function setCampaignQueueFn(fn: EnqueueFn): void { enqueueFn = fn; }
 const nowIso = () => new Date().toISOString();
 const plusDays = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString();
 const plusMinutes = (m: number) => new Date(Date.now() + m * 60_000).toISOString();
+const SCAN_YIELD_EVERY = 40;
+let campaignScanInFlight: Promise<void> | null = null;
+
+function yieldCampaignScan(): Promise<void> {
+  return new Promise(resolve => setImmediate(resolve));
+}
 
 /** 触点计划入参校验与规范化：轮数上限、delayDays 范围、fixed 模式必须有内容快照 */
 function normalizeTouches(touches: CampaignTouch[]): Result<CampaignTouch[]> {
@@ -160,6 +171,34 @@ function buildCampaignCore(input: CreateCampaignInput): Result<{
   const touchesRes = normalizeTouches(input.touches);
   if (!touchesRes.success) return failResult(touchesRes.error);
   const touches = touchesRes.data;
+  const sendMode: "individual" | "bcc" = input.sendMode === "bcc" ? "bcc" : "individual";
+  if (sendMode === "bcc") {
+    const db = getDb();
+    const templateIds = [...new Set(touches.flatMap(touch => touch.mode === "userTpl" && touch.templateId ? [touch.templateId] : []))];
+    const templateRows = templateIds.length
+      ? db.select({ id: templates.id, subject: templates.subject, body: templates.body }).from(templates).where(inArray(templates.id, templateIds)).all()
+      : [];
+    const templateById = new Map(templateRows.map(row => [row.id, row]));
+    const adaptiveStages = [...new Set(touches.flatMap(touch => touch.mode === "adaptive" && touch.stage ? [touch.stage] : []))];
+    const adaptiveRows = adaptiveStages.length
+      ? db.select({ stage: templates.stage, subject: templates.subject, body: templates.body }).from(templates)
+        .where(and(inArray(templates.stage, adaptiveStages), eq(templates.isActive, 1))).all()
+      : [];
+    const invalidRound = touches.findIndex(touch => {
+      if (touch.mode === "fixed") return hasPersonalizationVariables(touch.content?.subject, touch.content?.body);
+      if (touch.mode === "userTpl") {
+        const template = touch.templateId ? templateById.get(touch.templateId) : undefined;
+        return hasPersonalizationVariables(template?.subject, template?.body);
+      }
+      if (touch.mode === "adaptive") {
+        return adaptiveRows.some(template => template.stage === touch.stage && hasPersonalizationVariables(template.subject, template.body));
+      }
+      return false;
+    });
+    if (invalidRound >= 0) {
+      return failResult(`第 ${invalidRound + 1} 轮包含个性化变量。合并一封（BCC）使用共享内容，请删除变量、调整模板或改用单独发送。`);
+    }
+  }
   const ids = [...new Set((input.contactIds ?? []).map(Number).filter(n => Number.isInteger(n) && n > 0))];
   if (!ids.length) return failResult("名单为空：先圈定收件人");
   const acctRes = normalizeAccountPolicy(input.accountPolicy);
@@ -179,8 +218,7 @@ function buildCampaignCore(input: CreateCampaignInput): Result<{
   if (!eligible.length) {
     return failResult("名单里的联系人都已不在库，无可发对象");
   }
-  return okResult({ name, touches, eligible, excluded, centerRows: resolved?.success ? resolved.data : undefined, accountPolicy: acctRes.data, schedule,
-    sendMode: input.sendMode === "bcc" ? "bcc" : "individual" });
+  return okResult({ name, touches, eligible, excluded, centerRows: resolved?.success ? resolved.data : undefined, accountPolicy: acctRes.data, schedule, sendMode });
 }
 
 export function createCampaign(input: CreateCampaignInput): Result<{ id: string; name: string; eligible: number; excluded: number }> {
@@ -202,6 +240,7 @@ export function createCampaign(input: CreateCampaignInput): Result<{ id: string;
     accountIdsJson: accountPolicy.mode === "fixed" ? JSON.stringify(accountPolicy.accountIds) : null,
     scheduleJson: Object.keys(schedule).length ? JSON.stringify(schedule) : null,
     sendMode,
+    mode: currentSendMode(),
   }).run();
   // 草稿的 nextTouchAt=null（启动时才计时）；运行中=立即到期，下个扫描周期入队
   const t0 = isDraft ? null : nowIso();
@@ -277,7 +316,7 @@ export function updateCampaignDraft(id: string, input: CreateCampaignInput): Res
 // ── 生命周期控制（Phase B 工具与发送中心按钮共用）──────────────────
 export function setCampaignStatus(id: string, status: "running" | "paused" | "stopped"): Result<void> {
   if (status === 'running' && !campaignNetworkAllowed()) return failResult('当前离线，无法恢复发送任务。');
-  const c = getDb().select().from(sendCampaigns).where(eq(sendCampaigns.id, id)).get();
+  const c = getDb().select().from(sendCampaigns).where(and(eq(sendCampaigns.id, id), eq(sendCampaigns.mode, currentSendMode()))).get();
   if (!c) return failResult(`任务不存在: ${id}`);
   // 草稿 → running = 启动：待发触点从现在开始计时（首信下个扫描周期入队）
   if (status === "running" && c.status === "draft") {
@@ -287,7 +326,8 @@ export function setCampaignStatus(id: string, status: "running" | "paused" | "st
   }
   getDb().update(sendCampaigns).set({ status, updatedAt: nowIso() }).where(eq(sendCampaigns.id, id)).run();
   if (status === "stopped") {
-    // 终止 = 清空全部待发触点（在途批次照常被引擎发完，不追回）
+    // 终止 = 触点与发送队列一起取消；已进入 SMTP 的当前组无法撤回。
+    cancelCampaignQueue(id, "任务已终止，未发送");
     getDb().update(sendCampaignTargets)
       .set({ status: "skipped", nextTouchAt: null, updatedAt: nowIso() })
       .where(and(eq(sendCampaignTargets.campaignId, id), inArray(sendCampaignTargets.status, ["pending", "queued"]))).run();
@@ -331,6 +371,16 @@ export function onCampaignSendFailed(contactId: number, centerReference?: Center
   } catch { /* 失败回退不阻塞发送主流程 */ }
 }
 
+/** 任务主动暂停/结束导致本轮未开始 → 触点立即回待发，恢复后无需再等一天。 */
+export function onCampaignSendDeferred(contactId: number, centerReference?: CenterContactRef, campaignId?: string): void {
+  try {
+    const db = getDb();
+    const targets = db.select().from(sendCampaignTargets)
+      .where(and(eq(sendCampaignTargets.contactId, contactId), targetIdentity(centerReference, campaignId), eq(sendCampaignTargets.status, "queued"))).all();
+    for (const t of targets) markTarget(t.id, "pending", nowIso(), t.round, t.lastSentAt);
+  } catch { /* 暂停暂缓失败不阻塞发送主流程 */ }
+}
+
 /** 联系人信号止损（inbox 分类钩子）：回复、退信、自动回复都停止该联系人后续发送。 */
 export function onContactSignal(contactId: number, kind: "replied" | "bounce" | "autoreply", centerReference?: CenterContactRef, centerScope?: string): void {
   try {
@@ -349,6 +399,25 @@ export function onContactSignal(contactId: number, kind: "replied" | "bounce" | 
     Log.error("campaign.stoploss", "联系人信号止损失败", error instanceof Error ? error.stack : undefined);
     if (centerReference || centerScope) throw error;
     // Historical local inbox processing remains nonblocking.
+  }
+}
+
+/** 外部邮箱手工发信（Sent 文件夹新识别）只停止该联系人的未发触点，不把状态写成客户已回复。 */
+export function onManualSent(contactId: number, centerReference?: CenterContactRef, centerScope?: string): void {
+  try {
+    const db = getDb();
+    db.update(sendCampaignTargets)
+      .set({ status: "skipped", nextTouchAt: null, updatedAt: nowIso() })
+      .where(and(
+        eq(sendCampaignTargets.contactId, contactId),
+        signalIdentity(centerReference, centerScope),
+        inArray(sendCampaignTargets.status, ["pending", "queued"]),
+      )).run();
+    refreshCampaignDone(contactId, centerReference, undefined, centerScope);
+    Log.info("campaign.stoploss", `联系人 ${contactId} 已在外部手工发信 → 后续未发触点停止`);
+  } catch (error) {
+    Log.error("campaign.stoploss", "手工发信止损失败", error instanceof Error ? error.stack : undefined);
+    if (centerReference || centerScope) throw error;
   }
 }
 
@@ -384,11 +453,19 @@ export function setCampaignNetworkAllowed(reader: () => boolean): void {
   automaticSchedulingAllowed = campaignNetworkAllowed();
 }
 
-export async function scanDueCampaigns(): Promise<void> {
+export function scanDueCampaigns(): Promise<void> {
+  if (campaignScanInFlight) return campaignScanInFlight;
+  campaignScanInFlight = scanDueCampaignsOnce().finally(() => {
+    campaignScanInFlight = null;
+  });
+  return campaignScanInFlight;
+}
+
+async function scanDueCampaignsOnce(): Promise<void> {
   if (!enqueueFn || !campaignNetworkAllowed()) return;   // Offline never starts a new task.
   try {
     const db = getDb();
-    // 引擎忙（含暂停）：本轮跳过不空转——扫描器每 10 分钟再来，引擎空了自然接上
+    // 引擎忙（含暂停）：本轮跳过不空转；引擎空了后，常驻扫描器会继续接上
     const st = getSendStatus();
     if (st.success && st.data.isRunning) return;
     // 全局配额预算（-1=不限）：autoSend 任务入队前逐封扣减，预算耗尽的触点顺延次日，不再靠引擎裁剪丢组
@@ -411,6 +488,7 @@ export async function scanDueCampaigns(): Promise<void> {
       .where(and(
         eq(sendCampaignTargets.status, "pending"),
         eq(sendCampaigns.status, "running"),
+        eq(sendCampaigns.mode, currentSendMode()),
         lte(sendCampaignTargets.nextTouchAt, nowIso()),
       )).all();
     if (!due.length) return;
@@ -422,6 +500,19 @@ export async function scanDueCampaigns(): Promise<void> {
       list.push(row);
       byCampaign.set(row.t.campaignId, list);
     }
+
+    // 一次载入冷却账本，避免大名单逐人 count(*)。新入队的触点会同步补进集合。
+    const queuedRows = db.select({ contactId: sendCampaignTargets.contactId, centerReferenceJson: sendCampaignTargets.centerReferenceJson })
+      .from(sendCampaignTargets).where(eq(sendCampaignTargets.status, "queued")).all();
+    const localInflight = new Set<number>();
+    const centerInflight = new Set<string>();
+    for (const row of queuedRows) {
+      if (row.centerReferenceJson) centerInflight.add(`${row.contactId}:${row.centerReferenceJson}`);
+      else localInflight.add(row.contactId);
+    }
+    const isInflight = (contactId: number, centerReferenceJson: string | null) => centerReferenceJson
+      ? centerInflight.has(`${contactId}:${centerReferenceJson}`)
+      : localInflight.has(contactId);
 
     for (const [campaignId, list] of byCampaign) {
       const c = db.select().from(sendCampaigns).where(eq(sendCampaigns.id, campaignId)).get();
@@ -450,24 +541,41 @@ export async function scanDueCampaigns(): Promise<void> {
         }
       }
 
-      const items: SendItem[] = [];
-      const enqueuedTargets: Array<{ id: number; contactId: number }> = [];
+      const centerPort = list.some(row => !!row.t.centerReferenceJson) ? getCenterSendPort() : null;
+      const centerRows = centerPort?.contacts();
+      const centerByReference = new Map<string, CenterSendContact>();
+      if (centerRows?.success) {
+        for (const contact of centerRows.data) {
+          centerByReference.set(JSON.stringify([contact.centerReference.contactId, contact.centerReference.customerId]), contact);
+        }
+      } else if (centerRows && !centerRows.success) {
+        Log.warn("campaign.scan", `任务 ${campaignId} 中心联系人暂不可用: ${centerRows.error}`);
+      }
+
+      type Candidate = {
+        target: typeof list[number]["t"];
+        centerRow?: CenterSendContact;
+        content: { subject: string; body: string; cc?: string };
+      };
+      const enqueuedTargets: Array<{ id: number; contactId: number; centerReferenceJson: string | null }> = [];
+      const batches = new Map<string, Candidate[]>();
       let cappedOut = 0;
+      let candidateCount = 0;
+      let scannedSinceYield = 0;
       for (const row of list) {
         const t = row.t;
         let centerRow: CenterSendContact | undefined;
         if (t.centerReferenceJson) {
           const stored = parseCenterTarget(t.centerReferenceJson);
           if (!stored) { Log.warn("campaign.scan", `中心名单引用无效 target=${t.id}`); continue; }
-          const resolved = resolveCenterSendContacts([stored.reference]);
-          if (!resolved.success || resolved.data[0]?.centerScope !== stored.scope) { Log.warn("campaign.scan", `中心名单授权不可用 target=${t.id}`); continue; }
-          centerRow = resolved.data[0];
+          centerRow = centerByReference.get(JSON.stringify([stored.reference.contactId, stored.reference.customerId]));
+          if (!centerRow || centerRow.centerScope !== stored.scope) { Log.warn("campaign.scan", `中心名单授权不可用 target=${t.id}`); continue; }
         } else if (row.email === null) continue;
         const step = plan[t.round];
         if (!step) { markTarget(t.id, "sent", null, t.round); continue; }   // 计划走完兜底
         // 单日放行上限：本轮该任务放够了 → 余下触点顺延次日继续（定时器语义）
         const dailyCap = sched.dailyGroupCap ?? 0;
-        if (dailyCap > 0 && enqueuedTargets.length >= dailyCap) {
+        if (dailyCap > 0 && candidateCount >= dailyCap) {
           cappedOut++;
           markTarget(t.id, "pending", plusDays(1), t.round, t.lastSentAt);
           continue;
@@ -479,10 +587,7 @@ export async function scanDueCampaigns(): Promise<void> {
           continue;
         }
         // 冷却：该联系人在任何任务里已有"已入队未发"的触点 → 本轮跳过顺延（防重复打扰）
-        const inflight = db.select({ n: sql<number>`count(*)` }).from(sendCampaignTargets)
-          .where(and(eq(sendCampaignTargets.contactId, t.contactId), t.centerReferenceJson ? eq(sendCampaignTargets.centerReferenceJson, t.centerReferenceJson) : targetIdentity(), eq(sendCampaignTargets.status, "queued")))
-          .get()?.n ?? 0;
-        if (inflight > 0) { markTarget(t.id, "pending", plusDays(1), t.round, t.lastSentAt); continue; }
+        if (isInflight(t.contactId, t.centerReferenceJson)) { markTarget(t.id, "pending", plusDays(1), t.round, t.lastSentAt); continue; }
         // 内容按轮次模式解析：fixed=快照 / userTpl=用户模板(缺了句库兜底) / adaptive=匹配范围内随机一条 / system=句库 / 缺省=旧混合行为
         const content = resolveTouchContent(step, centerRow?.language ?? row.cLanguage, centerRow?.clientType ?? row.cClientType);
         if (!content) {
@@ -490,23 +595,66 @@ export async function scanDueCampaigns(): Promise<void> {
           markTarget(t.id, "pending", plusDays(1), t.round, t.lastSentAt);
           continue;
         }
-        // buildDynamicQueue 自按联系人变量渲染 subject/body；sendMode 随任务（单发 To / 合并 BCC）、cc 随 fixed 快照
-        const qr = buildDynamicQueue([t.contactId], content.subject, content.body, content.cc, c.sendMode === "bcc" ? "bcc" : "individual", centerRow ? [centerRow.centerReference] : undefined);
-        if (!qr.success || !qr.data.length) {
-          Log.warn("campaign.scan", `任务 ${campaignId} 组装失败 contact=${t.contactId}: ${qr.success ? "空" : qr.error}`);
-          markTarget(t.id, "pending", plusDays(1), t.round, t.lastSentAt);
-          continue;
+        const kind = centerRow ? "center" : "local";
+        const key = JSON.stringify([kind, content.subject, content.body, content.cc ?? ""]);
+        const batch = batches.get(key) ?? [];
+        batch.push({ target: t, centerRow, content });
+        batches.set(key, batch);
+        candidateCount++;
+        scannedSinceYield++;
+        if (scannedSinceYield >= SCAN_YIELD_EVERY) {
+          scannedSinceYield = 0;
+          await yieldCampaignScan();
         }
-        items.push(...qr.data.map(it => ({ ...it, campaignId })));
-        enqueuedTargets.push({ id: t.id, contactId: t.contactId });
+      }
+
+      const items: SendItem[] = [];
+      let processedSinceYield = 0;
+      for (const batch of batches.values()) {
+        const centerRefs = batch[0]?.centerRow ? batch.map(entry => entry.centerRow!.centerReference) : undefined;
+        const qr = buildDynamicQueue(
+          batch.map(entry => entry.target.contactId),
+          batch[0]!.content.subject,
+          batch[0]!.content.body,
+          batch[0]!.content.cc,
+          c.sendMode === "bcc" ? "bcc" : "individual",
+          centerRefs,
+        );
+        if (!qr.success || !qr.data.length) {
+          const detail = qr.success ? "空" : qr.error;
+          for (const entry of batch) {
+            Log.warn("campaign.scan", `任务 ${campaignId} 组装失败 contact=${entry.target.contactId}: ${detail}`);
+            markTarget(entry.target.id, "pending", plusDays(1), entry.target.round, entry.target.lastSentAt);
+          }
+        } else {
+          const assembled = new Set(qr.data.flatMap(item => item.recipients.map(recipient => recipient.contactId)));
+          for (const entry of batch) {
+            if (!assembled.has(entry.target.contactId)) {
+              markTarget(entry.target.id, "pending", plusDays(1), entry.target.round, entry.target.lastSentAt);
+              continue;
+            }
+            enqueuedTargets.push({ id: entry.target.id, contactId: entry.target.contactId, centerReferenceJson: entry.target.centerReferenceJson });
+          }
+          items.push(...qr.data.map(item => ({ ...item, campaignId })));
+        }
+        processedSinceYield += batch.length;
+        if (processedSinceYield >= SCAN_YIELD_EVERY) {
+          processedSinceYield = 0;
+          await yieldCampaignScan();
+        }
       }
       if (!items.length) {
         if (cappedOut > 0) Log.info("campaign.scan", `任务 ${campaignId}「${c.name}」本轮放行上限/配额已满，${cappedOut} 触点顺延次日`);
         continue;
       }
       // 先标记 queued 再入队（并发扫描不会双入队）；入队失败回退 pending 顺延
-      for (const et of enqueuedTargets) markTarget(et.id, "queued", null);
-      const q = await enqueueFn(items, c.autoSend === 1, { ...(fixedIds ? { accountIds: fixedIds } : {}), append: true });
+      for (const et of enqueuedTargets) {
+        markTarget(et.id, "queued", null);
+        if (et.centerReferenceJson) centerInflight.add(`${et.contactId}:${et.centerReferenceJson}`);
+        else localInflight.add(et.contactId);
+      }
+      const queueMode = c.mode === "test" ? "test" : "live";
+      const q = await enqueueFn(items.map(item => ({ ...item, mode: queueMode })), c.autoSend === 1, { ...(fixedIds ? { accountIds: fixedIds } : {}), append: true });
       if (!q.success) {
         // 引擎刚被别的批次占用 → 10 分钟后重试（别把触点一脚踹到明天）；其他失败照旧顺延 1 天
         const busy = q.error.includes("运行中");
@@ -515,6 +663,10 @@ export async function scanDueCampaigns(): Promise<void> {
         Log.warn("campaign.scan", `任务 ${campaignId} 入队失败，${enqueuedTargets.length} 个触点${busy ? "10 分钟后重试" : "顺延 1 天"}: ${q.error}`);
         continue;
       }
+      db.update(sendQueue).set({ mode: queueMode }).where(eq(sendQueue.campaignId, campaignId)).run();
+      const droppedIds = new Set(q.data.droppedContactIds ?? []);
+      for (const target of enqueuedTargets) if (droppedIds.has(target.contactId)) markTarget(target.id, "pending", plusDays(1));
+      if (droppedIds.size) Log.warn("campaign.scan", `任务 ${campaignId} 有 ${droppedIds.size} 个触点因限额未入队，已退回 pending 顺延`);
       // 亲和缓发（send.service 不换人发纪律）：历史发信账号熔断中的触点回 pending 明天再试，其余照发
       const deferredIds = new Set(q.data.deferredContactIds ?? []);
       if (deferredIds.size > 0) {
@@ -535,12 +687,13 @@ export async function scanDueCampaigns(): Promise<void> {
 
 /** 常驻调度器（transport 层启动，对齐 inbox 自动抓取的既有模式） */
 let schedTimer: ReturnType<typeof setInterval> | null = null;
-export function startCampaignScheduler(intervalMs = 10 * 60 * 1000): void {
+export function startCampaignScheduler(intervalMs = 30 * 1000): void {
   if (schedTimer) return;
   schedTimer = setInterval(() => {
     if (campaignNetworkAllowed() && automaticSchedulingAllowed) void scanDueCampaigns();
   }, intervalMs);
-  Log.info("campaign.sched", `发信任务调度器已启动（每 ${Math.round(intervalMs / 60000)} 分钟扫描到期触点）`);
+  const intervalSeconds = Math.max(1, Math.round(intervalMs / 1000));
+  Log.info("campaign.sched", `发信任务调度器已启动（每 ${intervalSeconds} 秒扫描到期触点）`);
 }
 
 export function stopCampaignScheduler(): void {
@@ -558,6 +711,10 @@ export interface CampaignOverviewItem {
   touchesSent: number; touchesPlanned: number;
   /** 发送队列里仍归属本任务的组数（pending+sending）——运行情况挂在卡片背后 */
   queuedGroups: number;
+  /** 下一轮最早到期时间；用于任务卡倒计时 */
+  nextTouchAt: string | null;
+  /** 下一轮序号（从 1 开始） */
+  nextRound: number | null;
   createdAt: string;
 }
 /** 触点终态：不再排新触点。进度分母对它们只计「已发出的轮数」——止损一个，分母收缩一个 */
@@ -566,7 +723,7 @@ const asNum = (v: unknown): number => (typeof v === "number" ? v : Number(v) || 
 
 export function getCampaignOverview(): CampaignOverviewItem[] {
   const db = getDb();
-  const campaigns = db.select().from(sendCampaigns).all();
+  const campaigns = db.select().from(sendCampaigns).where(eq(sendCampaigns.mode, currentSendMode())).all();
   const counts = db.select({
     campaignId: sendCampaignTargets.campaignId, status: sendCampaignTargets.status, n: sql<number>`count(*)`,
   }).from(sendCampaignTargets).groupBy(sendCampaignTargets.campaignId, sendCampaignTargets.status).all();
@@ -591,6 +748,12 @@ export function getCampaignOverview(): CampaignOverviewItem[] {
     .from(sendQueue).where(inArray(sendQueue.status, ["pending", "sending"]))
     .groupBy(sendQueue.campaignId, sendQueue.status).all();
   for (const q of qGroups) if (q.campaignId) qMap.set(q.campaignId, (qMap.get(q.campaignId) ?? 0) + q.n);
+  const nextRows = db.select({ campaignId: sendCampaignTargets.campaignId, nextTouchAt: sql<string | null>`min(${sendCampaignTargets.nextTouchAt})`, round: sql<number>`min(${sendCampaignTargets.round}) + 1` })
+    .from(sendCampaignTargets)
+    .where(inArray(sendCampaignTargets.status, ['pending', 'queued']))
+    .groupBy(sendCampaignTargets.campaignId).all();
+  const nextMap = new Map(nextRows.map(row => [row.campaignId, row.nextTouchAt]));
+  const nextRoundMap = new Map(nextRows.map(row => [row.campaignId, asNum(row.round)]));
   return campaigns.map(c => {
     const m = byCampaign.get(c.id) ?? {};
     const g = (k: string) => m[k] ?? 0;
@@ -604,9 +767,34 @@ export function getCampaignOverview(): CampaignOverviewItem[] {
       replied: g("replied"), bounced: g("bounced"), autoreply: g("autoreply"), unsubscribed: g("unsubscribed"), skipped: g("skipped"),
       touchesSent: t.sent, touchesPlanned: t.stopped + t.open * Math.max(1, planRounds),
       queuedGroups: qMap.get(c.id) ?? 0,
+      nextTouchAt: nextMap.get(c.id) ?? null,
+      nextRound: nextRoundMap.get(c.id) ?? null,
       createdAt: c.createdAt,
     };
   });
+}
+
+const ACTIVE_CAMPAIGN_STATES = ['draft', 'running', 'paused'] as const;
+const ACTIVE_TARGET_STATES = ['pending', 'queued', 'sending'] as const;
+
+/** Drafts count as an existing development task: users should review it before another card appears. */
+export function hasActiveDevelopmentTask(): boolean {
+  const db = getDb();
+  return db.select({ id: sendCampaigns.id }).from(sendCampaigns)
+    .where(and(eq(sendCampaigns.mode, currentSendMode()), inArray(sendCampaigns.status, [...ACTIVE_CAMPAIGN_STATES]))).all().length > 0;
+}
+
+export function activeDevelopmentContactIds(): Set<number> {
+  const db = getDb();
+  const campaigns = db.select({ id: sendCampaigns.id }).from(sendCampaigns)
+    .where(and(eq(sendCampaigns.mode, currentSendMode()), inArray(sendCampaigns.status, [...ACTIVE_CAMPAIGN_STATES]))).all();
+  if (!campaigns.length) return new Set();
+  const rows = db.select({ contactId: sendCampaignTargets.contactId }).from(sendCampaignTargets)
+    .where(and(
+      inArray(sendCampaignTargets.campaignId, campaigns.map(row => row.id)),
+      inArray(sendCampaignTargets.status, [...ACTIVE_TARGET_STATES]),
+    )).all();
+  return new Set(rows.map(row => row.contactId));
 }
 
 export function getCampaignDetail(id: string): Result<{
@@ -624,7 +812,7 @@ export function getCampaignDetail(id: string): Result<{
   } | null;
 }> {
   const db = getDb();
-  const c = db.select().from(sendCampaigns).where(eq(sendCampaigns.id, id)).get();
+  const c = db.select().from(sendCampaigns).where(and(eq(sendCampaigns.id, id), eq(sendCampaigns.mode, currentSendMode()))).get();
   if (!c) return failResult(`任务不存在: ${id}`);
   const overview = getCampaignOverview().find(x => x.id === id) ?? null;
   const targets = db.select({
@@ -794,8 +982,7 @@ export function restartCampaign(id: string): Result<{ reset: number }> {
   return okResult({ reset: resetN });
 }
 
-/** 删除任务：任务行 + 触点账本一起删；发送队列与历史记录保留（send_queue.campaign_id 变悬挂，历史页照旧可查，
- *  不跟着删用户数据）。running/paused 拒删——在途批次的回调要靠 campaignId 找任务，边发边删会让账本对不上。 */
+/** 删除任务：任务、触点与未发送队列一起收口；已发送历史保留。running/paused 拒删，必须先终止。 */
 export function deleteCampaign(id: string): Result<{ deletedTargets: number }> {
   const db = getDb();
   const c = db.select().from(sendCampaigns).where(eq(sendCampaigns.id, id)).get();
@@ -804,9 +991,10 @@ export function deleteCampaign(id: string): Result<{ deletedTargets: number }> {
   // 计数用 select count(*)：sql.js 与 better-sqlite3 的 delete().run() 返回形状不一致，拿 changes 会在两边读出两个数
   const n = db.select({ n: sql<number>`count(*)` }).from(sendCampaignTargets)
     .where(eq(sendCampaignTargets.campaignId, id)).get()?.n ?? 0;
+  cancelCampaignQueue(id, "任务已删除，未发送");
   db.delete(sendCampaignTargets).where(eq(sendCampaignTargets.campaignId, id)).run();
   db.delete(sendCampaigns).where(eq(sendCampaigns.id, id)).run();
-  Log.info("campaign.delete", `任务 ${id}「${c.name}」已删除（触点 ${n} 条；队列与发送历史保留）`);
+  Log.info("campaign.delete", `任务 ${id}「${c.name}」已删除（触点 ${n} 条；未发送队列已取消，发送历史保留）`);
   return okResult({ deletedTargets: n });
 }
 /** 挑任务触点模板：指定 id 优先；否则 stage 匹配里挑联系人语言，再回落任意启用模板。

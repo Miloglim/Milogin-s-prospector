@@ -13,10 +13,21 @@ describe('send rate governor', () => {
     expect(sendRateDecision(events, event(0))).toMatchObject({ allowed: false, reason: 'global_minute' });
   });
   it('enforces account and domain limits', () => {
-    const accountEvents = Array.from({ length: SEND_RATE_LIMITS.accountHourly }, (_, index) => event(-(index + 1) * 60_000));
+    const accountEvents = Array.from({ length: SEND_RATE_LIMITS.accountHourly }, (_, index) => event(-(index + 1) * 30_000, 1, `account-${index}.example`));
     expect(sendRateDecision(accountEvents, event(0))).toMatchObject({ allowed: false, reason: 'account_hour' });
     const domainEvents = Array.from({ length: SEND_RATE_LIMITS.domainHourly }, (_, index) => event(-(index + 1) * 60_000, 2, 'target.example'));
     expect(sendRateDecision(domainEvents, event(0, 3, 'target.example'))).toMatchObject({ allowed: false, reason: 'domain_hour' });
+  });
+  it('never allows more than 120 messages in a rolling hour', () => {
+    expect(SEND_RATE_LIMITS.globalHourlyHard).toBe(120);
+    const events = Array.from({ length: 120 }, (_, index) => event(-index * 20_000, (index % 4) + 1, `d${index}.example`));
+    expect(sendRateDecision(events, event(0, 5, 'new.example'))).toMatchObject({ allowed: false, reason: 'global_hour' });
+  });
+  it('caps one account at 80 per hour while allowing 100 messages in roughly 75 minutes', () => {
+    expect(SEND_RATE_LIMITS.accountHourly).toBe(80);
+    const events = Array.from({ length: 80 }, (_, index) => event(-(index + 1) * 30_000, 1, `d${index}.example`));
+    expect(sendRateDecision(events, event(0, 1, 'new.example'))).toMatchObject({ allowed: false, reason: 'account_hour' });
+    expect(sendRateDecision(events.slice(0, 79), event(0, 1, 'new.example'))).toMatchObject({ allowed: true });
   });
   it('uses deterministic jitter in the configured window', () => {
     expect(jitterDelayMs(1)).toBeGreaterThanOrEqual(SEND_RATE_LIMITS.jitterMinSeconds * 1000);

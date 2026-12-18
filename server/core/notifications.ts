@@ -1,5 +1,6 @@
 import type {ContactShareStatus} from './contact-sharing';
 import type {Result} from './crm';
+import type {AiProposalState} from './sales-case';
 import type {ContactAssignmentStatus} from './contact-assignments';
 export const NOTIFICATION_ROUTES={feed:'/api/crm/notifications',events:'/api/crm/events',readAll:'/api/crm/notifications/read-all'} as const;
 export const NOTIFICATION_LIMITS={page:50,pageMax:100,history:100,scanMax:500,dispatchBatch:50,deviceMax:80,cursorDigits:19,poll_ms:1000,stream_poll_ms:2000,stream_max:32,buffer_bytes:16384} as const;
@@ -24,7 +25,7 @@ export interface Notification {
   canOpen?:boolean;contactOpenMode?:ContactNotificationOpenMode;taskId?:string;attentionItemId?:string;opportunityId?:string;
   overlapNoticeId?:string;shareTargetUserId?:string;shareId?:string;shareStatus?:ContactShareStatus;requestId?:string;
   assignmentStatus?:ContactAssignmentStatus;assignmentGroupId?:string;assignmentGroupCount?:number;contactId?:number;
-  mailEventId?:string;mailMessageKey?:string;salesCaseId?:string;proposalId?:string;
+  mailEventId?:string;mailMessageKey?:string;salesCaseId?:string;proposalId?:string;proposalStatus?:AiProposalState;
   change?:NotificationChange;
   summary?:{companyName:string;contactName?:string|null;actorName?:string|null;note?:string|null};
 }

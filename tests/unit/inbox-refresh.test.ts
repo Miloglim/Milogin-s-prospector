@@ -322,7 +322,10 @@ describe("手动抓取收件箱", () => {
     Inbox.setPostFetchAdapters({ isPop3Port: () => false, backfillBounceDeep: deep, detectSent: deep });
     Inbox.setInboxNetworkAllowed(() => false);
     h.db.insert(schema.inboxMessages).values({ id: 987654321, accountId: 1, messageId: 'synthetic-offline-body', fromEmail: 'synthetic@example.test', receivedAt: '2026-10-12T00:00:00Z', bodyPreview: 'cached preview' }).run();
-    expect(await Inbox.getBody(987654321)).toEqual({ success: true, data: 'cached preview' });
+    expect(await Inbox.getBody(987654321)).toEqual({
+      success: true,
+      data: '<div data-prospector-body-source="preview"><p>cached preview</p></div>',
+    });
     expect(await Inbox.refreshInbox()).toMatchObject({ success: false });
     await Inbox.prefetchRecentBodies();
     vi.useFakeTimers();

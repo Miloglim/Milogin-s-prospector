@@ -4,11 +4,13 @@ import { act } from 'react';
 import { message } from 'antd';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { InboxList, isoWeekNumber } from '../../src/renderer/pages/inbox/InboxList';
+import { InboxList, inboxPromotedFirst, isoWeekNumber } from '../../src/renderer/pages/inbox/InboxList';
 import { CenterContactDetail } from '../../src/renderer/pages/customers/CenterContactDetail';
 import { ONLINE_CHANNELS } from '../../src/shared/online-crm';
+import { clearMailBodyCache } from '../../src/renderer/lib/mail-body-cache';
+const routerNavigate = vi.hoisted(() => vi.fn());
 vi.mock('../../src/renderer/IdentityContext', () => ({ useOptionalIdentity: () => ({ identity: { userId: 'fixture' }, baseUrl: 'http://fixture.invalid', status: 'authenticated' }), useIdentity: () => ({ identity: { userId: 'fixture' }, baseUrl: 'http://fixture.invalid', status: 'authenticated' }) }));
-vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn(), useRouterState: () => {
+vi.mock('@tanstack/react-router', () => ({ useNavigate: () => routerNavigate, useRouterState: () => {
   const url = new URL(window.location.hash.replace(/^#/, '') || '/inbox', 'http://fixture.invalid');
   return { pathname: url.pathname, searchStr: url.search };
 } }));
@@ -20,7 +22,9 @@ describe('center contact mailbox renderer boundary', () => {
   let eventHandlers: Map<string, (payload: unknown) => void>;
   const flush = () => new Promise(resolve => setTimeout(resolve, 60));
   beforeEach(() => {
+    clearMailBodyCache();
     window.location.hash = '';
+    routerNavigate.mockClear();
     (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }) });
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} });
@@ -52,6 +56,27 @@ describe('center contact mailbox renderer boundary', () => {
     if (!button) return;
     await act(async () => { button.click(); await flush(); });
   }
+
+  it('keeps an existing assistant-linked mail and does not prune it', async () => {
+    window.location.hash = '#/inbox?detail=1&assistantItem=todo%3A1%3Aready';
+    await mount(<InboxList />);
+    await vi.waitFor(() => expect(host.textContent).toContain('Fixture mail'), { timeout: 2000 });
+    expect(invoke.mock.calls.some(call => call[0] === 'assistant:delete')).toBe(false);
+  });
+
+  it('writes back deletion when an assistant-linked mail is confirmed missing', async () => {
+    const delegate = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (channel, input) => {
+      if (channel === 'inbox:list' && (input as { includeId?: number }).includeId === 404) return { success: true, data: [] };
+      if (channel === 'assistant:delete') return { success: true, data: [] };
+      return delegate(channel, input);
+    });
+    window.location.hash = '#/inbox?detail=404&assistantItem=todo%3A404%3Aready';
+    await mount(<InboxList />);
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('assistant:delete', {
+      messageId: 404, signature: 'todo:404:ready',
+    }), { timeout: 2000 });
+  });
   const fireDrag = (type: string, element: Element) => {
     const dataTransfer = { effectAllowed: 'none', dropEffect: 'none', setData: vi.fn(), setDragImage: vi.fn() };
     const event = new Event(type, { bubbles: true, cancelable: true });
@@ -69,6 +94,12 @@ describe('center contact mailbox renderer boundary', () => {
     await act(async () => { trigger!.click(); await flush(); });
     expect(document.body.querySelector('.inbox-calendar-panel')).not.toBeNull();
     expect(document.body.querySelector('.inbox-calendar-panel')?.textContent).toContain('ISO 周');
+  });
+
+  it('promotes the deep-linked mail to the first display position', () => {
+    const items = [{ id: 1 }, { id: 777 }, { id: 2 }];
+    expect(inboxPromotedFirst(items, 777).map(item => item.id)).toEqual([777, 1, 2]);
+    expect(inboxPromotedFirst(items, 999).map(item => item.id)).toEqual([1, 777, 2]);
   });
 
   it('filters mail by the selected calendar date and can return to all dates', async () => {
@@ -403,7 +434,7 @@ describe('center contact mailbox renderer boundary', () => {
     });
     expect(invoke).toHaveBeenCalledWith('inbox:setReadState', expect.objectContaining({ messageIds: [93], read: false }));
   });
-  it('collapses the detail analysis, conversation and contact sections independently', async () => {
+  it('switches detail conversation and contact through right-side page tabs', async () => {
     const delegate = invoke.getMockImplementation()!;
     const analysis = {
       messageId: 101, category: 'quote_request' as const, priority: 'important' as const, requiresAction: true,
@@ -419,19 +450,14 @@ describe('center contact mailbox renderer boundary', () => {
     });
     await mount(<InboxList />);
 
-    expect(host.textContent).toContain('仅详情显示的判断摘要');
     await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="展开邮件上下文"]')!.click(); await flush(); });
+    const tabs = Array.from(host.querySelectorAll<HTMLButtonElement>('.inbox-context-tabs [role="tab"]'));
+    expect(tabs.map(tab => tab.textContent)).toEqual(['会话2', '联系人1']);
     expect(host.querySelector('.inbox-thread-list')).not.toBeNull();
+
+    await act(async () => { tabs.find(tab => tab.textContent?.startsWith('联系人'))!.click(); await flush(); });
     expect(host.querySelector('.inbox-match-body')).not.toBeNull();
-
-    await act(async () => { host.querySelector<HTMLButtonElement>('.inbox-analysis-section .inbox-detail-collapsible-heading')!.click(); await flush(); });
-    expect(host.textContent).not.toContain('仅详情显示的判断摘要');
-
-    await act(async () => { host.querySelector<HTMLButtonElement>('.inbox-thread-stack .inbox-detail-collapsible-heading')!.click(); await flush(); });
     expect(host.querySelector('.inbox-thread-list')).toBeNull();
-
-    await act(async () => { host.querySelector<HTMLButtonElement>('.inbox-match-heading')!.click(); await flush(); });
-    expect(host.querySelector('.inbox-match-body')).toBeNull();
   });
   it('starts with the right context sidebar collapsed and remembers toggles while the inbox stays mounted', async () => {
     await mount(<InboxList />);
@@ -470,7 +496,7 @@ describe('center contact mailbox renderer boundary', () => {
         { id: 3, fromEmail: 'ops@service.test', fromName: 'Ops', subject: 'Urgent complaint', bodyPreview: 'Fixture', classification: 'replied', matchedContactId: null, isRead: 1, receivedAt: '2026-10-12T00:00:00Z', _analysis: { ...analysis, messageId: 3, category: 'complaint', priority: 'urgent', requiresAction: false, nextAction: '处理投诉', summary: '投诉' } },
         { id: 4, fromEmail: 'broken@service.test', fromName: 'Broken', subject: 'Analysis failed mail', bodyPreview: 'Fixture', classification: 'other', matchedContactId: null, isRead: 1, receivedAt: '2026-10-11T00:00:00Z', _analysis: { ...analysis, messageId: 4, status: 'failed', error: '模型超时' } },
         { id: 5, fromEmail: 'katey_huang@yqn.com', fromName: 'Katey Huang', subject: '阳明海运 WCSA FAK 运价更新', bodyPreview: '有效期至11月17日', classification: 'replied', matchedContactId: null, isRead: 1, receivedAt: '2026-10-10T00:00:00Z', _analysis: { ...analysis, messageId: 5, category: 'rate_update', priority: 'normal', requiresAction: false, nextAction: null, summary: '同事发来的运价更新' } },
-        { id: 6, fromEmail: 'customer@example.test', fromName: 'Customer', subject: 'Ambiguous follow-up', bodyPreview: 'Fixture', classification: 'replied', matchedContactId: null, isRead: 1, receivedAt: '2026-10-09T00:00:00Z', _analysis: { ...analysis, messageId: 6, category: 'reply_needed', priority: 'normal', requiresAction: true, nextAction: '确认客户具体诉求', summary: '客户补充了一段信息，但收益和订单影响还不明确' } },
+        { id: 6, fromEmail: 'customer@example.test', fromName: 'Customer', subject: 'Ambiguous follow-up', bodyPreview: 'Fixture', classification: 'replied', matchedContactId: null, isRead: 1, receivedAt: '2026-10-09T00:00:00Z', _analysis: { ...analysis, messageId: 6, category: 'notification', priority: 'normal', requiresAction: true, nextAction: '确认客户具体诉求', summary: '客户补充了一段信息，但收益和订单影响还不明确' } },
         { id: 7, fromEmail: 'colleague@yqn.com', fromName: 'Colleague', subject: 'Internal quote request', bodyPreview: 'Fixture', classification: 'replied', matchedContactId: null, isRead: 1, receivedAt: '2026-10-08T00:00:00Z', _accountEmail: 'sales@yqn.com', _analysis: { ...analysis, messageId: 7, category: 'quote_request', priority: 'important', requiresAction: true, nextAction: '回复同事', summary: '同事询问内部报价' } },
       ] };
       return delegate(channel, input);
@@ -611,7 +637,7 @@ describe('center contact mailbox renderer boundary', () => {
       if (channel === 'inbox:list') return { success: true, data: [
         { id: 1, fromEmail: contact.email, fromName: 'Buyer', subject: 'Quote followup', bodyPreview: 'Fixture', classification: 'replied', matchedContactId: null, isRead: 0, receivedAt: '2026-10-15T00:00:00Z', _analysis: analysis },
         { id: 2, fromEmail: 'sales@example.test', fromName: 'Sales', to: contact.email, subject: 'Sent catalog', bodyPreview: 'Fixture', classification: 'sent', matchedContactId: null, isRead: 1, receivedAt: '2026-10-14T00:00:00Z', _accountEmail: 'sales@example.test' },
-        { id: 3, fromEmail: contact.email, fromName: 'Buyer', subject: 'Ambiguous request', bodyPreview: 'Fixture', classification: 'other', matchedContactId: null, isRead: 1, receivedAt: '2026-10-13T00:00:00Z', _analysis: { ...analysis, messageId: 3, category: 'reply_needed', priority: 'normal', requiresAction: true, nextAction: '确认客户具体诉求', summary: '客户补充信息，收益影响还不明确' } },
+        { id: 3, fromEmail: contact.email, fromName: 'Buyer', subject: 'Ambiguous request', bodyPreview: 'Fixture', classification: 'other', matchedContactId: null, isRead: 1, receivedAt: '2026-10-13T00:00:00Z', _analysis: { ...analysis, messageId: 3, category: 'notification', priority: 'normal', requiresAction: true, nextAction: '确认客户具体诉求', summary: '客户补充信息，收益影响还不明确' } },
       ] };
       return delegate(channel, input);
     });
@@ -862,6 +888,48 @@ describe('center contact mailbox renderer boundary', () => {
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('inbox:markRead', 9), { timeout: 2000 });
     expect(host.querySelectorAll('.inbox-clean-row')).toHaveLength(1);
     expect(host.querySelector('.inbox-clean-row')?.classList.contains('is-unread')).toBe(false);
+  });
+  it('does not report send failure or keep the composer when only post-send bookkeeping throws', async () => {
+    const delegate = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (channel, input) => {
+      if (channel === 'inbox:reply') return { success: true, data: { messageId: 'sent-1', sentAt: '2026-12-15T04:00:00.000Z', localId: 1 } };
+      if (channel === 'inbox:todoState') throw new Error('local db busy');
+      return delegate(channel, input);
+    });
+    await mount(<InboxList />);
+    const reply = host.querySelector<HTMLButtonElement>('button[title="回复邮件（R）"]');
+    expect(reply).not.toBeNull();
+    await act(async () => { reply!.click(); await flush(); });
+    const send = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent?.replace(/\s+/g, '') === '发送');
+    expect(send).toBeTruthy();
+    await act(async () => { send!.click(); await flush(); });
+
+    const notices = Array.from(document.querySelectorAll<HTMLElement>('.ant-message-notice-content')).map(node => node.textContent ?? '');
+    expect(notices.some(text => text.includes('已发送'))).toBe(true);
+    expect(notices.some(text => text.includes('待办状态未同步'))).toBe(true);
+    expect(notices.some(text => text.includes('发送失败'))).toBe(false);
+    expect(invoke.mock.calls.filter(call => call[0] === 'inbox:reply')).toHaveLength(1);
+  });
+  it('replies to the original recipient when following up a sent mail', async () => {
+    const delegate = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (channel, input) => {
+      if (channel === 'inbox:list') return { success: true, data: [{
+        id: 901, fromEmail: 'sales@example.test', fromName: 'Sales', to: 'buyer@example.test',
+        subject: 'Original quote', bodyPreview: 'Fixture', classification: 'sent', matchedContactId: null,
+        isRead: 1, receivedAt: '2026-12-15T04:00:00Z', _accountEmail: 'sales@example.test',
+      }] };
+      return delegate(channel, input);
+    });
+    await mount(<InboxList />);
+    const reply = host.querySelector<HTMLButtonElement>('button[title="回复邮件（R）"]');
+    expect(reply).not.toBeNull();
+    await act(async () => { reply!.click(); await flush(); });
+
+    const modal = document.body.querySelector<HTMLElement>('.ant-modal');
+    expect(modal).not.toBeNull();
+    const values = Array.from(modal!.querySelectorAll<HTMLInputElement>('input')).map(input => input.value);
+    expect(values).toContain('buyer@example.test');
+    expect(values).not.toContain('sales@example.test');
   });
   it('retries failed local analysis through the registered IPC channel', async () => {
     const delegate = invoke.getMockImplementation()!;

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ASSISTANT_CHANNELS, type AssistantReminder, type AssistantSettings, type AssistantSnapshot } from '../../shared/assistant';
 import { useVisiblePolling } from './useVisiblePolling';
+import { jumpToAssistantTarget } from '../lib/assistant-navigation';
 
 const POLL_MS = 60_000;
 type Reply = { success?: boolean; data?: AssistantSnapshot; error?: string };
@@ -67,6 +68,13 @@ export function useAssistantPulse(enabled: boolean) {
       if (next && typeof next === 'object' && 'reminders' in next) applySnapshot(next as AssistantSnapshot);
     });
   }, [enabled, applySnapshot]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    return window.api.on(ASSISTANT_CHANNELS.OPEN_TARGET_EVENT, (target: unknown) => {
+      if (typeof target === 'string' && target) jumpToAssistantTarget(target);
+    });
+  }, [enabled]);
 
   return { snapshot, busy, run, dismiss, updateSettings };
 }

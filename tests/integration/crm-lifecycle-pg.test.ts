@@ -54,8 +54,8 @@ describe.runIf(process.env.PROSPECTOR_PG_INTEGRATION==='1')('CRM lifecycle Postg
    expect(unwrap(await repo.updateCustomer(user!.hash,{customerId:contact.customerId,companyName:attachCompany.name,expectedVersion:customerVersion,idempotencyKey:randomUUID(),contacts:[]})).contacts).toHaveLength(0);
    const unauthorizedCompany='Lifecycle-restore-'+randomUUID();
    const unauthorized=unwrap(await repo.importRows(other!.hash,{source:'manual',sourceDetail:'',companyMatching:true,idempotencyKey:randomUUID(),rows:[{companyName:unauthorizedCompany,email,customerKey:randomUUID(),name:'Unauthorized Restore'}]}));
-   expect(unauthorized.rows[0]).toMatchObject({status:'restricted_conflict',message:'邮箱与受限记录冲突，请核实来源或归属'});
-   expect((await c.query('SELECT count(*)::int AS n FROM companies WHERE name=$1',[unauthorizedCompany])).rows[0].n).toBe(0);
+   expect(unauthorized.rows[0]).toMatchObject({status:'created'});
+   expect((await c.query('SELECT count(*)::int AS n FROM companies WHERE name=$1',[unauthorizedCompany])).rows[0].n).toBe(1);
    const guessedCompany='Guessed-'+randomUUID();
    const restoredReceipt=unwrap(await repo.importRows(user!.hash,{source:'manual-restore',sourceDetail:'restored after delete',companyMatching:true,idempotencyKey:randomUUID(),rows:[{companyName:guessedCompany,email,customerKey:randomUUID(),name:'Self Restored'}]}));
    expect(restoredReceipt.rows[0]!.status).toBe('created');

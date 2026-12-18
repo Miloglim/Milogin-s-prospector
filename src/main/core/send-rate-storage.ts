@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS send_rate_events (
   recipient_domain TEXT NOT NULL,
   recipient_email TEXT NOT NULL,
   campaign_id TEXT,
+  mode TEXT NOT NULL DEFAULT 'live',
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_send_rate_scheduled ON send_rate_events(scheduled_at_ms);
@@ -44,19 +45,21 @@ export function reserveSendRateSlots(input: {
   accountId: number;
   recipientEmails: string[];
   campaignId?: string;
+  mode?: "live" | "test";
   nowMs?: number;
 }): SendRateReservation {
   const db = getRawDb();
   try {
     return db.transaction(() => {
     const now = input.nowMs ?? Date.now();
-    const keys = input.recipientEmails.map((_, index) => `${input.itemKey}:${index}`);
+    const mode = input.mode ?? "live";
+    const keys = input.recipientEmails.map((_, index) => `${mode}:${input.itemKey}:${index}`);
     const existing = db.prepare(`SELECT event_key AS eventKey,scheduled_at_ms AS atMs,account_id AS accountId,recipient_domain AS recipientDomain
-      FROM send_rate_events WHERE event_key IN (${keys.map(() => '?').join(',')}) ORDER BY scheduled_at_ms`).all(...keys) as Array<{eventKey:string;atMs:number;accountId:number;recipientDomain:string}>;
+      FROM send_rate_events WHERE mode=? AND event_key IN (${keys.map(() => '?').join(',')}) ORDER BY scheduled_at_ms`).all(mode, ...keys) as Array<{eventKey:string;atMs:number;accountId:number;recipientDomain:string}>;
     if (existing.length === keys.length) {
       return { notBeforeMs: Number(existing[0]!.atMs), events: existing.map(row => ({ atMs: Number(row.atMs), accountId: Number(row.accountId), recipientDomain: String(row.recipientDomain) })), reason: 'ok' as const };
     }
-    const rows = db.prepare('SELECT scheduled_at_ms AS atMs,account_id AS accountId,recipient_domain AS recipientDomain FROM send_rate_events WHERE scheduled_at_ms>? ORDER BY scheduled_at_ms').all(now - HOUR_MS) as Array<{atMs:number;accountId:number;recipientDomain:string}>;
+    const rows = db.prepare('SELECT scheduled_at_ms AS atMs,account_id AS accountId,recipient_domain AS recipientDomain FROM send_rate_events WHERE mode=? AND scheduled_at_ms>? ORDER BY scheduled_at_ms').all(mode, now - HOUR_MS) as Array<{atMs:number;accountId:number;recipientDomain:string}>;
     const events: SendRateEvent[] = rows.map(row => ({ atMs: Number(row.atMs), accountId: Number(row.accountId), recipientDomain: String(row.recipientDomain) }));
     let cursor = Math.max(now, events.at(-1)?.atMs ?? now);
     let lastReason: SendRateDecision['reason'] = 'ok';
@@ -75,8 +78,8 @@ export function reserveSendRateSlots(input: {
       if (!allowed) throw new Error(`发信速率无法分配：${lastReason}`);
       const event = { atMs: cursor, accountId: input.accountId, recipientDomain };
       events.push(event);
-      db.prepare(`INSERT OR IGNORE INTO send_rate_events(event_key,scheduled_at_ms,account_id,recipient_domain,recipient_email,campaign_id)
-        VALUES(?,?,?,?,?,?)`).run(`${input.itemKey}:${index}`, cursor, input.accountId, recipientDomain, recipientEmail, input.campaignId || null);
+      db.prepare(`INSERT OR IGNORE INTO send_rate_events(event_key,scheduled_at_ms,account_id,recipient_domain,recipient_email,campaign_id,mode)
+        VALUES(?,?,?,?,?,?,?)`).run(`${mode}:${input.itemKey}:${index}`, cursor, input.accountId, recipientDomain, recipientEmail, input.campaignId || null, mode);
     }
     db.prepare('DELETE FROM send_rate_events WHERE scheduled_at_ms<?').run(now - RESERVATION_RETENTION_MS);
     const assigned = events.slice(-input.recipientEmails.length);

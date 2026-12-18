@@ -22,6 +22,8 @@ const SCROLL_THUMB_HIDE_MS = 520;
 const SCROLL_KEY_STEP = 42;
 const LOAD_MORE_DISTANCE_PX = 240;
 const CONTACT_TABLE_MIN_HEIGHT = 240;
+const DELETE_DENIED_MESSAGE_KEY = "contact-delete-denied";
+const DELETE_DENIED_HINT = "分配线索的接收人不能删除，需要来源管理员处理；如果权限刚变化，请刷新后重试";
 const DEFAULT_COLS = ["companyName", "country", "clientType", "name", "email", "title", "phone", "whatsapp", "status", "relationshipStage", "stage", "assignee", "sourceLevel1", "sourceLevel2"];
 const withRequiredCols = (cols: string[]) => [...new Set([...cols, ...REQUIRED_COLS])];
 const normalizeCenterColumnOrder = (cols: string[]) => {
@@ -83,7 +85,7 @@ const COLUMN_DEFS: ColDef[] = [
     key: "clientType", title: "客户类型", width: 88,
     render: (c) => {
       const m = c.clientType ? CLIENT_TYPE[c.clientType] : null;
-      return m ? <Tag color={m.color} className="text-[10px] my-0 leading-none py-0.5 px-1.5">{m.label}</Tag> : <Dash />;
+      return m ? <Tag color={m.color} data-client-type={c.clientType} className="contact-client-type-tag text-[10px] my-0 leading-none py-0.5 px-1.5">{m.label}</Tag> : <Dash />;
     },
   },
   {
@@ -357,6 +359,18 @@ export function ContactList({ dataPort, importPort, onAssign, renderDetail, head
       for (const row of cachedValue.data.items) loaded.set(row.id, row);
     }
     for (const row of contacts) loaded.set(row.id, row);
+    if (dataPort) {
+      const blocked = ids.filter(id => isPermissionDenied(loaded.get(id)?.canDelete)).length;
+      if (blocked) {
+        message.error({
+          key: DELETE_DENIED_MESSAGE_KEY,
+          content: blocked === ids.length
+            ? `选中的 ${ids.length} 条线索是管理员分配的，接收人不能删除`
+            : `选中的 ${ids.length} 条中有 ${blocked} 条不能删除，请取消选择这些线索后再试`,
+        });
+        return;
+      }
+    }
     const selected = new Set(ids);
     setDeletingIds(ids);
     try {
@@ -539,7 +553,7 @@ export function ContactList({ dataPort, importPort, onAssign, renderDetail, head
               e.stopPropagation();
               if (deletingIds.length) return;
               if (dataPort && isPermissionDenied(r.canDelete)) {
-                message.error("该联系人当前不可删除：可能已分配或权限已变化");
+                message.error({ key: DELETE_DENIED_MESSAGE_KEY, content: DELETE_DENIED_HINT });
                 return;
               }
               void deleteContacts([r.id], selectedRowKeys.includes(r.id) ? selectedRowKeys : [...selectedRowKeys, r.id]);

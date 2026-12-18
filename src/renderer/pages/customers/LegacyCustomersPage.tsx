@@ -14,6 +14,7 @@ import { CenterContactViews } from './CenterContactViews';
 import { ContactAssignments, AssignmentModal } from './ContactAssignments';
 import { ContactGroups, type ContactGroupSelection } from './ContactGroups';
 import './customers.css';
+import './CustomersFluent.css';
 
 type LegacyView = 'groups' | 'table' | 'company' | 'assignments';
 const CUSTOMER_TABLE_DEFER_MS = 180;
@@ -187,7 +188,7 @@ export function LegacyCustomersPage() {
     { value: 'company', label: '公司' },
     { value: 'assignments', label: operations ? '分配管理' : '分配线索' },
   ];
-  return <div className="prospector-table-page customer-legacy-page">
+  return <div className="prospector-table-page customer-legacy-page customer-fluent">
     <header className="customer-page-head">
       <div className="customer-page-tabs" role="tablist" aria-label="客户视图">
         {tabs.map(tab => <button key={tab.value} type="button" role="tab" aria-selected={tab.value === activeTab}

@@ -38,6 +38,7 @@ describe('R2 customer center renderer', () => {
     await act(async () => { host.querySelector('[aria-label="更多客户视图"]')!.closest('.ant-select')!.querySelector('.ant-select-selector')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
     await act(async () => { Array.from(document.querySelectorAll('.ant-select-item-option')).find(option => option.textContent === label)!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
   };
+  // 导入抽屉要挂载整套客户页并分块写中心；全量并发跑时 5 秒不够，稳定通过单跑约 3~5 秒。
   it('reuses the original import drawer without manual provenance and writes only through center',async()=>{
     const normal=invoke.getMockImplementation()!;
     invoke.mockImplementation(async(channel,...args)=>channel===CHANNEL.PREVIEW?{ok:true,data:{headers:['公司','邮箱'],rows:[{'公司':'Synthetic Co','邮箱':'lead@example.invalid'}],fileName:'test.csv'}}:channel===CHANNEL.IMPORT?{ok:true,data:{batchId:'batch',rows:[{status:'created'}]}}:normal(channel,...args));
@@ -53,7 +54,7 @@ describe('R2 customer center renderer', () => {
     await click('确认导入1条');
     expect(invoke).toHaveBeenCalledWith(CHANNEL.IMPORT,expect.objectContaining({kind:'personal',source:'desktop-import',rows:[expect.objectContaining({companyName:'Synthetic Co',email:'lead@example.invalid'})]}));
     expect(invoke.mock.calls.every(call=>String(call[0]).startsWith('online:'))).toBe(true);
-  });
+  }, 20_000);
   it('opens an authorized deep link even when the current personal list is empty, without fetching member directory for sales', async () => {
     window.history.replaceState(null, '', '#/customers?customerId=assigned-other');
     const normal = invoke.getMockImplementation()!;

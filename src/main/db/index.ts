@@ -11,7 +11,7 @@ import { INBOX_LABEL_DDL } from '../core/inbox-label-storage';
 import { INBOX_ANALYSIS_DDL } from '../core/inbox-analysis-storage';
 import { MAIL_ANALYSIS_QUEUE_DDL } from '../core/mail-analysis-queue-storage';
 import { INBOX_TODO_DDL } from '../core/inbox-todo-storage';
-import { ASSISTANT_DDL } from '../core/assistant-storage';
+import { ASSISTANT_DDL, ASSISTANT_NOTIFICATION_DDL } from '../core/assistant-storage';
 import { INBOX_CONVERSATION_STATE_DDL } from '../core/inbox-conversation-state-storage';
 import { INBOX_SEEN_OUTBOX_DDL } from '../core/inbox-seen-outbox-storage';
 import { installSearchIndex, searchLatin } from "./search-index";
@@ -26,6 +26,8 @@ type DrizzleDB = ReturnType<typeof drizzle<typeof schema>>;
 
 let dbInstance: DrizzleDB | null = null;
 let rawDb: RawDb | null = null;
+const DB_CACHE_SIZE_KB = 32 * 1024;
+const DB_MMAP_BYTES = 64 * 1024 * 1024;
 
 /** 初始化数据库 — 必须在 app ready 后调用一次 */
 export async function initDatabase(): Promise<DrizzleDB> {
@@ -34,15 +36,14 @@ export async function initDatabase(): Promise<DrizzleDB> {
 
   Log.info("db.init", `数据库路径: ${DB_PATH}`);
 
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const BetterSqlite3Ctor = require("better-sqlite3") as typeof import("better-sqlite3");
   const opened: RawDb = new BetterSqlite3Ctor(DB_PATH); // 文件不存在则创建；存在直接打开（SQLite 标准格式，旧库零转换）
   rawDb = opened;
   opened.pragma("journal_mode = WAL");     // 这次是真 WAL：读写不互斥、崩溃可恢复
   opened.pragma("foreign_keys = ON");
   opened.pragma("busy_timeout = 5000");
-  opened.pragma("cache_size = -64000");        // 64MB page cache (KB)
-  opened.pragma("mmap_size = 268435456");      // 256MB mmap for faster reads
+  opened.pragma(`cache_size = -${DB_CACHE_SIZE_KB}`);
+  opened.pragma(`mmap_size = ${DB_MMAP_BYTES}`);
   opened.pragma("wal_autocheckpoint = 1000");  // WAL auto-checkpoint every 1000 pages
   opened.pragma("synchronous = NORMAL");       // safe under WAL (lose last commit at worst, no corruption)
   const ver = (opened.prepare("SELECT sqlite_version() AS v").get() as { v: string }).v;
@@ -380,11 +381,22 @@ export function runMigrations(): void {
   step('v0.72-inbox-mail-analyses', () => raw.exec(INBOX_ANALYSIS_DDL));
   step('v0.72-mail-analysis-queue', () => raw.exec(MAIL_ANALYSIS_QUEUE_DDL));
   step('v0.72-inbox-todo-states', () => raw.exec(INBOX_TODO_DDL));
+  step('v0.80-inbox-quote-source-status', () => {
+    if (!tableCols('inbox_quote_cards').includes('source_status_json')) {
+      raw.exec("ALTER TABLE inbox_quote_cards ADD COLUMN source_status_json TEXT NOT NULL DEFAULT '[]'");
+    }
+  });
   step('v0.75-assistant-reminders', () => raw.exec(ASSISTANT_DDL));
+  step('v0.80-assistant-queue-dismissals', () => raw.exec(ASSISTANT_DDL));
   step('v0.76-assistant-card-facts', () => {
     const columns = tableCols('assistant_reminders');
     if (!columns.includes('kind')) raw.exec('ALTER TABLE assistant_reminders ADD COLUMN kind TEXT');
     if (!columns.includes('facts_json')) raw.exec("ALTER TABLE assistant_reminders ADD COLUMN facts_json TEXT NOT NULL DEFAULT '{}'");
+  });
+  step('v0.77-assistant-system-notifications', () => {
+    raw.exec(ASSISTANT_NOTIFICATION_DDL);
+    const columns = tableCols('assistant_state');
+    if (!columns.includes('system_notifications')) raw.exec('ALTER TABLE assistant_state ADD COLUMN system_notifications INTEGER NOT NULL DEFAULT 1');
   });
   step('v0.74-inbox-conversation-states', () => raw.exec(INBOX_CONVERSATION_STATE_DDL));
   step('v0.72-inbox-seen-outbox', () => raw.exec(INBOX_SEEN_OUTBOX_DDL));
@@ -393,6 +405,14 @@ export function runMigrations(): void {
     raw.prepare("DELETE FROM email_sync_state WHERE folder='inbox' AND (target_count < 2000 OR first_completed_at IS NULL)").run();
   });
   step('v0.48-center-send-authorizations', () => raw.exec(CENTER_SEND_AUTHORIZATION_DDL));
+  step('v0.78-send-mode-isolation', () => {
+    if (!tableCols('send_campaigns').includes('mode')) raw.exec("ALTER TABLE send_campaigns ADD COLUMN mode TEXT NOT NULL DEFAULT 'live'");
+    if (!tableCols('send_queue').includes('mode')) raw.exec("ALTER TABLE send_queue ADD COLUMN mode TEXT NOT NULL DEFAULT 'live'");
+  });
+  step('v0.79-send-rate-mode-isolation', () => {
+    const columns = tableCols('send_rate_events');
+    if (columns.length && !columns.includes('mode')) raw.exec("ALTER TABLE send_rate_events ADD COLUMN mode TEXT NOT NULL DEFAULT 'live'");
+  });
   step("v0.9-search-fts5", () => raw.transaction(() => installSearchIndex(raw))());
   Log.info("db.migrations", `${statements.length} 条建表语句已执行`);
 }

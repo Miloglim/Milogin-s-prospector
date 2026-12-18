@@ -14,6 +14,7 @@ import { TeamAttentionPanel } from './TeamAttentionPanel';
 import { readTeamChatMemory, useTeamContext, useTeamDetail } from './team-data';
 import { readTeamEmailReference } from './team-compose';
 import './team-workspace.css';
+import '../../components/FluentPage.css';
 
 const TEAM_CONTEXT_POLL_MS = 2_000;
 const TRANSIENT_TEAM_CONTEXT_ERRORS = new Set(['DATABASE_ERROR', 'TIMEOUT', 'UNAVAILABLE']);
@@ -155,7 +156,7 @@ export function TeamWorkspace({ requestedSection }: { requestedSection?: TeamSec
     return <PersonalWorkspace includeTasks={online} search={search} teamName={(displayedTeam ?? team)?.name} leaderName={(displayedTeam ?? team)?.leaderName} memberCount={(displayedTeam ?? team)?.memberCount ?? (displayedTeam ?? team)?.members.length} />;
   };
 
-  return <div className={`team-workspace-page team-access-${access}`}>
+  return <div className={`team-workspace-page fluent-page team-access-${access}`}>
     {access !== 'none' && signedIn && context && !compactMemberTeamView && <div className="team-workspace-context-bar">
       <div className="team-workspace-top-left">
         <div className="team-workspace-title"><strong>{sectionTitle}</strong><span>{sectionSubtitle}</span></div>

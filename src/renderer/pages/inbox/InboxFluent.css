@@ -1,0 +1,87 @@
+.inbox-fluent {
+  --workspace-canvas: #f3f4f2;
+  --workspace-surface: #fdfdfc;
+  --workspace-control: #f1f3f0;
+  --workspace-hover: #eef1ee;
+  --workspace-line: #e1e4e0;
+  --workspace-text: #1b1e1c;
+  --workspace-muted: #676d69;
+  --workspace-action: #0f6b63;
+  --workspace-action-hover: #0b5a53;
+  --workspace-action-soft: #e9f2ef;
+  --workspace-action-contrast: #ffffff;
+  --workspace-focus-ring: rgba(15, 107, 99, .24);
+  --ws-line-strong: #cdd2cd;
+  --ws-shadow: 0 1px 2px rgba(23, 28, 24, .06);
+  --ws-highlight: inset 0 1px 0 rgba(255, 255, 255, .8);
+  background: var(--workspace-canvas);
+  font-family: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+body.workspace-dark .inbox-fluent {
+  --workspace-canvas: #111312;
+  --workspace-surface: #1a1d1b;
+  --workspace-control: #232724;
+  --workspace-hover: #202421;
+  --workspace-line: #2d322e;
+  --workspace-text: #e8ebe7;
+  --workspace-muted: #9ba29c;
+  --workspace-action: #2dd4bf;
+  --workspace-action-hover: #5eead4;
+  --workspace-action-soft: rgba(45, 212, 191, .12);
+  --workspace-action-contrast: #062d2a;
+  --workspace-focus-ring: rgba(45, 212, 191, .24);
+  --ws-line-strong: #3d433e;
+  --ws-shadow: 0 1px 2px rgba(0, 0, 0, .28);
+  --ws-highlight: inset 0 1px 0 rgba(255, 255, 255, .04);
+}
+
+.inbox-fluent .inbox-management-pane { background: var(--workspace-canvas); border-right-color: var(--workspace-line); }
+.inbox-fluent .inbox-management-heading { border-bottom-color: var(--workspace-line); }
+.inbox-fluent .inbox-management-item { border-radius: 4px; transition: background-color .12s ease, color .12s ease; }
+.inbox-fluent .inbox-management-item.is-active { color: var(--workspace-action); background: var(--workspace-action-soft); box-shadow: inset 2px 0 var(--workspace-action); }
+.inbox-fluent .inbox-management-item.is-active > svg { color: var(--workspace-action); }
+
+.inbox-fluent .inbox-list-pane,
+.inbox-fluent .inbox-reader-pane { background: var(--workspace-surface); }
+.inbox-fluent .inbox-list-pane { border-right-color: var(--workspace-line); box-shadow: var(--ws-highlight); }
+.inbox-fluent .inbox-action-bar { padding: 11px 12px 9px; gap: 7px; }
+.inbox-fluent .inbox-view-switch { border: 1px solid var(--workspace-line); }
+.inbox-fluent .inbox-view-switch button.is-active { box-shadow: 0 1px 2px rgba(16, 24, 40, .08), var(--ws-highlight); }
+
+.inbox-fluent .inbox-mail-row {
+  gap: 9px;
+  padding: 9px 12px;
+  border-left-width: 2px;
+  border-bottom-color: var(--workspace-line);
+  transition: background-color .12s ease, border-color .12s ease;
+}
+.inbox-fluent .inbox-mail-row:hover { background: var(--workspace-hover); }
+.inbox-fluent .inbox-mail-row.is-selected { border-left-color: var(--workspace-action); background: var(--workspace-action-soft); }
+.inbox-fluent .inbox-mail-row.is-active { border-left-color: var(--workspace-action); background: color-mix(in srgb, var(--workspace-action) 5%, var(--workspace-surface)); }
+.inbox-fluent .inbox-mail-row.is-unread .inbox-mail-subject { color: var(--workspace-text); font-weight: 600; }
+.inbox-fluent .inbox-mail-row.is-read .inbox-mail-subject { color: var(--workspace-text); }
+.inbox-fluent .inbox-mail-type-label { background: var(--workspace-control) !important; color: var(--workspace-muted) !important; display: inline-flex; align-items: center; gap: 4px; }
+.inbox-fluent .inbox-mail-type-label::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.inbox-fluent .inbox-mail-analysis-tag { background: var(--workspace-control); border-left-color: var(--workspace-action) !important; }
+
+.inbox-fluent .inbox-detail-header { padding: 16px 18px 12px; background: var(--workspace-surface); background: color-mix(in srgb, var(--workspace-surface) 72%, var(--workspace-control)); }
+.inbox-fluent .inbox-detail-subject-row h2 { font-size: 16px; line-height: 1.45; }
+.inbox-fluent .inbox-detail-classification { border-radius: 4px; }
+.inbox-fluent .inbox-detail-label-chip { border-radius: 4px; }
+.inbox-fluent .inbox-detail-label-trigger,
+.inbox-fluent .inbox-detail-pin,
+.inbox-fluent .inbox-detail-reply,
+.inbox-fluent .inbox-detail-followup,
+.inbox-fluent .inbox-detail-todo { border-radius: 5px; }
+.inbox-fluent .inbox-detail-reply.is-primary { box-shadow: 0 1px 2px rgba(16, 24, 40, .10), var(--ws-highlight); }
+
+.inbox-fluent .inbox-calendar-trigger,
+.inbox-fluent .inbox-calendar-nav button,
+.inbox-fluent .inbox-calendar-day { border-radius: 5px; }
+.inbox-fluent .inbox-calendar-trigger:focus-visible,
+.inbox-fluent .inbox-calendar-nav button:focus-visible,
+.inbox-fluent .inbox-calendar-day:focus-visible,
+.inbox-fluent .inbox-management-item:focus-visible,
+.inbox-fluent .inbox-mail-row:focus-visible,
+.inbox-fluent .inbox-view-switch button:focus-visible { outline: 2px solid var(--workspace-focus-ring); outline-offset: 2px; }

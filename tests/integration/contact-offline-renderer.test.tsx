@@ -4,7 +4,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CenterContactDetail } from '../../src/renderer/pages/customers/CenterContactDetail';
-import { CrmSyncPanel } from '../../src/renderer/pages/customers/CrmSyncPanel';
 import { ONLINE_CHANNELS } from '../../src/shared/online-crm';
 import { message } from 'antd';
 import { useCenterContacts } from '../../src/renderer/hooks/useCenterContacts';
@@ -127,14 +126,5 @@ describe('contact offline integration', () => {
     if (queued) { expect(success).toHaveBeenCalledWith('已保存'); expect(host.querySelector('textarea')?.value).toBe(''); }
     else { expect(success).not.toHaveBeenCalled(); expect(host.querySelector('textarea')?.value).toBe('My draft'); }
     success.mockRestore();
-  });
-  it('shows exact contact field comparison and prohibits discarding uncertain replay-only commands', async () => {
-    invoke.mockResolvedValue({ ok: true, data: { connection: 'online', syncing: false, pending: 1, failed: 1, conflicts: 0, issues: [{ id: 'command-1', status: 'failed', message: '结果待确认', replayOnly: true, contact: { ...reference, name: 'Fixture contact', action: 'update', fields: { title: 'Buyer' }, centralFields: { title: 'Director' } } }] } });
-    await act(async () => root.render(<CrmSyncPanel onChanged={() => {}} />)); await act(flush);
-    await act(async () => { Array.from(host.querySelectorAll('button')).find(x => x.textContent === '同步详情')!.click(); await flush(); });
-    expect(document.body.textContent).toContain('Fixture contact'); expect(document.body.textContent).toContain('职位：Buyer'); expect(document.body.textContent).toContain('职位：Director');
-    const buttons = Array.from(document.body.querySelectorAll('button'));
-    expect(buttons.find(x => x.textContent === '保留中心')).toBeUndefined();
-    expect(buttons.find(x => x.textContent === '重试同步')).toBeDefined();
   });
 });

@@ -8,6 +8,12 @@ export interface CenterSendContact extends ContactRow {
   centerReference: CenterContactRef;
   centerScope: string;
   companyName: string;
+  customerVersion?: number;
+  touchStatus?: string | null;
+  relationshipStage?: string | null;
+  attentionReason?: string | null;
+  attentionDueAt?: string | null;
+  lastFollowupAt?: string | null;
 }
 export interface CenterSendRecipient { contactId: number; email: string; name: string; centerReference?: CenterContactRef }
 export interface CenterSendItem {
@@ -60,5 +66,8 @@ export function centerSendContact(row: CenterContact, scope: string): CenterSend
     linkedinUrl: row.linkedinUrl, country: row.country, clientType: row.clientType, language: row.language,
     stage: row.stage, status: centerContactDisplayStatus(row), tags: JSON.stringify(row.tags), extra: JSON.stringify(row.extra),
     assignee: row.assignee, source: row.source, sourceDetail: row.sourceDetail, createdAt: row.createdAt, updatedAt: row.updatedAt,
+    customerVersion: row.customerVersion, touchStatus: row.touchStatus ?? null,
+    relationshipStage: row.relationshipStage ?? null, attentionReason: row.attentionReason ?? null,
+    attentionDueAt: row.attentionDueAt ?? null, lastFollowupAt: row.lastFollowupAt ?? null,
   };
 }

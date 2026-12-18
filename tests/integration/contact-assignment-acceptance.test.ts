@@ -300,3 +300,14 @@ describe.runIf(process.env.PROSPECTOR_PG_INTEGRATION==='1')('contact acceptance 
  },30000);
 });
 
+describe('contact assignment expiry scheduler resilience',()=>{
+ it('logs a failed pool checkout and stops cleanly',async()=>{
+  let logs=0;
+  const pool={connect:async()=>{throw new Error('pool unavailable');}} as unknown as Pool;
+  const scheduler=startAssignmentExpiryScheduler(pool,{write:()=>{logs+=1;}});
+  await new Promise(resolve=>setTimeout(resolve,20));
+  await scheduler.stop();
+  expect(logs).toBeGreaterThan(0);
+ });
+});
+

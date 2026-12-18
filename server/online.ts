@@ -65,6 +65,12 @@ import { PostgresAiRepository } from './adapters/postgres/ai-repository';
 import { createAiService } from './services/ai';
 import { createAiHandler } from './transport/ai-http';
 import { AI_ROUTES } from './core/ai';
+import { PostgresAiKbRepository } from './adapters/postgres/ai-kb-repository';
+import { createAiKbService } from './services/ai-kb';
+import { createAiKbHandler } from './transport/ai-kb-http';
+import { createSalesAgentHandler } from './transport/sales-agent-http';
+import { SALES_AGENT_ROUTES } from './core/sales-agent';
+import { QYN_OS_EMAIL_ANALYZE_ROUTE } from './core/qyn-os-email';
 import { PostgresSalesCaseRepository } from './adapters/postgres/sales-case-repository';
 import { createSalesCaseService } from './services/sales-cases';
 import { createSalesCaseHandler } from './transport/sales-case-http';
@@ -176,6 +182,11 @@ async function main() {
     const sampleMailRepo=new PostgresSampleMailRepository(pool,serverLog);
     await migration('样例邮件迁移', sampleMailRepo.migrate());
     const ai=createAiService(aiRepo);
+    const aiKbRepo=new PostgresAiKbRepository(pool,serverLog);
+    await migration('KB Agent 凭证迁移', aiKbRepo.migrate());
+    const aiKb=createAiKbService(aiKbRepo,aiRepo,serverLog);
+    const aiKbHttp=createAiKbHandler(auth,aiKb);
+    const salesAgentHttp=createSalesAgentHandler(auth,aiKb);
     const salesCaseRepo=new PostgresSalesCaseRepository(pool,serverLog);
     await migration('AI 销售工作流迁移', salesCaseRepo.migrate());
     const salesCases=createSalesCaseHandler(createSalesCaseService(salesCaseRepo,tokenAdapter));
@@ -217,6 +228,8 @@ async function main() {
     const leadSourcePool=createLeadSourcePoolHandler(createLeadSourcePoolService({auth,repo:leadSourcePoolRepo}));
     const collaboration:import('./transport/http').BrowserHandler=async(request,response)=>{
       const route=new URL(request.url??'/','http://localhost').pathname;
+      if(route===SALES_AGENT_ROUTES.guide){await salesAgentHttp(request,response);return;}
+      if(route.startsWith('/api/ai/kb/')||route===QYN_OS_EMAIL_ANALYZE_ROUTE){await aiKbHttp(request,response);return;}
       if(route===AI_ROUTES.status||route===AI_ROUTES.chat||route===AI_ROUTES.receipts){await aiHttp(request,response);return;}
       if(route===CUSTOMER_STATUS_ROUTES.base||route.startsWith(`${CUSTOMER_STATUS_ROUTES.base}/`)){await customerStatus(request,response);return;}
       if(route==='/api/crm/sales-cases'||route.startsWith('/api/crm/sales-cases/')){await salesCases(request,response);return;}

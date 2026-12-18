@@ -1,0 +1,60 @@
+.assistant-sales-agent { display: flex; height: 100%; min-height: 0; flex-direction: column; background: #fbfcfb; }
+.assistant-sales-agent-head { display: flex; min-height: 55px; flex: 0 0 auto; align-items: center; gap: 9px; padding: 9px 11px; border-bottom: 1px solid var(--workspace-line); background: var(--workspace-surface); }
+.assistant-sales-agent-mark { display: grid; width: 28px; height: 28px; flex: none; place-items: center; border-radius: 6px; background: var(--workspace-action-soft); color: var(--workspace-action); font-size: 15px; }
+.assistant-sales-agent-head > span:last-child { min-width: 0; }
+.assistant-sales-agent-head strong { display: block; color: var(--workspace-text); font-size: 12px; font-weight: 600; }
+.assistant-sales-agent-head small { display: block; overflow: hidden; margin-top: 2px; color: var(--workspace-muted); font-size: 9.5px; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-sales-agent-scroll { min-height: 0; flex: 1; overflow-y: auto; padding: 11px 11px 8px; }
+.assistant-sales-agent-scroll::-webkit-scrollbar { width: 8px; }
+.assistant-sales-agent-scroll::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 8px; background: #cdd2d7; background-clip: content-box; }
+.assistant-sales-context { display: flex; min-width: 0; align-items: center; gap: 6px; padding: 6px 8px; overflow: hidden; border: 1px solid var(--workspace-line); border-radius: 5px; background: var(--workspace-surface); color: var(--workspace-muted); font-size: 9.5px; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-sales-context > span { width: 5px; height: 5px; flex: none; border-radius: 50%; background: var(--workspace-action); }
+.assistant-sales-message { display: flex; align-items: flex-start; gap: 7px; margin-top: 10px; }
+.assistant-sales-message.is-user { justify-content: flex-end; }
+.assistant-sales-message p { max-width: calc(100% - 30px); margin: 0; padding: 8px 9px; border: 1px solid var(--workspace-line); border-radius: 5px; background: var(--workspace-surface); color: #3d4447; font-size: 10.8px; line-height: 1.55; }
+.assistant-sales-message.is-user p { max-width: 88%; border-color: #d1e6e1; background: var(--workspace-action-soft); color: #254f49; }
+.assistant-sales-message-mark { display: grid; width: 23px; height: 23px; flex: none; place-items: center; border-radius: 5px; background: var(--workspace-action-soft); color: var(--workspace-action); font-size: 12px; }
+.assistant-sales-typing { display: flex; gap: 3px; padding: 10px 11px; border: 1px solid var(--workspace-line); border-radius: 5px; background: var(--workspace-surface); }
+.assistant-sales-typing i { width: 4px; height: 4px; border-radius: 50%; background: #7f8a85; animation: assistant-sales-typing 900ms ease-in-out infinite; }
+.assistant-sales-typing i:nth-child(2) { animation-delay: 120ms; }
+.assistant-sales-typing i:nth-child(3) { animation-delay: 240ms; }
+@keyframes assistant-sales-typing { 0%, 100% { opacity: .35; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-2px); } }
+.assistant-sales-waiting { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.assistant-sales-waiting button { padding: 0; border: 0; background: transparent; color: var(--workspace-muted); cursor: pointer; font-size: 9.5px; }
+.assistant-sales-waiting button:hover { color: var(--workspace-text); }
+.assistant-sales-agent-summary { color: var(--workspace-text) !important; }
+.assistant-sales-agent-error { margin-top: 9px; padding: 7px 8px; border: 1px solid #f0c9c4; border-radius: 5px; background: #fff7f6; color: #b42318; font-size: 10.5px; line-height: 1.45; }
+.assistant-sales-renew-error { margin: 8px 0 0; color: #b42318; font-size: 12px; }
+.assistant-sales-agent-empty { display: flex; min-height: 180px; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--workspace-muted); font-size: 10.5px; text-align: center; }
+.assistant-sales-agent-empty .anticon { margin-bottom: 2px; color: #8da19b; font-size: 22px; }
+.assistant-sales-agent-empty strong { color: var(--workspace-text); font-size: 11.5px; font-weight: 600; }
+.assistant-sales-agent-cards { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.assistant-sales-card { padding: 10px; border: 1px solid var(--workspace-line); border-radius: 6px; background: var(--workspace-surface); }
+.assistant-sales-card-head { display: flex; align-items: flex-start; gap: 8px; }
+.assistant-sales-card-head strong { min-width: 0; flex: 1; color: var(--workspace-text); font-size: 11.5px; line-height: 1.4; }
+.assistant-sales-priority { flex: none; padding: 1px 6px; border-radius: 4px; background: var(--workspace-control); color: var(--workspace-muted); font-size: 9px; line-height: 1.6; }
+.assistant-sales-priority.is-high, .assistant-sales-priority.is-urgent { background: #fff1e8; color: #b54708; }
+.assistant-sales-card-summary, .assistant-sales-card-reason, .assistant-sales-reply p { margin: 6px 0 0; color: var(--workspace-text); font-size: 10.5px; line-height: 1.5; }
+.assistant-sales-card-reason { color: var(--workspace-muted); }
+.assistant-sales-card-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; color: var(--workspace-muted); font-size: 9.5px; }
+.assistant-sales-evidence { display: grid; gap: 2px; margin: 6px 0 0; padding-left: 14px; color: var(--workspace-muted); font-size: 9.5px; line-height: 1.45; }
+.assistant-sales-quotes { display: grid; gap: 3px; margin-top: 6px; color: var(--workspace-text); font-size: 9.5px; line-height: 1.45; }
+.assistant-sales-reply { margin-top: 6px; color: var(--workspace-muted); font-size: 9.5px; }
+.assistant-sales-reply summary { cursor: pointer; color: var(--workspace-muted); }
+.assistant-sales-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.assistant-sales-action { padding: 2px 7px; border: 1px solid var(--workspace-line); border-radius: 4px; background: var(--workspace-surface); color: var(--workspace-muted); font-size: 9.5px; line-height: 1.5; }
+.assistant-sales-action.is-open { cursor: pointer; border-color: var(--workspace-action); color: var(--workspace-action); }
+.assistant-sales-action.is-open:hover { background: var(--workspace-action-soft); }
+.assistant-sales-agent-form { display: flex; flex: 0 0 auto; flex-direction: column; gap: 6px; padding: 8px 9px 9px; border-top: 1px solid var(--workspace-line); background: var(--workspace-surface); }
+.assistant-sales-agent-form .ant-input-affix-wrapper { min-height: 34px; border-color: var(--workspace-line); background: var(--workspace-surface); font-size: 10.5px; }
+.assistant-sales-agent-form .ant-input-affix-wrapper:focus, .assistant-sales-agent-form .ant-input-affix-wrapper-focused { border-color: var(--workspace-action); box-shadow: 0 0 0 2px var(--workspace-focus-ring); }
+.assistant-sales-agent-compose-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.assistant-sales-agent-current { height: 28px; padding: 0 8px; border: 1px solid var(--workspace-line); border-radius: 5px; background: var(--workspace-surface); color: var(--workspace-muted); font-size: 10px; }
+.assistant-sales-agent-current:hover:not(:disabled) { border-color: var(--ws-line-strong); background: var(--workspace-control); color: var(--workspace-text); }
+.assistant-sales-agent-send { display: grid; width: 30px; height: 30px; place-items: center; border: 0; border-radius: 5px; background: var(--workspace-action); color: var(--workspace-action-contrast); font-size: 13px; }
+.assistant-sales-agent-send:hover:not(:disabled) { background: var(--workspace-action-hover); }
+.assistant-sales-agent-current:disabled, .assistant-sales-agent-send:disabled { cursor: default; opacity: .38; }
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-sales-typing i { animation-duration: .01ms; animation-iteration-count: 1; }
+}

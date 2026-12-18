@@ -70,7 +70,7 @@ describe('message center notification copy', () => {
     expect(fields.detail).toBe('电话：13800000000 → 13900000000');
   });
 
-  it('shows an applied AI deal-won notice with a cancel action', () => {
+  it('shows an applied AI deal-won notice with confirm and cancel actions', () => {
     const copy = notificationChangeCopy({
       ...base,
       eventType: 'crm.ai.deal_won',
@@ -80,8 +80,12 @@ describe('message center notification copy', () => {
     });
     expect(copy).toEqual({ label: 'AI 已记录成交', detail: 'AI 已记录成交，请核对 · 客户已签署合同并确认订舱号' });
     expect(panelSource).toContain("item.eventType === 'crm.ai.deal_won'");
+    expect(panelSource).toContain('确认成交');
     expect(panelSource).toContain('取消成交');
     expect(panelSource).toContain('SALES_CASE_PROPOSAL_ACT');
+    expect(panelSource).toContain("item.proposalStatus === 'applied_pending_confirmation'");
+    expect(panelSource).toContain("actDealWon(item, 'accept')");
+    expect(panelSource).toContain("actDealWon(item, 'cancel')");
   });
 
   it('opens the exact contact table target with a highlight marker', () => {

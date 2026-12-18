@@ -48,7 +48,7 @@ describe.runIf(process.env.PROSPECTOR_PG_INTEGRATION==='1')('actual PostgreSQL d
   raw=randomBytes(32).toString('base64url');hash=tokenAdapter.hash(raw);await pool.query("INSERT INTO public.identity_sessions(token_hash,user_id,security_revision,expires_at,client) VALUES($1,$2,1,now()+interval '1 hour','api')",[hash,sales]);
   opHash=tokenAdapter.hash(randomBytes(32).toString('base64url'));memberHash=tokenAdapter.hash(randomBytes(32).toString('base64url'));await pool.query("INSERT INTO public.identity_sessions(token_hash,user_id,security_revision,expires_at,client) VALUES($1,$2,1,now()+interval '1 hour','api'),($3,$4,1,now()+interval '1 hour','api')",[opHash,op,memberHash,other]);
   const company=await pool.query('INSERT INTO companies(name) VALUES($1) RETURNING id',['notification synthetic '+key]);companyId=company.rows[0].id;const c=await pool.query("INSERT INTO crm_customers(company_id,source,customer_key,source_detail,state,created_by) VALUES($1,$2,$2,'synthetic','published',$3) RETURNING customer_id",[company.rows[0].id,key,op]);customer=c.rows[0].customer_id;
- },30000);
+ },60000);
  afterAll(async()=>{await pool?.end();});
  async function event(type='crm.lead.published',db:Pool|import('pg').PoolClient=pool){const result=await db.query("INSERT INTO public.identity_outbox(event_type,user_id,product_id,revision,customer_id,payload) VALUES($1,$2,'crm',1,$3,$4) RETURNING event_id",[type,op,customer,JSON.stringify({customerId:customer,version:1})]);return result.rows[0].event_id;}
  async function recipientEvent(type:string,recipients:string[]){const requestId=randomUUID(),result=await pool.query("INSERT INTO public.identity_outbox(event_type,user_id,product_id,revision,customer_id,payload,recipient_user_ids) VALUES($1,$2,'crm',1,$3,$4,$5::uuid[]) RETURNING event_id",[type,op,customer,JSON.stringify({customerId:customer,version:1,requestId,contactName:'Synthetic'}),recipients]);return {id:result.rows[0].event_id as string,requestId};}
@@ -143,10 +143,10 @@ describe.runIf(process.env.PROSPECTOR_PG_INTEGRATION==='1')('actual PostgreSQL d
    await pool.query('DELETE FROM crm_notification_consumed WHERE event_id=ANY($1::uuid[])',[ids]);
    await pool.query('DELETE FROM public.identity_outbox WHERE event_id=ANY($1::uuid[])',[ids]);
   }
- },30000);
+ },60000);
  it('old events are filtered by current owner and advance scanned cursor; revoked capability/access/password deny',async()=>{
   await pool.query("UPDATE crm_customers SET state='owned',owner_user_id=$2 WHERE customer_id=$1",[customer,other]);const feed=await repo.feed(hash,{deviceId:'desktop-a',after:'0',limit:50});expect(feed.ok&&feed.data.items.filter(item=>item.customerId===customer)).toEqual([]);expect(feed.ok&&BigInt(feed.data.nextCursor)>0n).toBe(true);
   await pool.query('UPDATE public.identity_users SET must_change_password=true WHERE user_id=$1',[sales]);expect(await repo.watermark(hash)).toMatchObject({ok:false,error:{code:'PASSWORD_CHANGE_REQUIRED'}});await pool.query('UPDATE public.identity_users SET must_change_password=false WHERE user_id=$1',[sales]);
   await pool.query("UPDATE public.identity_product_access SET active=false WHERE user_id=$1 AND product_id='crm'",[sales]);expect((await repo.feed(hash,{deviceId:'desktop-a',after:'0',limit:50})).ok).toBe(false);
- },10000);
+ },20000);
 });

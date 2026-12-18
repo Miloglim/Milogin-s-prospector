@@ -1,7 +1,7 @@
 import { invalidateDomain } from "../../lib/cacheDeps";
 import { useState, useEffect, useCallback } from "react";
-import { Table, Button, Input, Modal, Form, Select, message, Tag, Tabs, Card, Radio } from "antd";
-import { PlusOutlined, DeleteOutlined, ImportOutlined, ThunderboltOutlined, EditOutlined, CopyOutlined, EyeOutlined, ReloadOutlined } from "@ant-design/icons";
+import { Table, Button, Input, Modal, Form, Select, message, Tag, Tabs, Card } from "antd";
+import { PlusOutlined, DeleteOutlined, ImportOutlined, EditOutlined, CopyOutlined, EyeOutlined, ReloadOutlined } from "@ant-design/icons";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { RichTextEditor, HtmlText } from "../../components/RichTextEditor";
 
@@ -38,10 +38,7 @@ export function TemplateList() {
   const [pvSeed, setPvSeed] = useState(0);
   const [editingSubject, setEditingSubject] = useState(false);
   const [subjectDraft, setSubjectDraft] = useState("");
-  const [aiOpen, setAiOpen] = useState(false);
-  const [aiLoading, setAiLoading] = useState(false);
   const [form] = Form.useForm();
-  const [aiForm] = Form.useForm();
   const qc = useQueryClient();
 
   const { data, isLoading } = useQuery({
@@ -50,12 +47,6 @@ export function TemplateList() {
       success: boolean; data?: Template[]; error?: string;
     }>,
   });
-
-  const { data: aiStatus } = useQuery({
-    queryKey: ["ai", "status"],
-    queryFn: () => window.api.invoke("ai:status") as Promise<{ success: boolean; data?: boolean }>,
-  });
-  const aiConfigured = aiStatus?.success ? !!aiStatus.data : false;
 
   const upsertMut = useMutation({
     mutationFn: (input: unknown) => window.api.invoke("templates:upsert", input),
@@ -114,7 +105,7 @@ export function TemplateList() {
     const newSubject = subjectDraft.trim();
     if (!newSubject) return;
     await window.api.invoke("system:updateConfig", { sentenceSubjects: { [`${pvType}.${pvLang}`]: newSubject } });
-    message.success("主题已保存");
+    message.success({ key: "template-theme-saved", content: "主题已保存", duration: 1.2 });
     setPvSeed(s => s + 1); // 触发重新预览（读已保存主题）
   };
 
@@ -168,10 +159,6 @@ export function TemplateList() {
                 <div className="flex justify-between">
                   <span className="text-sm text-gray-600">{templates.length} 个模板</span>
                   <div className="flex gap-2">
-                    <Button icon={<ThunderboltOutlined />}
-                      onClick={() => { aiForm.resetFields(); setAiOpen(true); }}
-                      disabled={!aiConfigured}
-                    >AI 生成</Button>
                     <Button type="primary" icon={<PlusOutlined />}
                       onClick={() => { form.resetFields(); setEditingId(null); setAddOpen(true); }}>新增模板</Button>
                   </div>
@@ -288,7 +275,7 @@ export function TemplateList() {
             const result = await upsertMut.mutateAsync(payload);
             if (result?.success) {
               setAddOpen(false); form.resetFields(); setEditingId(null);
-              message.success("已保存");
+              message.success({ key: "template-saved", content: "已保存", duration: 1.2 });
             } else {
               message.error(result?.error || "保存失败");
             }
@@ -353,58 +340,6 @@ export function TemplateList() {
         )}
       </Modal>
 
-      {/* AI 生成模板 */}
-      <Modal title="AI 生成开发信" open={aiOpen} width={440}
-        onCancel={() => setAiOpen(false)}
-        okText="生成" confirmLoading={aiLoading}
-        onOk={async () => {
-          const v = await aiForm.validateFields();
-          setAiLoading(true);
-          try {
-            const r = await window.api.invoke("ai:generateDraft", {
-              companyName: v.companyName, contactName: v.contactName, language: v.language,
-            }) as { success: boolean; data?: string; error?: string };
-            if (!r?.success) { message.error(r?.error || "生成失败"); return; }
-            // 解析 "SUBJECT: xxx\n\n正文" 格式
-            // 注：与主进程 agent/parser.ts 的 parseDraft 同源；跨 bundle 不共享，改动需同步
-            const text = r.data || "";
-            const m = text.match(/^SUBJECT:\s*([^\n]+)\s*\n+([\s\S]*)$/i);
-            const subject = m ? m[1]!.trim() : "关于您的货运需求";
-            const body = m ? m[2]!.trim() : text;
-            // 填入新增模板表单
-            form.setFieldsValue({
-              name: `AI ${v.companyName}`, language: v.language,
-              subject, body,
-            });
-            setAiOpen(false);
-            setAddOpen(true);
-            message.success("已生成，请确认内容后保存");
-          } catch {
-            message.error("生成失败");
-          } finally { setAiLoading(false); }
-        }}
-      >
-        {!aiConfigured && (
-          <div className="text-xs text-amber-600 bg-amber-50 rounded p-2 mb-3">
-            DeepSeek API Key 未配置。请在项目 .env 中设置 DEEPSEEK_API_KEY 后重启。
-          </div>
-        )}
-        <Form form={aiForm} layout="vertical" size="small">
-          <Form.Item name="companyName" label="公司名" rules={[{ required: true }]}>
-            <Input placeholder="目标客户公司名（有背调会自动带上）" />
-          </Form.Item>
-          <Form.Item name="contactName" label="联系人名" rules={[{ required: true }]}>
-            <Input placeholder="如 Juan" />
-          </Form.Item>
-          <Form.Item name="language" label="语言" rules={[{ required: true }]} initialValue="EN">
-            <Radio.Group>
-              <Radio.Button value="EN">English</Radio.Button>
-              <Radio.Button value="ES">Español</Radio.Button>
-              <Radio.Button value="PT">Português</Radio.Button>
-            </Radio.Group>
-          </Form.Item>
-        </Form>
-      </Modal>
     </div>
   );
 }

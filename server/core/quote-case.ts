@@ -34,6 +34,14 @@ export interface QuoteCandidate {
   validTo: string | null;
   sourceUpdatedAt: string | null;
   evidence: unknown[];
+  sourceGroup?: string | null;
+  sender?: string | null;
+  msgTime?: string | null;
+  note?: string | null;
+  status?: string | null;
+  messageText?: string | null;
+  imageName?: string | null;
+  sourceKind?: string | null;
 }
 
 export interface QuoteDraft {

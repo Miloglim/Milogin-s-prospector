@@ -1,5 +1,9 @@
 import type { AssistantReminderFacts, AssistantReminderKind } from '../../shared/assistant';
 
+export function shouldShowDesktopNotification(hasFocusedWindow: boolean): boolean {
+  return !hasFocusedWindow;
+}
+
 export interface AssistantCandidate {
   id: string;
   signature: string;

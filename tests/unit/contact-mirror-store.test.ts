@@ -70,7 +70,8 @@ describe('account scoped structured contact mirror', () => {
     const row={...contact(),assignmentStatus:null,canEdit:true};store.replaceContacts(sales,[row]);
     const input={contactId:7,customerId:'customer-a',expectedVersion:3,idempotencyKey:'local',fields:{firstName:'keep my input'}};
     store.putCommand(sales,{id:'contact-command:local',action:'update',input,status:'pending',createdAt:'2026-10-16T00:00:00Z'});
-    store.replaceContacts(viewer,[]);store.replaceContacts(sales,[row]);expect(store.commandRows(sales)[0]).toMatchObject({status:'failed',input});
+    store.replaceContacts(viewer,[]);expect(store.commandRows(viewer)[0]).toMatchObject({status:'failed',input});
+    store.replaceContacts(sales,[row]);expect(store.commandRows(sales)).toEqual([]);
   });
   it('retires unsent commands on complete removal, retaining payload across regrant',()=>{
     const store=new SqliteContactMirrorStore(open);const row={...contact(),assignmentStatus:null,canEdit:true};store.replaceContacts(alice,[row]);

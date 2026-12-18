@@ -11,6 +11,8 @@ export default defineConfig({
     // produced widespread 5s timeouts that disappeared at four workers.
     minWorkers: 1,
     maxWorkers: 4,
-    exclude: ["**/node_modules/**", "**/dist/**", "**/.trash/**", "**/.work/**", "**/checkpoints/**", "**/*.bak", "**/scripts/check.test.mjs", "**/*.node.test.mjs"],
+    // docs/auto-qa/cases/<日期>/files 是每日用例的只读快照；归档里的相对导入按归档路径解析必然失败，
+    // 不能当测试源码再跑一遍。
+    exclude: ["**/node_modules/**", "**/dist/**", "**/.trash/**", "**/.work/**", "**/checkpoints/**", "**/docs/auto-qa/cases/**", "**/*.bak", "**/scripts/check.test.mjs", "**/*.node.test.mjs"],
   },
 });

@@ -13,6 +13,6 @@ describe('send center template tab', () => {
     expect(sendCenter).toContain('{ key: "templates", label: "素材库", children: <TemplateList /> }');
     expect(sidebar).not.toContain('label: "素材库"');
     expect(router).toContain("path: \"/templates\"");
-    expect(router).toContain("throw redirect({ to: '/campaigns', search: { tab: 'templates' } })");
+    expect(router).toContain("throw redirect({ to: CONTACT_AUTODEV_EDITION ? '/campaigns' : '/assistant', search: { tab: 'templates' } })");
   });
 });

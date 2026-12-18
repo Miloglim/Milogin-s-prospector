@@ -8,14 +8,14 @@ const KIND_META: Record<ReminderKind, { label: string; action: string; icon: typ
   mail: { label: '客户回复', action: '去回复', icon: MailOutlined, iconClass: 'text-teal-600' },
   quote: { label: '报价确认', action: '去回复', icon: FileDoneOutlined, iconClass: 'text-amber-600' },
   task: { label: '到期待办', action: '查看待办', icon: CheckSquareOutlined, iconClass: 'text-sky-600' },
-  followup: { label: '停滞跟进', action: '查看客户', icon: ClockCircleOutlined, iconClass: 'text-slate-500' },
+  followup: { label: '发信建议', action: '配置发信', icon: ClockCircleOutlined, iconClass: 'text-slate-500' },
 };
 
 export function reminderKind(item: AssistantReminder): ReminderKind {
   if (item.kind) return item.kind;
   if (item.target.startsWith('inbox:')) return 'mail';
   if (item.target === 'team_review') return 'quote';
-  if (item.title.startsWith('跟进停了')) return 'followup';
+  if (item.title.startsWith('跟进停了') || item.title.startsWith('开发任务')) return 'followup';
   return 'task';
 }
 

@@ -74,7 +74,7 @@ describe('inbox full-screen layout', () => {
   });
 
   it('uses the full available height while keeping each pane internally scrollable', () => {
-    expect(inbox).toContain('inbox-workspace prospector-inbox-page flex h-full');
+    expect(inbox).toContain('inbox-workspace inbox-fluent prospector-inbox-page flex h-full');
     expect(inbox).not.toContain('calc(100vh - 130px)');
     expect(css).toMatch(/\.inbox-workspace\s*\{[^}]*width:\s*100%;[^}]*height:\s*100%;[^}]*min-height:\s*0;/s);
   });
@@ -91,20 +91,28 @@ describe('inbox full-screen layout', () => {
 
   it('keeps the right detail rows compact without shrinking content width', () => {
     expect(css).toMatch(/\.inbox-detail-header\s*\{[^}]*padding:\s*12px 16px 8px;/s);
+    expect(css).toMatch(/\.inbox-detail-header\s*\{[^}]*max-height:\s*min\(42vh,\s*420px\);[^}]*overflow-y:\s*auto;/s);
     expect(css).toMatch(/\.inbox-detail-sender-row\s*\{[^}]*min-height:\s*32px;[^}]*margin-top:\s*6px;[^}]*padding-top:\s*6px;/s);
     expect(css).toMatch(/\.inbox-detail-row\s*\{[^}]*min-height:\s*28px;[^}]*padding:\s*4px 10px 4px 0;/s);
     expect(css).toMatch(/\.inbox-detail-value\s*\{[^}]*line-height:\s*17px;/s);
+    expect(inbox).toContain('className="inbox-detail-reply is-primary"');
+    expect(css).toMatch(/\.inbox-detail-reply\.is-primary\s*\{[^}]*margin-left:\s*auto;[^}]*background:\s*var\(--workspace-action\);/s);
   });
 
-  it('places conversation switching and contact matching in a two-level right sidebar', () => {
+  it('places right-side mail functions in page tabs', () => {
     expect(inbox).toContain('className="inbox-reader-main');
     expect(inbox).toContain('className={`inbox-detail-context-sidebar${');
-    expect(inbox).toContain('<strong>切换会话</strong>');
+    expect(inbox).toContain('className="inbox-context-tabs" role="tablist" aria-label="邮件功能页"');
+    expect(inbox).toContain("activeContextTab === 'thread'");
+    expect(inbox).toContain("activeContextTab === 'quote'");
+    expect(inbox).toContain("activeContextTab === 'contact'");
+    expect(inbox).toContain("activeContextTab === 'analysis'");
     expect(css).toMatch(/\.inbox-detail-context-sidebar\s*\{[^}]*width:\s*clamp\(280px, 20%, 340px\);[^}]*flex:\s*0 0 clamp\(280px, 20%, 340px\);/s);
     expect(css).toMatch(/\.inbox-detail-context-sidebar\.is-collapsed\s*\{[^}]*width:\s*34px;[^}]*flex:\s*0 0 34px;/s);
     expect(inbox).toContain('aria-label={contextSidebarOpen ? \'收起邮件上下文\' : \'展开邮件上下文\'}');
-    expect(inbox).toContain("' has-thread-stack'");
-    expect(css).toMatch(/\.inbox-detail-context-sidebar\.has-thread-stack \.inbox-thread-stack\s*\{[^}]*max-height:\s*45%;/s);
+    expect(css).toMatch(/\.inbox-context-tabs\s*\{[^}]*display:\s*flex;[^}]*border-bottom:/s);
+    expect(css).toMatch(/\.inbox-context-tabs button\.is-active\s*\{[^}]*border-bottom-color:\s*#0f766e;/s);
+    expect(css).toMatch(/\.inbox-context-tab-panel\s*\{[^}]*flex:\s*1 1 auto;[^}]*overflow:\s*auto;/s);
     expect(css).toMatch(/\.inbox-analysis-dock\s*\{[^}]*overflow:\s*auto;/s);
     expect(inbox).toContain('className="inbox-analysis-dock"');
     expect(inbox).toMatch(/inbox-analysis-dock[\s\S]{0,240}<MailAnalysisPanel/);

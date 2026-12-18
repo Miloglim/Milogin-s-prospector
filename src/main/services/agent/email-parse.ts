@@ -23,11 +23,14 @@ export interface EmailInquiry {
 export function normContainer(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const s = raw.toUpperCase().replace(/['’\s]/g, "");
-  const m = s.match(/(20|40|45)(GP|HQ|HC|NOR|OT|RF|FR)?/);
+  const special = [...new Set([...s.matchAll(/\b(FR|OT|RF)\b/g)].map(match => match[1]!))];
+  if (special.length) return special.sort().join("+");
+  const m = s.match(/(20|40|45)(GP|HQ|HC|NOR|OT|RF|FR|DC|DV)?/);
   if (!m) return null;
   const size = m[1];
   let type = m[2] ?? "";
   if (type === "HC") type = "HQ";           // HC 与 HQ 同义，统一到 HQ
+  if (type === "DC" || type === "DV") type = "GP"; // Dry container 按标准干柜查询
   if (type === "NOR") return `${size}NOR`;
   if (!type) return size === "20" ? "20GP" : `${size}HQ`;   // 光写 40 默认高柜
   return `${size}${type}`;
@@ -43,6 +46,12 @@ const pickNum = (re: RegExp, text: string): number | null => {
   if (v == null) return null;
   const n = Number(v.replace(/[,，\s]/g, ""));
   return Number.isFinite(n) ? n : null;
+};
+const weightKgFromText = (text: string): number | null => {
+  const kg = pickNum(/([\d,.]+)\s*(?:KGS?|千克|公斤)/i, text);
+  if (kg != null) return kg;
+  const tonnes = pickNum(/([\d,.]+)\s*(?:TONS?|TONNES?|MT|吨)/i, text);
+  return tonnes == null ? null : Math.round(tonnes * 1000);
 };
 /** LOCODE 前两位必须是 ISO 国家码，否则「Porto de Ningbo」里的 PORTO 会被当成港口代码
  *  （实测：葡语 Porto=港，正好五字母）。第二个坑是国名本身也是五字母且前两位撞国家码
@@ -78,21 +87,33 @@ const pickLocode = (segment: string | null): string | null => {
 
 export function parseEmailInquiry(bodyText: string): EmailInquiry {
   const t = (bodyText || "").replace(/\r/g, "");
+  const subjectLine = t.split("\n", 1)[0] || "";
+  const subjectRoute = /\bFROM\s+(?:FOB\s+)?([A-Z][A-Z .'-]{1,40}?)\s+TO\s+([A-Z][A-Z .'-]{1,40}?)(?=\s+-\s*|\s*$)/i.exec(subjectLine);
+  // 正文常写成 “from Shanghai to Singapore, FOB ...”，航线只在正文、不在主题。
+  // 只认首字母大写的两个地名，避免把 “from door to port” 这类条款说明当成港口。
+  const proseRoute = /\b[Ff][Rr][Oo][Mm]\s+([A-Z][A-Za-z .'-]{1,40}?)\s+[Tt][Oo]\s+([A-Z][A-Za-z .'-]{1,40}?)(?=\s*(?:[,.;)]|\b(?:FOB|CIF|CFR|EXW|DDP|DAP|FCA)\b|\n|$))/.exec(t);
+  const routePol = subjectRoute?.[1]?.trim() ?? proseRoute?.[1]?.trim() ?? null;
+  const routePod = subjectRoute?.[2]?.trim() ?? proseRoute?.[2]?.trim() ?? null;
   const containerRaw =
     pick(/柜型[:：]\s*([^\n（(]+)/, t) ??
-    pick(/container\s*(?:type)?[:：]\s*([^\n（(]+)/i, t) ??
-    pick(/(\d+\s*[×xX*]\s*\d{2}\s*['’]?\s*(?:GP|HQ|HC|NOR|OT|RF))/i, t) ??
-    pick(/\b((?:20|40|45)\s*['’]?\s*(?:GP|HQ|HC|NOR|OT|RF))\b/i, t);
+    pick(/(?:container|cntr)\s*(?:type)?\s*[:：]\s*([^\n（(]+)/i, t) ??
+    pick(/(?:equipment\s+required|container\s+requirement)[ \t]*[:：][ \t]*([^\n]+)/i, t) ??
+    pick(/(\d+\s*[×xX*]\s*\d{2}\s*['’]?\s*(?:GP|HQ|HC|NOR|OT|RF|FR|DC|DV))/i, t) ??
+    pick(/\b((?:20|40|45)\s*['’]?\s*(?:GP|HQ|HC|NOR|OT|RF|FR|DC|DV))\b/i, t);
   // 「标签: 值」与「标签独行、值在下一行」两种形态都要认——HTML 邮件转纯文本后普遍是后者
   // （实测 Three Logistics 询价信：Port of Discharge ⏎ Santos - BRSSZ (Santos, SP)）。
   // 只认冒号形态会 pod=null → 回信查不到价、报价只能「稍后补」。
   // 块形态要求标签独占一行，避免 "country of origin is…" 这类散文误抓。
   const polSeg = pick(/起运港[:：]\s*([^\n]+)/, t)
-    ?? pick(/(?:\bPOL\b|port\s+of\s+loading|origin)[:：]\s*([^\n]+)/i, t)
-    ?? pick(/(?:^|\n)[ \t]*(?:起运港|装货港|port\s+of\s+loading|pol|origin)[ \t]*\n+[ \t]*([^\n]+)/i, t);
+    ?? pick(/(?:\bPOL\b|port\s+of\s+loading|origin)\s*[:：]\s*([^\n]+)/i, t)
+    ?? pick(/(?:^|\n)[ \t]*(?:起运港|装货港|port\s+of\s+loading|pol|origin)[ \t]*\n+[ \t]*([^\n]+)/i, t)
+    ?? routePol
+    ?? null;
   const podSeg = pick(/目的港[:：]\s*([^\n]+)/, t)
-    ?? pick(/(?:\bPOD\b|destination|port\s+of\s+discharge|to)[:：]\s*([^\n]+)/i, t)
-    ?? pick(/(?:^|\n)[ \t]*(?:目的港|卸货港|port\s+of\s+discharge|pod|destination|discharge\s+port)[ \t]*\n+[ \t]*([^\n]+)/i, t);
+    ?? pick(/(?:\bPOD\b|destination|port\s+of\s+discharge)\s*[:：]\s*([^\n]+)/i, t)
+    ?? pick(/(?:^|\n)[ \t]*(?:目的港|卸货港|port\s+of\s+discharge|pod|destination|discharge\s+port)[ \t]*\n+[ \t]*([^\n]+)/i, t)
+    ?? routePod
+    ?? null;
   return {
     container: normContainer(containerRaw),
     containerRaw: containerRaw?.trim() ?? null,
@@ -101,12 +122,12 @@ export function parseEmailInquiry(bodyText: string): EmailInquiry {
     pod: podSeg ? podSeg.replace(/[（(].*$/, "").trim() : null,
     podCode: pickLocode(podSeg),
     incoterm: pick(/\b(FOB|CIF|CFR|EXW|DDP|DAP|FCA)\b/i, t)?.toUpperCase() ?? null,
-    cargo: pick(/货物[:：]\s*([^\n]+)/, t) ?? pick(/(?:cargo|goods|commodity)[:：]\s*([^\n]+)/i, t),
+    cargo: pick(/货物[:：]\s*([^\n]+)/, t) ?? pick(/(?:cargo|goods|commodity)\s*[:：]\s*([^\n]+)/i, t),
     cargoValueUsd: pickNum(/货值[:：]\s*(?:USD?|US\$|\$)?\s*([\d,，.]+)/i, t)
       ?? pickNum(/(?:cargo\s+value|value)[:：]\s*(?:USD?|US\$|\$)?\s*([\d,，.]+)/i, t),
     quoteRef: pick(/(QUOTE[-\s]?[0-9][0-9A-Z-]*)/i, t) ?? pick(/报价编号[:：]\s*([^\n]+)/, t),
     volumeCbm: pickNum(/([\d.]+)\s*CBM/i, t),
-    weightKg: pickNum(/([\d,.]+)\s*(?:KGS?|千克|公斤)/i, t),
+    weightKg: weightKgFromText(t),
   };
 }
 

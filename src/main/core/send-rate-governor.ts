@@ -1,13 +1,6 @@
-export const SEND_RATE_LIMITS = {
-  globalHourlyHard: 180,
-  globalHourlySoft: 150,
-  globalMinuteBurst: 10,
-  accountHourly: 40,
-  domainHourly: 20,
-  minimumAverageIntervalSeconds: 20,
-  jitterMinSeconds: 20,
-  jitterMaxSeconds: 40,
-} as const;
+import { SEND_RATE_LIMITS } from '../../shared/send-rate';
+
+export { SEND_RATE_LIMITS } from '../../shared/send-rate';
 
 export interface SendRateEvent {
   atMs: number;

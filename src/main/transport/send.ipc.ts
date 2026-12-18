@@ -7,6 +7,8 @@ import { failResult, okResult } from "../errors";
 import { Log } from "../logger";
 import { saveConfig } from "../config";
 import type { CenterContactRef } from '../../shared/online-crm';
+import type { ResumeSendQueueRequest } from '../../shared/send-queue';
+import { wakeAssistant } from '../services/assistant-bus';
 
 function createPushFn() {
   return (c: string, d: unknown) => { try { BrowserWindow.getAllWindows()[0]?.webContents.send(c, d); } catch (error) { Log.error("send.push", "发送状态通知失败", error instanceof Error ? error.stack : undefined); } };
@@ -19,17 +21,24 @@ export function registerSendIPC(networkAllowed: () => boolean = () => true) {
   SendService.setSaveConfigFn((c) => { try { saveConfig(c); } catch (error) { Log.error("send.config", "发送配置保存失败", error instanceof Error ? error.stack : undefined); } });
 
   ipcMain.handle(IPC.SEND.START, (_e, payload: { keys: string[]; templates?: SendService.SendTemplate[]; autoStart?: boolean; contactIds?: number[]; centerContactRefs?: CenterContactRef[] }) => {
-    const hasTargets = (payload?.keys && payload.keys.length > 0) || (payload?.contactIds && payload.contactIds.length > 0) || (payload?.centerContactRefs && payload.centerContactRefs.length > 0);
-    if (!hasTargets) return failResult("请选择发送对象");
+    // 渲染层偶尔会传错类型；字符串也带 length，必须先归一成数组再判空，否则脏入参会进发送服务。
+    const keys = Array.isArray(payload?.keys) ? payload.keys : [];
+    const contactIds = Array.isArray(payload?.contactIds) ? payload.contactIds : [];
+    const centerContactRefs = Array.isArray(payload?.centerContactRefs) ? payload.centerContactRefs : [];
+    if (!keys.length && !contactIds.length && !centerContactRefs.length) return failResult("请选择发送对象");
     // autoStart 缺省为 true 保持旧行为；前端传 false = 只入队，等队列页手动开始。contactIds 直选（新选人表格）优先于分桶 keys
-    return SendService.startSend(payload.keys || [], payload.templates, payload.autoStart !== false, payload.contactIds, payload.centerContactRefs);
+    return SendService.startSend(keys, payload.templates, payload.autoStart !== false, contactIds.length ? contactIds : undefined, centerContactRefs.length ? centerContactRefs : undefined);
   });
   ipcMain.handle(IPC.SEND.PAUSE, () => SendService.pauseSend());
   ipcMain.handle(IPC.SEND.RESUME, () => SendService.resumeSend());
   ipcMain.handle(IPC.SEND.CANCEL, () => SendService.cancelSend());
   ipcMain.handle(IPC.SEND.STATUS, () => SendService.getSendStatus());
   ipcMain.handle(IPC.SEND.GET_QUEUE, () => SendService.getQueueItems());
-  ipcMain.handle(IPC.SEND.RESUME_QUEUE, () => SendService.resumeQueue());
+  ipcMain.handle(IPC.SEND.RESUME_QUEUE, (_e, input?: string | ResumeSendQueueRequest) => {
+    if (input && typeof input !== "string" && (Array.isArray(input) || typeof input !== "object")) return failResult("发送队列参数无效");
+    if (typeof input === "object" && input?.campaignId !== undefined && typeof input.campaignId !== "string") return failResult("任务 id 无效");
+    return SendService.resumeQueue(input);
+  });
   ipcMain.handle(IPC.SEND.GET_INTERRUPTED_BATCH, () => SendService.getInterruptedBatchStatus());
   ipcMain.handle(IPC.SEND.RESUME_INTERRUPTED_BATCH, () => SendService.resumeInterruptedBatch());
   ipcMain.handle(IPC.SEND.GET_TIME_BUCKETS, () => SendService.getTimeBuckets());
@@ -77,20 +86,21 @@ export function registerSendIPC(networkAllowed: () => boolean = () => true) {
     if (!id?.trim()) return failResult("缺少任务 id");
     return CampaignService.getCampaignDetail(id.trim());
   });
-  ipcMain.handle(IPC.SEND.CAMPAIGN_CONTROL, (_e, input: { campaignId?: string; action?: string }) => {
+  ipcMain.handle(IPC.SEND.CAMPAIGN_CONTROL, async (_e, input: { campaignId?: string; action?: string }) => {
     const action = (input?.action ?? "").trim().toLowerCase();
     if (!["pause", "resume", "stop", "restart"].includes(action)) return failResult("action 仅支持 pause/resume/stop/restart");
     if (!input?.campaignId?.trim()) return failResult("缺少任务 id");
     // restart：done → 新周期（fixed 轮内容已清空时转回草稿待补，service 内有完整判定）
     if (action === "restart") {
       const r = CampaignService.restartCampaign(input.campaignId.trim());
-      if (r.success) void CampaignService.scanDueCampaigns();
+        if (r.success) await CampaignService.scanDueCampaigns();
       return r;
     }
     const status = action === "pause" ? "paused" : action === "resume" ? "running" : "stopped";
     const r = CampaignService.setCampaignStatus(input.campaignId.trim(), status);
     // 启动（草稿/暂停 → 运行）后立刻扫一轮到期触点：用户点了启动就该马上有动静，不等 10 分钟调度周期
-    if (r.success && action === "resume") void CampaignService.scanDueCampaigns();
+      if (r.success && action === "resume") await CampaignService.scanDueCampaigns();
+    if (r.success) wakeAssistant('send:campaignControl');
     return r;
   });
   // 任务创建向导（UI 入口）：预览 / 创建 / 草稿编辑。入参结构由 service 层校验，transport 只做存在性检查
@@ -105,17 +115,22 @@ export function registerSendIPC(networkAllowed: () => boolean = () => true) {
     const r = CampaignService.createCampaign({ ...input, createdBy: "ui" });
     // 创建即运行 → 立刻扫一轮到期触点，用户不用干等 10 分钟调度周期
     if (r.success && input.startNow !== false) void CampaignService.scanDueCampaigns();
+    if (r.success) wakeAssistant('send:campaignCreate');
     return r;
   });
   ipcMain.handle(IPC.SEND.CAMPAIGN_UPDATE_DRAFT, (_e, input: { campaignId?: string } & CampaignInput) => {
     if (!input?.campaignId?.trim()) return failResult("缺少任务 id");
     const { campaignId, ...rest } = input;
-    return CampaignService.updateCampaignDraft(campaignId!.trim(), { ...rest, createdBy: "ui" });
+    const result = CampaignService.updateCampaignDraft(campaignId!.trim(), { ...rest, createdBy: "ui" });
+    if (result.success) wakeAssistant('send:campaignUpdateDraft');
+    return result;
   });
   // 删除任务（触点账本一起删，发送历史保留）；running/paused 由 service 拒删
   ipcMain.handle(IPC.SEND.CAMPAIGN_DELETE, (_e, id: string) => {
     if (!id?.trim()) return failResult("缺少任务 id");
-    return CampaignService.deleteCampaign(id.trim());
+    const result = CampaignService.deleteCampaign(id.trim());
+    if (result.success) wakeAssistant('send:campaignDelete');
+    return result;
   });
 
   ipcMain.handle(IPC.SEND.TEST, async (_e, input: {

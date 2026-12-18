@@ -4,6 +4,7 @@ import type { QuoteFilters } from "../services/rate-sync.service";
 import { listQuotes } from "../adapters/navigator-quotes.adapter";
 import { navigatorStatus, loginNavigator, logoutNavigator, fetchNavigatorImage, fetchNavigatorOptions } from "../adapters/navigator-auth.adapter";
 import { clearNavigatorPartnerKey, ensureNavigatorPartnerKey, navigatorPartnerStatus, saveNavigatorPartnerKey } from "../adapters/navigator-partner.adapter";
+import { fetchNavigatorPartnerSourceImage } from "../adapters/navigator-partner.adapter";
 import { okResult, failResult } from "../errors";
 
 export function registerRatesIPC() {
@@ -35,7 +36,12 @@ export function registerRatesIPC() {
   ipcMain.handle(IPC.RATES.PARTNER_CLEAR, async () => { await clearNavigatorPartnerKey(); return { ok: true as const, data: { configured: false } }; });
   ipcMain.handle(IPC.RATES.NAVIGATOR_LOGIN, () => loginNavigator());
   ipcMain.handle(IPC.RATES.NAVIGATOR_LOGOUT, () => logoutNavigator());
-  ipcMain.handle(IPC.RATES.IMAGE, (_e, name: string) => fetchNavigatorImage(name));
+  ipcMain.handle(IPC.RATES.IMAGE, async (_e, name: string) => {
+    const oauth = await fetchNavigatorImage(name);
+    if (oauth.ok) return oauth;
+    const partner = await fetchNavigatorPartnerSourceImage(name);
+    return partner.ok ? partner : oauth;
+  });
   ipcMain.handle(IPC.RATES.OPTIONS, () => fetchNavigatorOptions());
 
   // 在系统浏览器打开台账工作台（board_server 自带 web 界面；地址跟随 RATES_REMOTE_URL，不硬编码）。

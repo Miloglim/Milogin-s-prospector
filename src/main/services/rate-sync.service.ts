@@ -600,6 +600,8 @@ export interface QuoteDto {
   imageUrl: string | null;
   /** 船期 ETD（源端文本，可能为空）：客户报价表的 ETD 列要用，追加在尾部不改展示列序 */
   etd: string | null;
+  /** Partner API 授权的来源原文摘录；只在来源详情展开时展示。 */
+  messageText?: string | null;
 }
 
 /** 条件查价（供 UI 与 agent 工具 quote_search 复用） */

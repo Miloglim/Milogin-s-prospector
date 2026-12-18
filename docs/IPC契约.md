@@ -1,16 +1,39 @@
 # IPC 契约
 
-## 2026-12-01 待处理删除
+## 2026-12-17 销售 Agent 任务卡
 
 | 通道 | 入参 | 返回 | 说明 |
 |---|---|---|---|
-| `assistant:delete` | `{ messageId?: number, signature: string }` | 最新的 `AssistantReminder[]` 队列 | 邮件项会同时把 `inbox_todo_states` 置为 `done`、删除 `inbox_message_labels` / `inbox_label_candidates`；非邮件项只写 `assistant_queue_dismissals`，30 天内不再出现 |
+| `ai:salesGuide` | `{ question:string, context?:object, currentTaskId?:string }` | `{ ok:true, data:{ summary:string, tasks:SalesTaskCard[] } }` 或 `{ ok:false, error:string }` | 主进程使用当前中心会话调用 `POST /api/ai/sales/guide`；renderer 不接触中心或 KB Token。 |
+
+中心路由使用当前用户 Bearer 会话，动态调用本人已发布的 `qyn-os-sales` Agent，并从 `assistant.final` 提取严格 JSON。任务卡只返回建议动作，不直接发信、写客户、改商机或创建中心任务；`open_mail` / `open_customer` 仅用于导航。结果限制问题、上下文、证据、报价和动作数量，拒绝秘密字段、非法动作、越界置信度与伪造身份字段。
+
+本通道已在开发端预加载白名单和任务页实际加载。2026-12-17 已重建并重启本机 `55847` 开发中心，`/api/ai/sales/guide` 已在线可达；实测调用已通过中心路由进入 KB，但当前绑定返回 `YQN OS 登录已失效：会话已被顶号或已登出`，需重新连接 YQN OS 后才能完成真实 Agent 任务卡验收。22124 尚未部署本路由。
+
+## 2026-12-16 发信任务按卡片启动
+
+`send:resumeQueue` 接受可选的 `ResumeSendQueueRequest`：`{ campaignId?: string, batchId?: string }`，仍兼容旧的字符串 `batchId`。传入 `campaignId` 时只恢复该任务在当前 `live/test` 账本中的待发组；未传时保留原有按整个账本恢复的兼容行为。任务卡“开始发送”调用时同时把对应 campaign 置为运行，并只提交该任务的 campaignId。
+
+## 2026-12-15 Navigator Partner Key 中心代领
+
+| 通道 | 入参 | 返回 | 说明 |
+|---|---|---|---|
+| `POST /api/navigator/partner-key` | 当前中心 `Authorization: Bearer <center access token>` | `{ ok:true, data:{ secret:'nav_sec_…' } }` | 中心先校验当前用户的 Navigator 产品准入，再通过 `PROSPECTOR_NAVIGATOR_URL` 内网调用 Navigator `/api/prospector/partner-key`。密钥只返回当前已认证桌面请求，不写日志、不缓存到中心。 |
+
+Prospector 主进程随后把密文写入 Electron `safeStorage`，查价只调用 Navigator `/api/partner/v1/rates`。Partner API 失败不会回退个人 Navigator OAuth，也不会把失败解释成 0 条运价。桌面端可显式使用受保护的 `NAVIGATOR_API_TOKEN` 或 `NAVIGATOR_TOKEN_FILE` 完成本机只读验收。
+
+## 2026-12-15 助手统一完成与删除
+
+| 通道 | 入参 | 返回 | 说明 |
+|---|---|---|---|
+| `assistant:complete` | `{ followupId: string }` 或 `{ messageId: number }` | 最新的 `AssistantReminder[]` 队列 | 本地询价跟进把同一 `inbox_quote_followups` 行置为 `done`；普通邮件项把 `inbox_todo_states` 置为 `done`。渲染端随后按需完成关联的中心任务 |
+| `assistant:delete` | `{ messageId?: number, followupId?: string, signature: string }` | 最新的 `AssistantReminder[]` 队列 | 带 `followupId` 时只把该本地跟进置为 `done`，不关闭原邮件；纯邮件项把 `inbox_todo_states` 置为 `done` 并删除标签；所有删除项写 `assistant_queue_dismissals`，30 天内不再出现 |
 
 删除后的队列直接返回，渲染端无需二次拉取；同时失效 `inbox` 和 `inbox-analysis` 缓存，收件箱标签随刷新消失。
 
 ## 2026-11-27 线索网站导航内嵌浏览器
 
-新增 `IPC.WEBSITE_BROWSER` 域，共 11 个 invoke 通道。所有通道统一返回 `{ ok: true, data }` 或 `{ ok: false, error: { code, message } }`，不使用旧 `Result` 的 `success` 字段；除 `readContacts` 的固定联系人抽取外，该域不连接中心 HTTP、不读写 CRM。
+新增 `IPC.WEBSITE_BROWSER` 域，共 14 个 invoke 通道。所有通道统一返回 `{ ok: true, data }` 或 `{ ok: false, error: { code, message } }`，不使用旧 `Result` 的 `success` 字段；除 `readContacts` 的固定联系人抽取外，该域不连接中心 HTTP、不读写 CRM。
 
 | 通道 | 入参 | 输出 | 说明 |
 |---|---|---|---|
@@ -25,10 +48,15 @@
 | `websiteBrowser:readContacts` | `{ siteId }` | `CapturedContactList` | 主进程在当前激活标签执行写死的抽取脚本；只接受 `CAPTURE_SITE_IDS` 内站点，renderer 不能传脚本。错误码 `NOT_SUPPORTED` / `VIEW_NOT_READY` / `CAPTURE_FAILED` |
 | `websiteBrowser:startContactWatch` | `{ siteId }` | `data=undefined` | 仅对当前激活标签且 `siteId` 在 `CAPTURE_SITE_IDS` 内生效；每 6 秒读取页面内容签名，换公司后自动重新抽取。切标签停旧启新，同一时刻只保留一个监听 |
 | `websiteBrowser:stopContactWatch` | `{ siteId }` | `data=undefined` | 停止当前监听；视图销毁、切标签、身份变化和 dispose 也会主动停止 |
+| `websiteBrowser:loginStatus` | `{ siteId }` | `WebsiteLoginCredentialStatus` | 只返回是否已保存、站点主机、账号和更新时间，绝不返回密码；只对 `LOGIN_AUTOFILL_SITE_IDS` 生效 |
+| `websiteBrowser:saveLogin` | `{ siteId }` | `WebsiteLoginCredentialStatus` | 主进程在当前激活标签执行固定的登录表单读取脚本，密码只在主进程内转存，不经过 renderer；要求当前主机属于目录站点。未填账号密码返回 `LOGIN_NOT_FOUND`，安全存储不可用返回 `SECURE_STORAGE_UNAVAILABLE` |
+| `websiteBrowser:clearLogin` | `{ siteId }` | `WebsiteLoginCredentialStatus` | 删除该中心账号下该站点的本机登录信息；不影响网页 Cookie 会话 |
 
 主进程推送事件 `websiteBrowser:state`，载荷为完整 `WebsiteBrowserState`，不额外套 `{ ok }`。状态包含 `tabs: WebsiteTab[]`（顺序即界面顺序）、`activeTabId`、`maxTabs`，以及当前激活标签的 `siteId`、`loading/ready/failed`、`title`、仅 origin + pathname 的 `displayUrl`、前进/后退可用性、单调递增的 `revision` 和可选的 `blockedHost/message`。不新增事件通道。
 
 主进程还推送 `websiteBrowser:contacts`，载荷为 `{ siteId, capture: CapturedContactList }`。只在页面内容签名变化且探测到邮箱时推送；签名相同、探测为 0 条或上一轮读取未完成时不推。事件必须登记在 `src/main/events.ts` 的 `EVENTS` 白名单。
+
+登录信息保存在 `<userData>/website-login-<identityKey sha256>.enc`，整份 JSON 由 Electron `safeStorage`（Windows 为 DPAPI）加密，按中心身份分文件、按站点分条目。登录页（`did-stop-loading`、单页路由变化）加载后如存在凭据且当前主机属于该站点，主进程执行固定填充脚本；只填空白账号/密码框，不覆盖用户已输入内容、不自动提交。`safeStorage` 不可用或为 `basic_text` 后端时拒绝保存和读取，不落明文。
 
 错误码包括 `UNAUTHORIZED`、`INVALID_INPUT`、`NOT_AVAILABLE`、`INTERNAL`、`INVALID_URL`、`UNSAFE_URL`、`UNKNOWN_SITE`、`BLOCKED`、`NOT_OPEN`、`NAVIGATION_FAILED`、`OPEN_EXTERNAL_FAILED`、`NOT_SUPPORTED`、`VIEW_NOT_READY`、`CAPTURE_FAILED`、`TAB_LIMIT`（文案“最多同时打开 5 个标签页”）。通道必须登记在 `src/main/contract.ts`，事件必须登记在 `src/main/events.ts` 的 `EVENTS` 白名单；`desktop-local.ipc.ts` 必须排除 `WEBSITE_BROWSER`，避免锁定资料阶段用失败处理器覆盖真实通道。
 
@@ -57,11 +85,12 @@
 ## 2026-11-18 助理提醒整理（本地 IPC）
 
 - `assistant:snapshot`：返回当前提醒、整理设置、上次完整整理时间、AI 是否可用和是否到期；不触发模型调用。
-- `assistant:queue`：返回任务工作台的全量源队列，不调用模型、不受“最多 4 条”限制；顺序为报价、需回复邮件、收件箱待办、中心到期待办、停滞跟进，每项带 `kind/facts`。收件箱待办与左侧「待办」使用同一准入规则，`my_role=cc`、同域内部邮件和已处理项不计入。
+- `assistant:queue`：返回任务工作台的全量源队列，不调用模型、不受“最多 4 条”限制；顺序为报价、到期的本地询价跟进、需回复邮件、收件箱待办、中心到期待办、停滞跟进，每项带 `kind/facts`。同一封邮件只保留一条队列行（按 `messageId` 去重，越接近具体后续动作越优先）；收件箱待办与左侧「待办」使用同一准入规则，`my_role=cc`、同域内部邮件和已处理项不计入，`priority`、置信度和 `requiresAction` 不参与准入。
 - `assistant:run`：参数 `force?: boolean`。未到期且非强制时不调用模型；到期后汇总本地待回复邮件、今天到期待办、待确认报价和停滞线索，最多选 3 条。模型不可用或返回不可解析时退回规则排序，不影响提醒展示。
 - `assistant:dismiss`：按 `reminderId` 忽略一条提醒，72 小时内同一签名不再重新出现。
-- `assistant:settingsUpdate`：更新启用开关、模型整理间隔（5–1440 分钟，界面提供 30/60/120/240）和四类提醒来源。
+- `assistant:settingsUpdate`：更新启用开关、模型整理间隔（5–1440 分钟，界面提供 30/60/120/240）、四类提醒来源和系统通知开关。
 - 主进程推送 `assistant:updated` 全量快照；除运行、忽略和设置变化外，收件、邮件分析、待办及中心任务/报价/Case 写入也会经 `assistant-bus` 去抖后触发刷新。通道必须同时存在于 `src/main/events.ts` 白名单，否则渲染端订阅会被拒绝。
+- 新增主进程推送 `assistant:openTarget`：点击系统通知后把目标字符串交给渲染端，复用现有 `inbox:<id>` / `customers:<customerId>:<contactId>` 深链。系统通知发送前按 `assistant_notification_delivery` 去重，一批新增事项只显示最优先一条并注明其余数量。
 - 来源事件刷新先使用规则候选，模型只按设置的间隔或手动强制运行参与改写；渲染端 60 秒 snapshot 仅作漏事件和离线恢复兜底。
 
 ## 2026-11-16 团队负责人字段与顺序
@@ -191,6 +220,16 @@
 |---|---|---|
 | `inbox:todoState` | `InboxTodoStateRequest`：`messageId`、`state=open/done`、`idempotencyKey` | `InboxTodoStateResult`：`messageId`、`state`、`changed` |
 | `inbox:todoStateBatch` | `InboxTodoBatchRequest`：`messageIds`、`state=open/done`、`idempotencyKey` | `InboxTodoBatchResult`：`messageIds`、`updated`、`state` |
+| `inbox:taskRef` | `messageId: number` | `{ customerId, contactId, messageKey, messageKeys?, threadKey, title }` | 解析该本地邮件对应的中心联系人、全部关联 message key 和跟进任务标题；首页完成/删除邮件待办时用它在主进程之外关闭中心任务。未匹配中心联系人返回失败，不伪造任务 |
+
+## 2026-12-04 线索编排
+
+| 通道 | 入参 | 返回 | 说明 |
+|---|---|---|---|
+| `leadPlan:get` | 无 | `LeadPlan` | 只读当前中心身份可开发的联系人镜像，按客户已回复、任务逾期、从未触达、跟进停滞、阶段推进五组返回；不读取公海或候选库。每项含中心 contact/customer 引用，供页面创建任务或进发送中心 |
+| `leadPlan:draft` | `{ refs: {contactId,customerId}[] }` | `LeadPlanDraft`：`subject/body/language/sampleCount` | 对当前授权联系人生成一封可复用首次开发信模板，保留 `{{company}}/{{firstName}}/{{country}}`；只生成文本，不发送。refs 最多 50，联系人必须仍在当前授权镜像内 |
+
+`leadPlan:get` 内部读取中心 `GET /api/crm/tasks/open-customers` 获取当前账号全部开放任务客户集合，用于排除已安排线索；旧中心无此路由时回退最多 500 条任务分页。
 | `inbox:conversationStateBatch` | `InboxConversationStateBatchRequest`：`messageIds`、`state=todo/needs_reply/waiting_other/important/null`、`idempotencyKey` | `InboxConversationStateBatchResult`：`messageIds`、`updated`、`state` |
 | `inbox:messageLabelsBatch` | `InboxMessagesLabelsBatchRequest`：`messageIds`、`labelIds`、`idempotencyKey` | `{ messageIds, updated, labelIds }` |
 | `inbox:pinMessageBatch` | `InboxMessagesPinBatchRequest`：`messageIds`、`pinned`、`idempotencyKey` | `{ messageIds, updated, pinned }` |
@@ -461,14 +500,14 @@ OnlineLogin新增可选autoLogin，与remember分离：自动登录必须remembe
 
 BOOTSTRAP/LIST/DETAIL 离线可读授权缓存；CREATE_CUSTOMER/UPDATE_CUSTOMER/FOLLOWUP/IMPORT 的成功表示本地事务已保存，中心完成情况读取 SYNC_STATUS，不能当作中心已提交。PREVIEW 离线也可本地解析文件。操作体类型保持既有中心契约；本地临时客户 ID 为 UUID、联系人 ID 为安全整数，上传依赖映射到中心 ID。
 
-WORKBOOK_PREVIEW/WORKBOOK_IMPORT 为停用兼容通道，统一返回 UNAVAILABLE/请使用单表导入，不产生文件选择或写入。服务端历史工作簿路由未删除。
+WORKBOOK_PREVIEW/WORKBOOK_IMPORT 桌面通道和 `WorkbookImportPanel` 已于 2026-12-15 删除；当前桌面只使用 PREVIEW/IMPORT 单表入口。服务端历史工作簿路由未删除，供旧中心 API 兼容。
 
-## 2026-10-12 B1分表导入（当前在线通道22个）
+## 2026-10-12 B1分表导入（历史，桌面入口已删除）
 
 | 通道 | 输入 → 输出 | 消费链 |
 |---|---|---|
-| online:workbook-preview | 无参数 → Result<ImportPreview>；可选sheets含每表headers/rows/rowNumbers/error? | WorkbookImportPanel → IPC/service → 授权文件适配器 |
-| online:workbook-import | WorkbookImportRequest {source,sourceDetail,kind:personal/operations,idempotencyKey,rows} → Result<WorkbookImportReceipt> | 面板 → IPC/service → POST /api/crm/workbook-imports → center service/PG |
+| online:workbook-preview | 已删除桌面通道；服务端历史数据格式保留 | 不再有桌面调用方 |
+| online:workbook-import | 已删除桌面通道；旧中心 `POST /api/crm/workbook-imports` 保留兼容 | 不再有桌面调用方 |
 
 唯一类型在server/core/customer-import.ts，经shared导出。原PREVIEW/IMPORT保持平面格式；未知响应原键重试，已知参数拒绝可修正。来源引用非授权ID；≤200行/1MiB。主档可选businessType/developmentRestriction/sourceCreatedAt；CustomerCreate/Update允许contacts=[]，无邮箱联系人email=''，中心存NULL并兼容字符串投影。基础ContactDraft邮箱仍必填。22个在线常量/处理器/preload白名单对等；无新配置键。见[交付](crm-business-fusion-b1-delivery-20261012.md)。
 
@@ -778,6 +817,7 @@ HTTP复用POST /api/crm/contact-mail-events：ContactMailEventInput新增可选a
 - `dictionaries.dataSources` 的每项增加可选 `ie: 'I' | 'E'`；查询页只把 `ie='I'` 的进口数据源放进下拉，缺少该字段时回退到全部数据源以兼容旧缓存。
 - `buyerStats` 的「找海外代理（中国出口）」预设固定 `role=buyer`、`logistics=only-log`、`origCountry=CN`，目的国必选；`only-log` 在客户端映射为 `buyer_is_log=true`。对应候选 `segment='overseas-agent'`，不再显示为普通买家。
 - `online:candidate-add` 入参增加可选 `segment`（`overseas-agent|buyer|supplier|company`）；中心写入 `crm_lead_candidates.segment` 并由 `online:candidate-list` 原样返回。旧调用不传时按 `role` 回退为 `buyer/supplier`。
+- `online:candidate-add` 最多接受 100 个邮箱和 50 个电话；外贸公社企业信息可能返回 40 个以上公开邮箱，客户端提交完整列表，不能因为旧上限把候选保存判成无效。
 
 ### 2026-12-02 中心查询缓存与批量联系人
 
@@ -790,5 +830,6 @@ HTTP复用POST /api/crm/contact-mail-events：ContactMailEventInput新增可选a
 
 - 新增中心表 `crm_lead_source_pool`：每条外贸公社公司一行，保存公司名、国家、类型、邮箱、电话、地址、票数、最近贸易日期、出现次数和首次/最近出现时间。`buyerStats`、`companyInfo`、`companyBatch`、`companyRecords` 的结果都会回写公海。
 - 新增 `online:lead-pool-list` 对应 `GET /api/crm/lead-source-pool`，支持 `search`、`country`、`segment`、`hasEmail`、`status`（`all/duplicates/in-crm/in-candidates/unique`）、`limit`、`offset`。返回 `{items,total,stats}`，每行带 `duplicateCount/inCrm/inCandidates`。
+- 2026-12-04 公海新增来源：`online:lead-pool-list` 增加 `source`（`tradesparq/fiata/directory`，空为全部），每行新增 `source`、`website`、`persons[{name,title}]`。名录行 `role='buyer'`、`segment='company'`，`comId` 为 `md5(source|country|name_key)` 32 位十六进制，可直接走既有 `online:candidate-add`。名录行的 `tradeSummary.source` 取行内 `source`，不写死 `tradesparq`。
 - 去重口径：公司 ID 全局唯一；同 `name_key + country_key` 的其他公司计为重复；CRM 同公司名或任一邮箱命中标为 `inCrm`；候选库同 `comId`、同公司名或邮箱重叠标为 `inCandidates`。界面标签写“客户库同名”，不把同名误写成已成交或已归属。
 - `companyBatch` 返回增加 `statuses`，查询结果行可以直接显示“客户库同名 / 候选库 / 重复 N”。公海页面可多选加入候选库，复用 `online:candidate-add`，不新增写接口。

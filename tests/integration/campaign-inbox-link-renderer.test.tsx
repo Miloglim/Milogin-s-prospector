@@ -17,12 +17,12 @@ describe('campaign inbox result links', () => {
       invoke: vi.fn(async (channel: string) => channel === 'send:campaigns' ? { success: true, data: [{
         id: 'campaign-1', name: 'Brazil outreach', status: 'running', autoSend: true, planRounds: 2, total: 100,
         pending: 0, queued: 0, sent: 90, replied: 2, bounced: 3, autoreply: 4, unsubscribed: 1, skipped: 0,
-        touchesSent: 90, touchesPlanned: 200, queuedGroups: 0, createdAt: '2026-11-17T00:00:00Z',
+        touchesSent: 90, touchesPlanned: 200, queuedGroups: 0, nextTouchAt: null, nextRound: null, createdAt: '2026-11-17T00:00:00Z',
       }] } : channel === 'send:campaignDetail' ? { success: true, data: {
         campaign: {
           id: 'campaign-1', name: 'Brazil outreach', status: 'running', autoSend: true, planRounds: 2, total: 100,
           pending: 0, queued: 0, sent: 90, replied: 2, bounced: 3, autoreply: 4, unsubscribed: 1, skipped: 0,
-          touchesSent: 90, touchesPlanned: 200, queuedGroups: 0, createdAt: '2026-11-17T00:00:00Z',
+          touchesSent: 90, touchesPlanned: 200, queuedGroups: 0, nextTouchAt: null, nextRound: null, createdAt: '2026-11-17T00:00:00Z',
         },
         targets: [], queue: [], raw: { accountPolicy: 'rotate' },
       } } : { success: false, error: 'fixture only' }),
@@ -50,7 +50,7 @@ describe('campaign inbox result links', () => {
   });
 
   it('opens all task mail from the task detail', async () => {
-    const card = Array.from(host.querySelectorAll<HTMLDivElement>('div.rounded-xl')).find(node => node.textContent?.includes('Brazil outreach'));
+    const card = Array.from(host.querySelectorAll<HTMLElement>('article')).find(node => node.textContent?.includes('Brazil outreach'));
     expect(card).toBeTruthy();
     await act(async () => { card!.click(); });
     const detailLink = await vi.waitFor(() => {

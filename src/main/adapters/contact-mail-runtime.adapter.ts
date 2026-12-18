@@ -40,7 +40,7 @@ import { createMailAnalysisQueueService, type MailAnalysisAnalyzerPort } from '.
 import type { ContactMailEventReceipt } from '../../../server/core/contact-mail';
 import { createMailAnalysisQueueStore } from './mail-analysis-queue-store.adapter';
 
-const REFRESH_INTERVAL_MS=60000;
+const REFRESH_INTERVAL_MS=30000;
 const MAIL_FLUSH_DELAY_MS=500;
 const RECONCILE_PAGE_SIZE=500;
 const MILLISECONDS_PER_SECOND=1000;
@@ -256,7 +256,17 @@ export function startContactMailRuntime(parent:string,adapter:OnlineCrmAdapter,c
     return success(commands.detail(captured,result.data));
   });
   adapter.setContactWriter(commands);
-  adapter.setContactSync(commands);
+  // The local mirror and the pending-command ledger are two different syncs:
+  // flush confirmed writes first, then pull the center change feed into the mirror.
+  adapter.setContactSync({
+    sync: async()=>{
+      const written=await commands.sync();
+      if(!written.ok)return written;
+      return sync.sync();
+    },
+    status:()=>commands.status(),
+    resolve:input=>commands.resolve(input),
+  });
   setAgentContactPort({
     snapshot: () => {
       try {

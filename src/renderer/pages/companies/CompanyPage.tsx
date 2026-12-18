@@ -80,7 +80,7 @@ export function CompanyPage({ dataPort }: { dataPort?: CompanyDataPort } = {}) {
       void qc.invalidateQueries({queryKey:["center-companies"]});
       void qc.invalidateQueries({queryKey:['center-company-detail']});
       void qc.invalidateQueries({queryKey:['center-contacts']});
-      message.success("已保存");
+      message.success({ key: "company-saved", content: "已保存", duration: 1.2 });
     },
   });
 

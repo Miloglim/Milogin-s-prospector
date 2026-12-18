@@ -1,7 +1,6 @@
 /** Desktop mirrors the pure center contracts; credentials never leave main. */
 import type { Identity } from '../../server/core/auth';
 import type { LeadDetail, ImportReceipt } from '../../server/core/leads';
-import type { WorkbookImportReceipt as CoreWorkbookImportReceipt, WorkbookReceiptRow } from '../../server/core/customer-import';
 import type { LeadConflictLevel } from '../../server/core/lead-conflict';
 import type { DesktopHandoffBeginResult, DeviceHandoffState } from '../../server/core/device-handoff';
 import { attentionDueDayOffset } from '../../server/core/leads';
@@ -77,13 +76,14 @@ export interface OnlineHandoffTakeover extends OnlineHandoffComplete { reason: s
 export interface OnlineSessionSnapshot { identity: Identity | null; remembered: boolean; baseUrl: string; localAvailable?: boolean; connection?: 'online' | 'offline'; offlineExpiresAt?: string; }
 export interface TeamFileOpenResult { filename: string; mimeType: string; bytes: number; dataBase64: string; }
 export interface OnlinePasswordChange { currentPassword: string; newPassword: string; }
+export interface KbAgentAvailability {
+  items: Array<{ key: string; name: string; bound: boolean; agent_name?: string }>;
+  service_token: boolean;
+  last_error: string | null;
+}
+export interface KbAgentBindStart { auth_url: string; state: string; expires_in: number }
+export interface KbAgentBindStatus { status: 'pending' | 'connected' }
 export interface ImportPreview { headers: string[]; rows: Record<string, string>[]; fileName: string; rowNumbers?: number[]; sheets?: import('../../server/core/customer-import').ImportSheetPreview[]; }
-export type { ImportSheetPreview, WorkbookImportRow, WorkbookImportRequest, WorkbookReceiptRow, WorkbookMapping, WorkbookPlanRow, WorkbookImportPlan } from '../../server/core/customer-import';
-export type WorkbookImportReceipt = Omit<CoreWorkbookImportReceipt,'rows'> & {
-  rows: Array<WorkbookReceiptRow & { conflict?: { decisionId:string; level:LeadConflictLevel; candidates:import('../../server/core/lead-ingress').LeadIngressCandidateDTO[] } }>;
-};
-export { WORKBOOK_IMPORT_ROUTE, WORKBOOK_LIMITS } from '../../server/core/customer-import';
-export { autoWorkbookMapping, buildWorkbookPlan, workbookRowIssue, prepareWorkbookRequests } from '../../server/core/customer-import';
 export type { Notification as OnlineNotification, FeedPage as OnlineFeed, NotificationReadAllReceipt } from '../../server/core/notifications';
 export type { ContactMailAnalysisCorrection, ContactMailAnalysisKey, ContactMailAnalysisQuery, ContactMailAnalysisRecord, ContactMailAnalysisSubmission, ContactMailAnalysisView, MailActionability, MailAnalysisQueueStatus, MailAnalysisResult, MailAnalysisSource, MailBusinessSignal, MailContactState, MailIntentCode, MailPriority, MailRelevance, MailTaskSuggestion } from '../../server/core/mail-analysis';
 export { CONTACT_MAIL_ANALYSIS_LIMITS, CONTACT_MAIL_ANALYSIS_ROUTES, MAIL_ANALYSIS_SOURCES, MAIL_CONTACT_STATES, MAIL_INTENT_CODES, MAIL_PRIORITIES, MAIL_RELEVANCE_VALUES, actionabilityFor, isCustomerBusinessMail, mailRelevanceFor, mechanicalMailAnalysis, shouldCreateTaskSuggestion, taskSuggestionFor, touchesContactFacts } from '../../server/core/mail-analysis';
@@ -100,8 +100,8 @@ export const ONLINE_CHANNELS = {
   REGISTER:'online:register', LOGIN:'online:login', LOGOUT:'online:logout', STATUS:'online:status', RESTORE:'online:restore', PASSWORD:'online:password', BOOTSTRAP:'online:bootstrap',
   HANDOFF_BEGIN:'online:handoff-begin', HANDOFF_STATUS:'online:handoff-status', HANDOFF_COMPLETE:'online:handoff-complete', HANDOFF_TAKEOVER:'online:handoff-takeover', HANDOFF_CANCEL:'online:handoff-cancel',
   ACCOUNT_LIST:'online:account-list', ACCOUNT_LOGIN:'online:account-login', ACCOUNT_REMOVE:'online:account-remove',
+  QYN_OS_STATUS:'online:qyn-os-status', QYN_OS_BIND_START:'online:qyn-os-bind-start', QYN_OS_BIND_STATUS:'online:qyn-os-bind-status',
   PREVIEW:'online:preview', IMPORT:'online:import', PUBLISH:'online:publish',
-  WORKBOOK_PREVIEW:'online:workbook-preview', WORKBOOK_IMPORT:'online:workbook-import',
   SYNC_STATUS:'online:sync-status', SYNC_NOW:'online:sync-now', SYNC_RESOLVE:'online:sync-resolve',
   LIST:'online:list', DETAIL:'online:detail', FOLLOWUP:'online:followup',
   CONTACT_LIST:'online:contact-list', CONTACT_GROUPS:'online:contact-groups',

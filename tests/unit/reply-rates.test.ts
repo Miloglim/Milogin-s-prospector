@@ -115,6 +115,7 @@ describe("回信自查台账价", async () => {
     expect(podQueryWord(inq({ pod: "Santos - BRSSZ", podCode: "BRSSZ" }))).toBe("SANTOS");
     expect(podQueryWord(inq({ pod: "", podCode: "BRSSZ" }))).toBe("SANTOS");
     expect(podQueryWord(inq({ pod: "Santos (Santos, SP)" }))).toBe("SANTOS");
+    expect(podQueryWord(inq({ pod: "İzmit, Türkiye" }))).toBe("IZMIT");
     expect(podQueryWord(inq({}))).toBeNull();
   });
 
@@ -150,6 +151,10 @@ describe("回信自查台账价", async () => {
 
   it("抽不到目的港就不查（宁可不报价，不可报错价）", async () => {
     expect(await lookupReplyRates(inq({ pol: "Ningbo", polCode: "CNNBG", container: "40HQ" }))).toBeNull();
+  });
+
+  it("特殊柜型没有台账口径时，不拿普通柜价冒充", async () => {
+    expect(await lookupReplyRates(inq({ pod: "Izmit", pol: "Shanghai", container: "FR+OT" }))).toBeNull();
   });
 });
 

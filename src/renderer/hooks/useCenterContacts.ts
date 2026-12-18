@@ -15,7 +15,7 @@ export interface CenterContactRow extends Omit<CenterContact, 'email' | 'tags' |
 }
 export interface CenterContactListData { items: CenterContactRow[]; total: number; }
 export type CenterContactInvoke = (channel: string, input: CenterContactQuery) => Promise<Result<CenterContactPage>>;
-const CENTER_CONTACT_REFRESH_MS = 30_000;
+const CENTER_CONTACT_REFRESH_MS = 15_000;
 
 function row(value: CenterContact): CenterContactRow | undefined {
   if (!value || !Number.isSafeInteger(value.contactId) || value.contactId < 1 || typeof value.customerId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value.customerId) || !Number.isSafeInteger(value.customerVersion) || value.customerVersion < 1 || typeof value.companyName !== 'string' || typeof value.updatedAt !== 'string' || !Array.isArray(value.tags) || value.tags.some(tag => typeof tag !== 'string') || !value.extra || typeof value.extra !== 'object' || Array.isArray(value.extra)) return undefined;

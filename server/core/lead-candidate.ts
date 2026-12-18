@@ -5,7 +5,7 @@ export const LEAD_CANDIDATE_STATUSES = ['new', 'converted', 'ignored'] as const;
 export type LeadCandidateStatus = (typeof LEAD_CANDIDATE_STATUSES)[number];
 export const LEAD_CANDIDATE_SEGMENTS = ['overseas-agent', 'buyer', 'supplier', 'company'] as const;
 export type LeadCandidateSegment = (typeof LEAD_CANDIDATE_SEGMENTS)[number];
-export const LEAD_CANDIDATE_LIMITS = { page: 50, pageMax: 200, text: 300, emails: 20, phones: 20, summary: 20000 } as const;
+export const LEAD_CANDIDATE_LIMITS = { page: 50, pageMax: 200, text: 300, emails: 100, phones: 50, summary: 20000 } as const;
 
 export interface LeadCandidateInput {
   comId: string;
@@ -24,6 +24,8 @@ export interface LeadCandidate extends LeadCandidateInput {
   status: LeadCandidateStatus;
   createdAt: string;
   updatedAt: string;
+  /** false when another account already holds this company in their candidate list. */
+  mine?: boolean;
 }
 
 export interface LeadCandidatePage { items: LeadCandidate[]; total: number }

@@ -4,6 +4,10 @@ dist-release/
 dist-server/
 dist-admin/
 .work/
+tools/source-hub/data/
+demo-dist/
+docs/auto-qa/cases/
+/prospector-all-leads-*.xlsx
 checkpoints/
 .claude/
 .mcp.json
@@ -47,3 +51,6 @@ assets/center.json
 # 本机开发日志（含运行输出，不入库）
 /logs/
 *console.error*
+
+# Apollo 本机账号与 cookie（含密码，不入库）
+.yqn-code4all/

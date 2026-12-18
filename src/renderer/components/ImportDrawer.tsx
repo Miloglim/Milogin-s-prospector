@@ -220,14 +220,14 @@ export function ImportDrawer({ open, onClose, port, disabled = false }: { open: 
           title: `已为 ${step.eligible} 个联系人准备好开发任务`,
           content: `任务「${step.name}」已保存为草稿，还没有发送。进入发送中心核对名单、内容和发送节奏后再启动。`,
           okText: '去发送中心', cancelText: '稍后处理',
-          onOk: () => { window.location.hash = '#/campaigns'; },
+          onOk: () => { window.location.hash = '#/assistant?task=followup'; },
         });
       } else if (r.data.imported > 0) {
         Modal.confirm({
           title: `已导入 ${r.data.imported} 条线索`,
           content: `${r.data.nextStepError ? `联系人已保存，但开发任务没有自动准备：${r.data.nextStepError}\n\n` : '联系人已经保存。'}下一步可在发送中心创建开发任务，核对名单、内容和发送节奏后再启动。`,
           okText: '去发送中心', cancelText: '稍后处理',
-          onOk: () => { window.location.hash = '#/campaigns'; },
+          onOk: () => { window.location.hash = '#/assistant?task=followup'; },
         });
       }
       return;
@@ -311,7 +311,6 @@ export function ImportDrawer({ open, onClose, port, disabled = false }: { open: 
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, step, activeRowReviews, selectedRowKeys]);
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const columns: ColumnsType<any> = preview
     ? [{title:'检查',key:'__issue',dataIndex:'__issue',width:240,fixed:'left' as const,render:(issue:string,row:Record<string,unknown>)=>row.__skip?<Tag color="default" style={{whiteSpace:'normal',lineHeight:'18px',margin:0}}>未填写联系人，将跳过</Tag>:issue?<Tag color="red" style={{whiteSpace:'normal',lineHeight:'18px',margin:0}}>{issue}</Tag>:<Tag color="green">可导入</Tag>},...preview.headers.map((h) => ({
         title: (
@@ -335,7 +334,6 @@ export function ImportDrawer({ open, onClose, port, disabled = false }: { open: 
       }))]
     : [];
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const dataSource: any[] = preview
     ? [...activeRowReviews].sort((left,right)=>{
       const rank=(review:RowReview)=>review.skip?2:review.issue?0:1;

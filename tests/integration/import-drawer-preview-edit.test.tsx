@@ -44,7 +44,8 @@ describe('contact import preview editing', () => {
     expect(execute).toHaveBeenCalledTimes(1);
     expect(execute.mock.calls[0]![0]).toMatchObject({ rows: [{ '公司': 'Good Co', '邮箱': 'good@example.com' }, { '公司': 'Bad Co', '邮箱': 'fixed@example.com' }] });
     client.clear();
-  });
+    // 导入预览要挂载整张表并逐格改值；全量并发时 5 秒会偶发超时，单跑约 2~4 秒。
+  }, 20_000);
   it('marks missing-contact rows as skipped and supports keyboard multi-select delete', async () => {
     const rows = [['Good Co', 'good@example.com'], ['No Identity Co', '']];
     const preview = { headers: ['公司', '邮箱'], previewRows: rows, rows, totalRows: rows.length, suggestedMapping: { '公司': 'companyName', '邮箱': 'email' }, duplicateEmails: [] };

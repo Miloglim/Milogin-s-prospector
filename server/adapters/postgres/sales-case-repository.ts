@@ -428,7 +428,7 @@ export class PostgresSalesCaseRepository {
         createdBy: String(caseRow.created_by),
       })) { await client.query('ROLLBACK'); return failure('FORBIDDEN', '无权处理该建议'); }
       if (!canActOnProposal(proposal.status)) { await client.query('ROLLBACK'); return failure('CONFLICT', '建议已处理'); }
-      if (proposal.status === 'applied_pending_confirmation' && action !== 'cancel') { await client.query('ROLLBACK'); return failure('CONFLICT', '待确认成交只能取消'); }
+      if (proposal.status === 'applied_pending_confirmation' && !['accept','cancel'].includes(action)) { await client.query('ROLLBACK'); return failure('CONFLICT', '待确认成交只能确认或取消'); }
       if (proposal.proposal_type === 'deal_won' && proposal.status === 'applied_pending_confirmation' && action === 'cancel') {
         const previousState = typeof proposal.payload_json?.previousState === 'string' ? proposal.payload_json.previousState : 'replied';
         const nextVersion = Number((await client.query('SELECT version FROM crm_sales_cases WHERE case_id=$1 FOR UPDATE', [caseId])).rows[0]?.version ?? 1) + 1;
@@ -438,6 +438,10 @@ export class PostgresSalesCaseRepository {
       const status = proposalActionState(action);
       const updated = await client.query(`UPDATE crm_ai_proposals SET status=$2,payload_json=COALESCE($3,payload_json),acted_by=$4,acted_at=now() WHERE proposal_id=$1 RETURNING *`, [proposalId, status, payload ? JSON.stringify(payload) : null, actor.userId]);
       await client.query(`INSERT INTO crm_case_events(case_id,event_key,event_type,source,payload_json,evidence_json,actor_user_id) VALUES($1,$2,$3,'user',$4,'[]'::jsonb,$5) ON CONFLICT(event_key) DO NOTHING`, [proposal.case_id, `proposal:${proposalId}:${status}`, `proposal.${status}`, JSON.stringify({ proposalId, status }), actor.userId]);
+      if(proposal.proposal_type==='deal_won'&&proposal.status==='applied_pending_confirmation'&&action==='accept'){
+        const previousStatus=(await customerStatusStateIn(client,String(caseRow.customer_id)))?.status??'won_pending';
+        await recordCustomerStatusEventIn(client,{eventKey:`deal-won-accept:${proposalId}`,customerId:String(caseRow.customer_id),contactId:Number(caseRow.contact_id),status:'won',previousStatus,source:'human',signal:'deal_won',actorUserId:actor.userId,reason:'人工确认 AI 成交',evidence:Array.isArray(proposal.evidence_json)?proposal.evidence_json:[],payload:{caseId,proposalId,action:'accept'},occurredAt:new Date(),recordWhenUnchanged:true});
+      }
       if(proposal.proposal_type==='deal_won'&&proposal.status==='applied_pending_confirmation'&&action==='cancel'){const previousStatus=(await customerStatusStateIn(client,String(caseRow.customer_id)))?.status??'won_pending';const nextStatus=await derivedCustomerStatusIn(client,String(caseRow.customer_id))??previousStatus;await recordCustomerStatusEventIn(client,{eventKey:`deal-won-cancel:${proposalId}`,customerId:String(caseRow.customer_id),contactId:Number(caseRow.contact_id),status:nextStatus,previousStatus,source:'human',signal:'correction',actorUserId:actor.userId,reason:'取消 AI 成交记录',payload:{caseId,proposalId,previousState:typeof proposal.payload_json?.previousState==='string'?proposal.payload_json.previousState:null},occurredAt:new Date(),recordWhenUnchanged:true});}
       await client.query('COMMIT');
       return success(mapProposal(updated.rows[0]));

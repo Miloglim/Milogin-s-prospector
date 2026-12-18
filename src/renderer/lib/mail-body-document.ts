@@ -11,6 +11,7 @@ table{border-collapse:collapse;max-width:100%}
 td,th{padding:2px 4px}
 img{max-width:100%!important;height:auto}
 pre{background:#f5f5f5;padding:8px 12px;border-radius:4px;font-size:12px;white-space:pre-wrap}
+.mail-image-omitted{margin:0 0 8px;padding:4px 8px;border:1px dashed #d0d5dd;border-radius:4px;color:#667085;font-size:12px}
 `;
 
 const ZOOM_SCRIPT = `<script>var z=1;document.addEventListener('wheel',function(e){if(e.ctrlKey){e.preventDefault();z*=e.deltaY<0?1.1:0.9;z=Math.min(3,Math.max(0.3,z));document.body.style.zoom=z}},{passive:false})<\/script>`;
@@ -20,10 +21,30 @@ export function normalizeMailBodyHtml(raw: string): string {
   return raw.replace(/(<br\s*\/?>\s*){3,}/gi, '<br><br>');
 }
 
+const MAX_EMBEDDED_IMAGE_CHARS = 12_000_000;
+
+/** Keep the readable mail, but stop a 10+ MB inline-image payload from pinning the renderer/GPU. */
+export function sanitizeMailBodyHtml(raw: string): string {
+  let imageBudget = MAX_EMBEDDED_IMAGE_CHARS;
+  let omitted = 0;
+  const html = raw.replace(/<img\b[^>]*>/gi, tag => {
+    if (!/\bsrc\s*=\s*["']data:image\//i.test(tag)) return tag;
+    if (tag.length <= imageBudget) {
+      imageBudget -= tag.length;
+      return tag;
+    }
+    omitted += 1;
+    return "";
+  });
+  if (!omitted) return html;
+  const note = `<div class="mail-image-omitted">为保持流畅，已省略 ${omitted} 张内嵌图片。</div>`;
+  return /<body[^>]*>/i.test(html) ? html.replace(/<body([^>]*)>/i, `<body$1>${note}`) : note + html;
+}
+
 /** Wrap a stored mail body without nesting a second document when the source is already complete. */
 export function buildMailBodyDocument(raw: string | null | undefined): string | undefined {
   if (!raw) return undefined;
-  const body = normalizeMailBodyHtml(raw);
+  const body = normalizeMailBodyHtml(sanitizeMailBodyHtml(raw));
   const style = `<style>${BODY_STYLE}</style>`;
   // Inject last inside <head> so the reader typography wins over the mail's own p/body margins.
   if (/<\/head>/i.test(body)) return body.replace(/<\/head>/i, `${style}${ZOOM_SCRIPT}</head>`);

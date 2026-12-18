@@ -4,6 +4,7 @@ import * as Ai from "../services/ai.service";
 import { getBackcheckReport } from "../services/company.service";
 import { failResult } from "../errors";
 import { Log } from "../logger";
+import { createSalesAgentGuideService } from "../services/sales-agent-guide.service";
 
 export function registerAiIPC() {
   // 配置状态
@@ -30,6 +31,10 @@ export function registerAiIPC() {
     if (!input?.subject && !input?.bodyPreview) return failResult("邮件内容为空");
     return Ai.summarizeEmail(input);
   });
+
+  // 销售任务卡：复用中心 KB Agent，仅在主进程持有中心会话令牌。
+  ipcMain.removeHandler(IPC.SALES_AGENT.guide);
+  ipcMain.handle(IPC.SALES_AGENT.guide, async (_e, input: unknown) => createSalesAgentGuideService().guide(input));
 
   // AI 追问建议：基于一轮问答产出 2-3 条下一步可问的短问题（失败回空由前端兜底）
   ipcMain.handle(IPC.AI.FOLLOW_UPS, async (_e, input: { userText?: string; aiText?: string }) => {

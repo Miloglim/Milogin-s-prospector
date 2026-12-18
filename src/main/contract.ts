@@ -1,6 +1,8 @@
 import { ONLINE_CHANNELS } from '../shared/online-crm';
 import { WEBSITE_BROWSER_CHANNELS } from '../shared/websites';
 import { LEAD_SOURCE_CHANNELS } from '../shared/lead-source';
+import { LEAD_PLAN_CHANNELS } from '../shared/lead-plan';
+import { SALES_AGENT_CHANNELS } from '../shared/sales-agent';
 const PREFIX = {
   CONTACTS:  "contacts",
   COMPANIES: "companies",
@@ -33,12 +35,15 @@ export const IPC = {
   WEBSITE_BROWSER: WEBSITE_BROWSER_CHANNELS,
   SEARCH: { GLOBAL: chan(PREFIX.SEARCH, "global") },
   LEAD_SOURCE: LEAD_SOURCE_CHANNELS,
+  LEAD_PLAN: LEAD_PLAN_CHANNELS,
+  SALES_AGENT: SALES_AGENT_CHANNELS,
   ASSISTANT: {
     SNAPSHOT: chan(PREFIX.ASSISTANT, "snapshot"),
     QUEUE: chan(PREFIX.ASSISTANT, "queue"),
     RUN: chan(PREFIX.ASSISTANT, "run"),
     DISMISS: chan(PREFIX.ASSISTANT, "dismiss"),
-  DELETE: chan(PREFIX.ASSISTANT, "delete"),
+    COMPLETE: chan(PREFIX.ASSISTANT, "complete"),
+    DELETE: chan(PREFIX.ASSISTANT, "delete"),
     SETTINGS_UPDATE: chan(PREFIX.ASSISTANT, "settingsUpdate"),
   },
   CONTACTS: {
@@ -122,6 +127,7 @@ export const IPC = {
     PIN_MESSAGE_BATCH: chan(PREFIX.INBOX, "pinMessageBatch"),
     TODO_STATE:     chan(PREFIX.INBOX, "todoState"),
     TODO_STATE_BATCH: chan(PREFIX.INBOX, "todoStateBatch"),
+    TASK_REF:       chan(PREFIX.INBOX, "taskRef"),
     CONVERSATION_STATE_BATCH: chan(PREFIX.INBOX, "conversationStateBatch"),
     ANALYSIS_STATUS: chan(PREFIX.INBOX, "analysisStatus"),
     ANALYSIS_RUN: chan(PREFIX.INBOX, "analysisRun"),
@@ -129,6 +135,7 @@ export const IPC = {
     QUOTE_SELECT: chan(PREFIX.INBOX, "quoteSelect"),
     QUOTE_REQUERY: chan(PREFIX.INBOX, "quoteRequery"),
     QUOTE_DRAFT: chan(PREFIX.INBOX, "quoteDraft"),
+    QUOTE_FOLLOWUP: chan(PREFIX.INBOX, "quoteFollowup"),
     /** 首页「今日邮箱概览」卡：北京时间今日收信/未读/分类/待回复（只读快照，无模型） */
     TODAY_BRIEF:   chan(PREFIX.INBOX, "todayBrief"),
   },

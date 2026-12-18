@@ -4,6 +4,7 @@ export const sendQueue = sqliteTable("send_queue", {
   id: text("id").primaryKey(),
   batchId: text("batch_id").notNull(),
   campaignId: text("campaign_id"),  // 归属开发任务（队列运行情况挂在任务卡片背后）；null=旧模式遗留
+  mode: text("mode").notNull().default("live"), // live=真实发送 / test=测试模式隔离账本
   companyName: text("company_name"),
   companyId: integer("company_id"),
   recipients: text("recipients").notNull(), // JSON array

@@ -113,7 +113,7 @@ function IdentityGate() {
   ]);
   return <div className="identity-app-shell" key={`${session.identity.userId}:${permissionKey}`} style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
     <AssistantPulseProvider enabled={!CONTACT_AUTODEV_EDITION}>
-      <RouterProvider router={router} />
+      <Suspense fallback={<div className="app-route-fallback" aria-busy="true"><DiamondLogo size={20} state="idle" /></div>}><RouterProvider router={router} /></Suspense>
     </AssistantPulseProvider>
   </div>;
 }
@@ -137,7 +137,7 @@ function ApplicationTheme() {
     <ConfigProvider
       renderEmpty={() => <AppEmptyState />}
       theme={brandTheme(workspaceDark)}>
-      <AntApp>
+      <AntApp message={{ maxCount: 1, duration: 1.4 }}>
         <NotificationProvider><RestartRequestDialog /><UpdateAvailableDialog /><BusinessEvents /><IdentityGate /></NotificationProvider>
         {DevOverlay && <Suspense fallback={null}><DevOverlay /></Suspense>}
       </AntApp>

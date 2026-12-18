@@ -1,12 +1,7 @@
 import { ONLINE_CHANNELS, type CenterContactDetail, type FollowupTask, type TaskPage } from '../../../shared/online-crm';
+import type { InboxTaskRef } from '../../../shared/inbox';
 
-export interface InboxTaskRef {
-  customerId: string;
-  contactId: number;
-  messageKey: string;
-  threadKey: string;
-  title: string;
-}
+export type { InboxTaskRef } from '../../../shared/inbox';
 
 type Invoke = (channel: string, ...args: unknown[]) => Promise<unknown>;
 type CenterResult<T> = { ok?: boolean; data?: T; error?: { message?: string } };
@@ -15,7 +10,7 @@ const offline = (result: unknown): boolean => !!result && typeof result === 'obj
   && ((result as { code?: string }).code === 'UNAVAILABLE' || (result as { error?: { code?: string } }).error?.code === 'UNAVAILABLE');
 
 /** Email todo is a projection of the center follow-up task with the same source message key. */
-export async function openInboxTask(ref: InboxTaskRef, invoke: Invoke, now = Date.now()): Promise<'created' | 'skipped' | 'failed'> {
+export async function openInboxTask(ref: InboxTaskRef, invoke: Invoke, now = Date.now(), dueDays = 1, idempotencyKey: string = crypto.randomUUID()): Promise<'created' | 'skipped' | 'failed'> {
   if (!ref.customerId || !ref.contactId || !ref.messageKey) return 'skipped';
   try {
     const detail = await invoke(ONLINE_CHANNELS.CONTACT_DETAIL, { contactId: ref.contactId, customerId: ref.customerId }) as CenterResult<CenterContactDetail>;
@@ -23,12 +18,12 @@ export async function openInboxTask(ref: InboxTaskRef, invoke: Invoke, now = Dat
     const result = await invoke(ONLINE_CHANNELS.TASK_CREATE, {
       customerId: ref.customerId,
       title: ref.title.slice(0, 500),
-      dueAt: new Date(now + DAY_MS).toISOString(),
+      dueAt: new Date(now + Math.max(1, dueDays) * DAY_MS).toISOString(),
       expectedCustomerVersion: detail.data.contact.customerVersion,
       sourceKind: 'mail_manual',
       sourceMessageKey: ref.messageKey,
       sourceThreadKey: ref.threadKey,
-      idempotencyKey: crypto.randomUUID(),
+      idempotencyKey,
     }) as CenterResult<FollowupTask>;
     return result?.ok ? 'created' : offline(result) ? 'skipped' : 'failed';
   } catch { return 'failed'; }
@@ -39,7 +34,8 @@ export async function completeInboxTask(ref: InboxTaskRef, invoke: Invoke): Prom
   try {
     const page = await invoke(ONLINE_CHANNELS.TASK_LIST, { customerId: ref.customerId, status: 'open', limit: 100, offset: 0 }) as CenterResult<TaskPage>;
     if (!page?.ok || !page.data) return offline(page) ? 'skipped' : 'failed';
-    const task = page.data.items.find(item => item.status === 'open' && item.sourceMessageKey === ref.messageKey);
+    const keys = new Set([ref.messageKey, ...(ref.messageKeys ?? [])].filter(Boolean));
+    const task = page.data.items.find(item => item.status === 'open' && !!item.sourceMessageKey && keys.has(item.sourceMessageKey));
     if (!task) return 'skipped';
     const result = await invoke(ONLINE_CHANNELS.TASK_COMPLETE, {
       taskId: task.taskId,

@@ -1,12 +1,14 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { message } from "antd";
 import { App } from "./App";
 import { AppProvider } from "./AppContext";
 import "./global.css";
 import { applyWorkspaceDark, workspaceDarkEnabled } from './lib/workspace-preferences';
 
 applyWorkspaceDark(workspaceDarkEnabled());
+message.config({ maxCount: 1, duration: 1.4 });
 
 const queryClient = new QueryClient({
   defaultOptions: {

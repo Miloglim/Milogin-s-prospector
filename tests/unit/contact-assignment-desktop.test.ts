@@ -33,6 +33,24 @@ describe('contact assignment desktop boundary', () => {
     ]);
   });
 
+  it('refreshes the local contact mirror only after a successful basic write', async () => {
+    vi.useFakeTimers();
+    let accepted = true;
+    const request = vi.fn(async () => accepted ? success({}) : failure('FORBIDDEN', 'no access'));
+    const refreshContactMirror = vi.fn(async () => success(undefined));
+    const service = createOnlineCrmService({ request, refreshContactMirror, login: vi.fn(), logout: vi.fn(), preview: vi.fn(), feed: vi.fn() });
+    const input = { contactId: 7, customerId: '00000000-0000-4000-8000-000000000001', expectedVersion: 1, idempotencyKey: 'mirror-one', fields: { firstName: 'New' } };
+    await service.contactUpdate(input);
+    expect(refreshContactMirror).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(refreshContactMirror).toHaveBeenCalledTimes(1);
+    accepted = false;
+    await service.contactUpdate({ ...input, idempotencyKey: 'mirror-two' });
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(refreshContactMirror).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
   it('keeps acceptance online and invalidates contact cache after a successful decision', async () => {
     let state = emptyOfflineCrmState('sales');
     const path = '/api/crm/contacts?search=&limit=50&offset=0';

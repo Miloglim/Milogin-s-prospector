@@ -2,7 +2,7 @@ import { app, safeStorage, shell, BrowserWindow } from 'electron';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { loadConfig } from '../config';
+import { DEFAULT_NAVIGATOR_ORIGIN, loadConfig, normalizeNavigatorOrigin } from '../config';
 import { NavigatorClient, validateNavigatorBase } from '../services/navigator-auth.service';
 import { browserAuthorization } from './navigator-browser.adapter';
 import { readConfiguredRatesBase } from './center-endpoint.adapter';
@@ -15,7 +15,7 @@ const MILLISECONDS_PER_SECOND = 1000;
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const file = () => path.join(app.getPath('userData'),'navigator-refresh.enc');
 export const navigatorBaseUrl = () => validateNavigatorBase(
-  process.env.RATES_REMOTE_URL || loadConfig().rates?.url || readConfiguredRatesBase() || '',
+  normalizeNavigatorOrigin(process.env.RATES_REMOTE_URL || loadConfig().rates?.url || readConfiguredRatesBase() || DEFAULT_NAVIGATOR_ORIGIN),
   app.isPackaged,
 );
 let authorizationEpoch = 0;

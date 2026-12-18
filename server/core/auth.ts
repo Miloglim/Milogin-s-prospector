@@ -5,6 +5,7 @@ import type { GrowthEventInput, GrowthEventReceipt } from "./account-growth";
 export const API_ROUTES = {
   live: "/health/live", ready: "/health/ready", login: "/api/auth/login", me: "/api/auth/me",
   logout: "/api/auth/logout", users: "/api/admin/users", crmAccess: "/api/crm/access", navigatorAccess: "/api/navigator/access",
+  navigatorPartnerKey: "/api/navigator/partner-key",
   accountProfile: "/api/account/profile", accountGrowth: "/api/account/growth", accountPassword: "/api/account/password",
 } as const;
 export const CRM_ROLES = ["admin", "operations", "sales", "auditor"] as const;
@@ -24,7 +25,7 @@ export const CRM_CAPABILITIES: Record<CrmRole, readonly string[]> = {
   auditor: ["crm:audit"],
 };
 export const AUTH_LIMITS = { passwordMin: 6, passwordMax: 256, emailMax: 254, tokenCharacters: 43, usersPage: 100 } as const;
-export const PASSWORD_PATTERN = /^[A-Za-z0-9]+$/;
+export const PASSWORD_PATTERN = /^[\x21-\x7E]+$/;
 const EMAIL_LOCAL_MAX = 64;
 const EMAIL_LABEL_MAX = 63;
 const EMAIL_LOCAL_PATTERN = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+$/;
@@ -55,7 +56,7 @@ export const ONLINE_DEFAULTS = {
 export type OnlineConfig = { [K in keyof typeof ONLINE_DEFAULTS]: typeof ONLINE_DEFAULTS[K] extends string ? string : typeof ONLINE_DEFAULTS[K] extends boolean ? boolean : number } & { public_origin?: string; local_http?: boolean; insecure_http?: boolean; allow_any_host?: boolean };
 export const HTTP_STATUS = {
   OK: 200, INVALID_INPUT: 400, UNAUTHORIZED: 401, FORBIDDEN: 403, NOT_FOUND: 404,
-  CONFLICT: 409, PAYLOAD_TOO_LARGE: 413, RATE_LIMITED: 429, DATABASE_ERROR: 503, UNAVAILABLE: 503,
+  CONFLICT: 409, KB_AUTH_REQUIRED: 409, PAYLOAD_TOO_LARGE: 413, RATE_LIMITED: 429, DATABASE_ERROR: 503, UNAVAILABLE: 503,
   PASSWORD_CHANGE_REQUIRED: 403, DEVICE_REPLACEMENT_REQUIRED: 409, DEVICE_REPLACED: 401,
   ACCOUNT_NOT_FOUND: 404, ACCOUNT_NOT_CONFIGURED: 409, ACCOUNT_DISABLED: 403, INVALID_CREDENTIALS: 401,
 } as const;
@@ -88,5 +89,3 @@ export interface PasswordPort { verify(password: string, hash: string): Promise<
 export interface TokenPort { create(): string; hash(token: string): string; }
 export interface ClockPort { now(): number; }
 export interface LoginGate { allow(key: string, address?: string): boolean; }
-
-

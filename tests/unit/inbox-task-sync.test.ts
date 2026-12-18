@@ -18,6 +18,20 @@ describe('inbox task synchronization', () => {
     }));
   });
 
+  it('reuses a quote follow-up idempotency key and schedules it three days out', async () => {
+    const invoke = vi.fn(async (channel: string) => {
+      if (channel === ONLINE_CHANNELS.CONTACT_DETAIL) return { ok: true, data: { contact: { customerVersion: 4 } } };
+      if (channel === ONLINE_CHANNELS.TASK_CREATE) return { ok: true, data: { taskId: 'quote-task' } };
+      return { ok: false };
+    });
+    const now = Date.parse('2026-11-18T00:00:00Z');
+    expect(await openInboxTask(ref, invoke, now, 3, 'quote-follow-up-key')).toBe('created');
+    expect(invoke).toHaveBeenCalledWith(ONLINE_CHANNELS.TASK_CREATE, expect.objectContaining({
+      dueAt: '2026-11-21T00:00:00.000Z',
+      idempotencyKey: 'quote-follow-up-key',
+    }));
+  });
+
   it('skips emails without a center message key', async () => {
     const invoke = vi.fn();
     expect(await openInboxTask({ ...ref, messageKey: '' }, invoke)).toBe('skipped');
@@ -32,6 +46,16 @@ describe('inbox task synchronization', () => {
     });
     expect(await completeInboxTask(ref, invoke)).toBe('completed');
     expect(invoke).toHaveBeenCalledWith(ONLINE_CHANNELS.TASK_COMPLETE, expect.objectContaining({ taskId: 't1', expectedVersion: 2 }));
+  });
+
+  it('completes a task created from a sibling center message key', async () => {
+    const invoke = vi.fn(async (channel: string) => {
+      if (channel === ONLINE_CHANNELS.TASK_LIST) return { ok: true, data: { items: [{ taskId: 't2', version: 3, status: 'open', sourceMessageKey: 'cc-key-2' }], total: 1 } };
+      if (channel === ONLINE_CHANNELS.TASK_COMPLETE) return { ok: true, data: { taskId: 't2' } };
+      return { ok: false };
+    });
+    expect(await completeInboxTask({ ...ref, messageKeys: ['mail-key-1', 'cc-key-2'] }, invoke)).toBe('completed');
+    expect(invoke).toHaveBeenCalledWith(ONLINE_CHANNELS.TASK_COMPLETE, expect.objectContaining({ taskId: 't2' }));
   });
 
   it('does not complete unrelated tasks and treats offline as skipped', async () => {

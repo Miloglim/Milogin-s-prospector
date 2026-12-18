@@ -110,7 +110,6 @@ export function OnboardingWizard({ prefillEmail = "", openSignal = 0 }: { prefil
     if (phase === "hiding") later(600, () => setPhase("closed"));
     if (phase === "finishing") later(700, () => setPhase("fadeout"));
     if (phase === "fadeout") later(1600, () => { setPhase("closed"); setTutorial(true); });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
   const next = useCallback(async () => {
@@ -191,7 +190,7 @@ export function OnboardingWizard({ prefillEmail = "", openSignal = 0 }: { prefil
                         <div className="ob-advanced-inner">
                           <div className="ob-inline" style={{ display: "flex", gap: 10 }}>
                             <div style={{ flex: 2 }}>
-                              <Field label="SMTP 服务器" err={errs.has("smtpHost")} placeholder={errs.has("smtpHost") ? "请填写 SMTP 服务器" : "smtp.mxhichina.com"}
+                              <Field label="SMTP 服务器" err={errs.has("smtpHost")} placeholder={errs.has("smtpHost") ? "请填写 SMTP 服务器" : DEFAULT_MAIL_SERVERS.smtpHost}
                                 value={form.smtpHost} onChange={v => set("smtpHost", v)} />
                             </div>
                             <div style={{ flex: 1 }}>
@@ -200,7 +199,7 @@ export function OnboardingWizard({ prefillEmail = "", openSignal = 0 }: { prefil
                           </div>
                           <div className="ob-inline" style={{ display: "flex", gap: 10 }}>
                             <div style={{ flex: 2 }}>
-                              <Field label="IMAP 服务器" placeholder="imap.mxhichina.com" value={form.imapHost} onChange={v => set("imapHost", v)} />
+                              <Field label="IMAP 服务器" placeholder={DEFAULT_MAIL_SERVERS.imapHost} value={form.imapHost} onChange={v => set("imapHost", v)} />
                             </div>
                             <div style={{ flex: 1 }}>
                               <Field label="IMAP 端口" placeholder="993" value={form.imapPort} onChange={v => set("imapPort", v)} />

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as XLSX from 'xlsx';
-import { isValidBase64, parseImportTable, parseWorkbookImport } from '../../src/main/adapters/import-table.adapter';
+import { isValidBase64, parseImportTable } from '../../src/main/adapters/import-table.adapter';
 
 const text = '公司名称,邮箱\n中文公司,a@example.invalid\n';
 describe('center import file preview', () => {
@@ -24,35 +24,6 @@ describe('center import file preview', () => {
     XLSX.utils.book_append_sheet(book, sheet, '客户');
     const bytes = XLSX.write(book, { type: 'buffer', bookType: 'xlsx' });
     expect(parseImportTable(bytes, 'sparse.xlsx')).toMatchObject({ ok: true, data: { headers: ['公司名称', '未命名列2', '邮箱'], rows: [{ 公司名称: 'Acme', 未命名列2: 'ignored', 邮箱: 'a@example.invalid' }], rowNumbers: [3] } });
-    expect(parseWorkbookImport(bytes, 'sparse.xlsx')).toMatchObject({ ok: true, data: { headers: ['公司名称', '未命名列2', '邮箱'], sheets: [{ headers: ['公司名称', '未命名列2', '邮箱'], rowNumbers: [3] }] } });
-  });
-  it('previews a seven-sheet 16740-row workbook with customer2461/contact8760',()=>{
-    const book=XLSX.utils.book_new();
-    const sizes=[2461,8760,1500,1500,1000,1000,519];
-    for(const [index,size] of sizes.entries()) XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([['名称'],...Array.from({length:size},(_,row)=>[`行${row}`])]),`表${index}`);
-    const result=parseWorkbookImport(XLSX.write(book,{type:'buffer',bookType:'xlsx'}),'all.xlsx');
-    expect(result.ok).toBe(true); if(!result.ok)return;
-    expect(result.data.sheets?.map(item=>item.rows.length)).toEqual(sizes);
-    expect(result.data.sheets?.every(item=>!item.error)).toBe(true);
-  });
-  it('marks oversized sheets as truncated while retaining other sheets',()=>{
-    const book=XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([['名称'],...Array.from({length:10002},(_,row)=>[`行${row}`])]),'超限');
-    XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([['名称'],['正常']]),'正常');
-    const result=parseWorkbookImport(XLSX.write(book,{type:'buffer',bookType:'xlsx'}),'all.xlsx');
-    expect(result.ok).toBe(true); if(!result.ok)return;
-    expect(result.data.sheets?.[0]?.error).toContain('截断'); expect(result.data.sheets?.[1]?.error).toBeUndefined();
-  });
-  it('preserves seven sheets and per-sheet errors without rejecting valid entity sheets',()=>{
-    const book=XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([[],['客户抬头'],['Acme']]),'客户');
-    XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([['客户抬头','联系人姓名'],['Acme','张三']]),'联系人');
-    XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([['重复','重复'],['a','b']]),'无关');
-    for(let i=0;i<4;i++) XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([['表头'],['值']]),`副本${i}`);
-    const result=parseWorkbookImport(XLSX.write(book,{type:'buffer',bookType:'xlsx'}),'all.xlsx');
-    expect(result.ok).toBe(true); if(!result.ok)return;
-    expect(result.data.sheets).toHaveLength(7); expect(result.data.sheets?.[0]?.rowNumbers).toEqual([3]);
-    expect(result.data.sheets?.[2]?.error).toContain('表头');
   });
   it.each(['', '\uFEFF'])('reads Chinese UTF-8 with or without BOM (%j)', bom => {
     const result = parseImportTable(Buffer.from(bom + text), 'leads.csv');

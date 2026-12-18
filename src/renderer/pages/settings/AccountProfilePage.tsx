@@ -2,6 +2,7 @@ import { AccountProfilePanel } from '../../components/AccountProfilePanel';
 import { useIdentity } from '../../IdentityContext';
 import { useQuery } from '@tanstack/react-query';
 import { ONLINE_CHANNELS, type AccountProfile, type Result } from '../../../shared/online-crm';
+import '../../components/FluentPage.css';
 
 /** Account and settings use the same main-content shell and session authority. */
 export function AccountProfilePage() {
@@ -25,7 +26,8 @@ export function AccountProfilePage() {
       levelCost: shared.growth.levelCost,
     } : undefined,
   } : undefined;
-  return <div className="mx-auto w-full max-w-6xl">
+  return <div className="fluent-page mx-auto w-full max-w-6xl">
+    <header className="account-profile-head"><h1>账号资料</h1><p>账号资料、经验和成长信息以中心账号为准。</p></header>
     <AccountProfilePanel identity={identity} extras={extras} />
   </div>;
 }

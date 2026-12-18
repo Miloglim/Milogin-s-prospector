@@ -57,6 +57,7 @@ CREATE TABLE send_queue (
   account_id integer NOT NULL, account_email text,
   subject text, tpl_body text, contact_vars text,
   send_mode text DEFAULT 'bcc' NOT NULL,
+  mode text DEFAULT 'live' NOT NULL,
   status text DEFAULT 'pending' NOT NULL, error text, error_kind text, sent_at text,
   tpl_name text, country text, language text, cc text,
   created_at text DEFAULT CURRENT_TIMESTAMP NOT NULL
@@ -69,7 +70,7 @@ let S: SendService;
 
 /** 模拟一次干净重启：全新内存库 + 全新 send.service 模块实例 */
 async function restartWith(opts: {
-  rows: Array<{ id: string; status: string }>;
+  rows: Array<{ id: string; status: string; campaignId?: string; batchId?: string }>;
   runningBatch?: { batchId: string; startedAt: string } | null;
 }): Promise<void> {
   const raw = new SQLLIB.Database();
@@ -77,7 +78,7 @@ async function restartWith(opts: {
   h.db = drizzle(raw, { schema });
   h.cfg = {
     fromName: "Sandbox", schedule: { timeWindowEnabled: true, startHour: 9, endHour: 8, groupSize: 20, groupDelayMinSeconds: 0, groupDelayMaxSeconds: 0 },
-    test: { email: "self@test.local", company: "Test Co", enabled: true, dryRun: true },
+    test: { email: "self@test.local", company: "Test Co", enabled: true, dryRun: false },
     crm: { followupDays: {}, todoAdvanceDays: 2, autoArchiveDays: 30 },
     sendQuota: { dailyLimit: 0, firstSendAt: null, sentToday: 0 },
     runningBatch: opts.runningBatch ?? null,
@@ -86,7 +87,8 @@ async function restartWith(opts: {
   db.insert(schema.emailAccounts).values({ email: "sender@test.local", encryptedPass: "x" } as never).run();
   for (const r of opts.rows) {
     db.insert(schema.sendQueue).values({
-      id: r.id, batchId: "batch-ab12cd34",
+      id: r.id, batchId: r.batchId ?? "batch-ab12cd34", campaignId: r.campaignId ?? null,
+      mode: "live",
       recipients: JSON.stringify([{ contactId: 1, email: "a@b.c", name: "A" }]),
       accountId: 1, status: r.status, createdAt: new Date().toISOString(),
     }).run();
@@ -172,6 +174,8 @@ describe("中断批次启动确认", () => {
       id: "other", batchId: "other-batch", recipients: JSON.stringify([{ contactId: 2, email: "b@b.c", name: "B" }]),
       accountId: 1, status: "pending", createdAt: new Date().toISOString(),
     }).run();
+    (h.cfg.test as { dryRun: boolean }).dryRun = true;
+    h.db.update(schema.sendQueue).set({ mode: "test" }).run();
 
     S.claimInterruptedBatch();
     const summary = S.getInterruptedBatchStatus();
@@ -185,6 +189,34 @@ describe("中断批次启动确认", () => {
     expect(h.cfg.interruptedBatch).toBeNull();
   });
 
+  it("模式开关变化时阻止把测试中断批次当成真实批次恢复", async () => {
+    await restartWith({
+      rows: [{ id: "test-batch", status: "pending" }],
+      runningBatch: { batchId: "batch-ab12cd34", startedAt: new Date().toISOString() },
+    });
+    h.db.update(schema.sendQueue).set({ mode: "test" }).run();
+    S.claimInterruptedBatch();
+
+    const summary = S.getInterruptedBatchStatus();
+    expect(summary).toMatchObject({ success: true, data: { mode: "test", pendingGroups: 1 } });
+    const restored = S.resumeInterruptedBatch();
+    expect(restored.success).toBe(false);
+    expect(restored.success ? "" : restored.error).toContain("测试批次");
+    expect(h.cfg.interruptedBatch).not.toBeNull();
+  });
+
+  it("clears an interrupted marker when no pending item can be recovered", async () => {
+    await restartWith({
+      rows: [{ id: "already-sent", status: "sent" }],
+      runningBatch: { batchId: "batch-ab12cd34", startedAt: new Date().toISOString() },
+    });
+    S.claimInterruptedBatch();
+
+    const summary = S.getInterruptedBatchStatus();
+    expect(summary).toEqual({ success: true, data: null });
+    expect(h.cfg.interruptedBatch).toBeNull();
+  }, 10_000);
+
   it("两步式手动入队（无标志）：重启不误自动启动，pending 原样保留", async () => {
     await restartWith({ rows: [{ id: "g1", status: "pending" }], runningBatch: null });
     expect(S.claimInterruptedBatch()).toBeNull();
@@ -192,6 +224,64 @@ describe("中断批次启动确认", () => {
     expect(S.getSendStatus().data!.isRunning).toBe(false);
     expect(h.cfg.runningBatch).toBeNull();
     expect(S.getQueueItems().data!.find(i => i.id === "g1")!.status).toBe("pending");
+  });
+
+  it("批次冻结的 test 模式不会被当前 live 开关改成真实 SMTP", async () => {
+    await restartWith({ rows: [] });
+    (h.cfg.test as { dryRun: boolean }).dryRun = false;
+    const smtp = vi.fn(async () => ({ success: true as const, data: { messageId: "should-not-send" } }));
+    S.setSendBccFn(smtp);
+    vi.useFakeTimers();
+    try {
+      const queued = await S.startQueue([{
+        id: "frozen-test", mode: "test", companyName: "Frozen", companyId: 1,
+        recipients: [{ contactId: 1, email: "test@example.test", name: "Test" }],
+        accountId: 1, subject: "Test", tplBody: "Test", contactVars: {}, status: "pending",
+      }], true);
+      expect(queued.success).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(smtp).not.toHaveBeenCalled();
+      expect(h.db.select().from(schema.sendQueue).all().find(row => row.id === "frozen-test")?.status).toBe("sent");
+    } finally {
+      S.cancelSend();
+      await vi.advanceTimersByTimeAsync(1000);
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+  });
+
+  it("启动一个模式的队列不会删除另一个模式的账本", async () => {
+    await restartWith({ rows: [] });
+    (h.cfg.test as { dryRun: boolean }).dryRun = true;
+    expect((await S.startQueue([{
+      id: "test-ledger", companyName: "Test", companyId: 1,
+      recipients: [{ contactId: 1, email: "test@example.test", name: "Test" }],
+      accountId: 1, subject: "Test", tplBody: "Test", contactVars: {}, status: "pending",
+    }], false)).success).toBe(true);
+    (h.cfg.test as { dryRun: boolean }).dryRun = false;
+    expect((await S.startQueue([{
+      id: "live-ledger", companyName: "Live", companyId: 2,
+      recipients: [{ contactId: 2, email: "live@example.test", name: "Live" }],
+      accountId: 1, subject: "Live", tplBody: "Live", contactVars: {}, status: "pending",
+    }], false)).success).toBe(true);
+    const rows = h.db.select().from(schema.sendQueue).all();
+    expect(rows.find(row => row.id === "test-ledger")?.mode).toBe("test");
+    expect(rows.find(row => row.id === "live-ledger")?.mode).toBe("live");
+  });
+
+  it("任务卡启动只恢复该 campaign 的待发队列", async () => {
+    await restartWith({ rows: [
+      { id: "campaign-a", status: "pending", campaignId: "a", batchId: "batch-a" },
+      { id: "campaign-b", status: "pending", campaignId: "b", batchId: "batch-b" },
+    ] });
+    (h.cfg.test as { dryRun: boolean }).dryRun = false;
+    S.setSendBccFn(vi.fn(async () => ({ success: true as const, data: { messageId: null } })));
+    S.setSendNetworkAllowed(() => true);
+    const result = S.resumeQueue({ campaignId: "a" });
+    expect(result).toMatchObject({ success: true, data: { batchId: "batch-a", queued: 1 } });
+    const rows = h.db.select().from(schema.sendQueue).all();
+    expect(rows.find(row => row.id === "campaign-b")?.status).toBe("pending");
+    S.cancelSend();
   });
 
   it("标志残留但队列无 pending 行（批次其实已完成）：不启动、标志清掉不残留", async () => {

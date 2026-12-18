@@ -7,7 +7,6 @@ import { LEAD_ROUTES } from '../../../server/core/leads';
 import { failure, success } from '../../../server/core/crm';
 import type { PrepareImportedLeadsInput, PreparedCampaignNextStep } from '../../shared/online-crm';
 import {CENTER_CONTACT_GROUP_ROUTE,centerContactGroupQuery,centerContactQuery,centerContactPath,type CenterContactGroupPage,type CenterContactGroupQuery,type CenterContactPage,type CenterContactQuery} from '../../../server/core/center-contacts';
-import { WORKBOOK_IMPORT_ROUTE, type WorkbookImportRequest, type WorkbookImportReceipt } from '../../../server/core/customer-import';
 import type { FollowupTask, TaskQuery, TaskPage, TaskCreate, TaskReschedule, TaskComplete, TaskCancel } from '../../../server/core/tasks';
 import { TEAM_ATTENTION_ROUTES, type TeamAttentionCreate, type TeamAttentionItem, type TeamAttentionPage, type TeamAttentionQuery, type TeamAttentionTransitionAction } from '../../../server/core/team-attention';
 import { TEAM_MONITORING_LIMITS, TEAM_MONITORING_ROUTES, type TeamMonitoringContactSummary, type TeamMonitoringMailDetail, type TeamMonitoringMemberDetail, type TeamMonitoringOverview, type TeamMonitoringQuery } from '../../../server/core/team-monitoring';
@@ -53,7 +52,6 @@ export interface OnlineCrmPort {
   accountProfile?():Promise<Result<AccountProfile>>;
   request<T>(method:string,path:string,body?:unknown,requireCenterReceipt?:boolean):Promise<Result<T>>;
   preview(input?:ImportFileContent):Promise<Result<ImportPreview>>; feed(input?:OnlineFeedRequest):Promise<Result<OnlineFeed>>;
-  workbookPreview?():Promise<Result<ImportPreview>>;
   status?():Promise<Result<OnlineSessionSnapshot>>; restore?():Promise<Result<OnlineSessionSnapshot>>;
   accounts?():Promise<Result<LoginAccountQuery>>;
   loginAccount?(input:SavedAccountLogin):Promise<Result<OnlineSessionSnapshot>>;
@@ -98,8 +96,26 @@ export interface OnlineCrmPort {
   salesCaseList?(query:{limit:number;offset:number}):Promise<Result<SalesCase[]>>;
 }
 export function createOnlineCrmService(port:OnlineCrmPort) {
+  const MIRROR_REFRESH_DEBOUNCE_MS=1500;
+  let mirrorRefreshTimer:ReturnType<typeof setTimeout>|null=null;
   const validated = <I,T>(input:unknown,parse:(value:unknown)=>Result<I>,send:(value:I)=>Promise<Result<T>>):Promise<Result<T>> => {
     const value=parse(input);return value.ok?send(value.data):Promise.resolve(value);
+  };
+  // Shared CRM writes must refresh the local contact mirror immediately; waiting
+  // for the 60s background pull leaves inbox matching and local reads stale.
+  const refreshMirror = ():void => {
+    if(!port.refreshContactMirror)return;
+    // Imports write in batches; coalesce bursts into one mirror pull.
+    if(mirrorRefreshTimer)return;
+    mirrorRefreshTimer=setTimeout(()=>{
+      mirrorRefreshTimer=null;
+      void port.refreshContactMirror!().catch(error=>Log.warn('online.mirror',`联系人镜像刷新失败: ${error instanceof Error?error.message:String(error)}`));
+    },MIRROR_REFRESH_DEBOUNCE_MS);
+  };
+  const written = async <T>(work:Promise<Result<T>>):Promise<Result<T>> => {
+    const result=await work;
+    if(result.ok)refreshMirror();
+    return result;
   };
   const live = <T>(method:string,path:string,body?:unknown):Promise<Result<T>> => port.requestLive?.(method,path,body) ?? port.request<T>(method,path,body,true);
   const monitoringPage = (limit:number,offset:number):boolean => Number.isSafeInteger(limit) && limit>=1 && limit<=TEAM_MONITORING_LIMITS.pageMax && Number.isSafeInteger(offset) && offset>=0;
@@ -114,6 +130,7 @@ export function createOnlineCrmService(port:OnlineCrmPort) {
   };
   const decision=async(action:'accept'|'reject'|'cancel',input:unknown)=>{
     const result=await validated(input,contactAssignmentDecision,value=>port.request<ContactAssignment>('POST',`${CONTACT_ASSIGNMENT_ROUTES.assignments}/${encodeURIComponent(value.requestId)}/${action}`,value));
+    if(result.ok)refreshMirror();
     if(action==='accept'&&result.ok&&Number.isSafeInteger(result.data.contactId)&&result.data.contactId>0&&typeof result.data.customerId==='string'&&result.data.customerId){
       const ref={contactId:result.data.contactId,customerId:result.data.customerId};
       const ensured=await port.request<SalesCase>('POST','/api/crm/sales-cases/ensure',{...ref,source:'assignment_accept'},true);
@@ -126,6 +143,7 @@ export function createOnlineCrmService(port:OnlineCrmPort) {
   };
   const groupDecision=async(action:'accept'|'reject'|'cancel',input:unknown)=>{
     const result=await validated(input,contactAssignmentGroupDecision,value=>port.request<ContactAssignmentReceipt>('POST',`${CONTACT_ASSIGNMENT_ROUTES.groups}/${encodeURIComponent(value.groupId)}/${action}`,value));
+    if(result.ok)refreshMirror();
     if(action==='accept'&&result.ok){
       const refs=result.data.items.filter(item=>Number.isSafeInteger(item.contactId)&&item.contactId>0&&typeof item.customerId==='string'&&item.customerId).map(item=>({contactId:item.contactId,customerId:item.customerId}));
       if(!refs.length)return result;
@@ -147,39 +165,39 @@ export function createOnlineCrmService(port:OnlineCrmPort) {
       if(query.customerId)params.set('customerId',query.customerId);
       return port.request<ContactSharePage>('GET',`${CONTACT_SHARING_ROUTES.shares}?${params}`,undefined,true);
     }),
-    createContactShare:(input:ContactShareCreate)=>validated(input,contactShareCreate,value=>port.request<ContactShare>('POST',CONTACT_SHARING_ROUTES.shares,value,true)),
-    shareContactWithTeam:(input:ContactTeamShareCreate)=>validated(input,contactTeamShareCreate,value=>port.request<ContactTeamShareReceipt>('POST',CONTACT_SHARING_ROUTES.team,value,true)),
+    createContactShare:(input:ContactShareCreate)=>validated(input,contactShareCreate,value=>written(port.request<ContactShare>('POST',CONTACT_SHARING_ROUTES.shares,value,true))),
+    shareContactWithTeam:(input:ContactTeamShareCreate)=>validated(input,contactTeamShareCreate,value=>written(port.request<ContactTeamShareReceipt>('POST',CONTACT_SHARING_ROUTES.team,value,true))),
     decideContactShare:(input:ContactShareDecisionInput)=>{
       if(!input||!['accept','reject','revoke'].includes(input.action))return Promise.resolve(failure('INVALID_INPUT','共享操作无效'));
       const {action,...decisionInput}=input;
-      return validated(decisionInput,contactShareDecision,value=>port.request<ContactShare>('POST',`${CONTACT_SHARING_ROUTES.shares}/${encodeURIComponent(value.shareId)}/${action}`,value,true));
+      return validated(decisionInput,contactShareDecision,value=>written(port.request<ContactShare>('POST',`${CONTACT_SHARING_ROUTES.shares}/${encodeURIComponent(value.shareId)}/${action}`,value,true)));
     },
-    updateContactShare:(input:ContactShareUpdate)=>validated(input,contactShareUpdate,value=>port.request<ContactShare>('POST',`${CONTACT_SHARING_ROUTES.shares}/${encodeURIComponent(value.shareId)}/update`,value,true)),
+    updateContactShare:(input:ContactShareUpdate)=>validated(input,contactShareUpdate,value=>written(port.request<ContactShare>('POST',`${CONTACT_SHARING_ROUTES.shares}/${encodeURIComponent(value.shareId)}/update`,value,true))),
     contactShareMembers:()=>port.request<ContactShareMember[]>('GET',CONTACT_SHARING_ROUTES.members,undefined,true),
     deleteContacts:(input:ContactDelete)=>validated(input,contactDelete,async v=>{
       Log.debug('online.contacts.delete',`向中心发送删除请求 ${v.contacts.length} 个联系人`);
       const result=await port.request<ContactDeleteReceipt>('POST',CONTACT_DELETE_ROUTE,v,true);
-      if(result.ok)Log.debug('online.contacts.delete',`中心删除回执完成 ${result.data.deleted.length} 个联系人`);
+      if(result.ok){Log.debug('online.contacts.delete',`中心删除回执完成 ${result.data.deleted.length} 个联系人`);refreshMirror();}
       else Log.warn('online.contacts.delete',`中心删除失败 ${result.error.code}: ${result.error.message}`);
       return result;
     }),
-    createCompany:(input:CompanyCreate)=>validated(input,companyCreate,v=>port.request<CompanyDetail>('POST',COMPANY_ROUTE,v,true)),
-    deleteCompany:(input:CompanyDelete)=>validated(input,companyDelete,v=>port.request<{companyId:number}>('POST',`${COMPANY_ROUTE}/${v.companyId}/delete`,v,true)),
+    createCompany:(input:CompanyCreate)=>validated(input,companyCreate,v=>written(port.request<CompanyDetail>('POST',COMPANY_ROUTE,v,true))),
+    deleteCompany:(input:CompanyDelete)=>validated(input,companyDelete,v=>written(port.request<{companyId:number}>('POST',`${COMPANY_ROUTE}/${v.companyId}/delete`,v,true))),
     companies:(input:CompanyQuery)=>validated(input,companyQuery,v=>port.request<CompanyPage>('GET',`${COMPANY_ROUTE}?${new URLSearchParams({search:v.search,scope:v.scope,limit:String(v.limit),offset:String(v.offset)})}`,undefined,true)),
     companyDetail:(input:{companyId:number;scope:CompanyQuery['scope']})=>validated(input,companyRef,v=>port.request<CompanyDetail>('GET',`${COMPANY_ROUTE}/${v.companyId}?scope=${v.scope}`,undefined,true)),
-    companyUpdate:(input:CenterCompanyUpdate)=>validated(input,companyUpdate,value=>port.request<CenterContactDetail>('POST',`${CONTACT_ASSIGNMENT_ROUTES.contact}/${encodeURIComponent(String(value.contactId))}/company`,value,true)),
+    companyUpdate:(input:CenterCompanyUpdate)=>validated(input,companyUpdate,value=>written(port.request<CenterContactDetail>('POST',`${CONTACT_ASSIGNMENT_ROUTES.contact}/${encodeURIComponent(String(value.contactId))}/company`,value,true))),
     contactDetail:(input:CenterContactRef)=>validated(input,contactRef,value=>port.contactDetail?port.contactDetail(value):port.request<CenterContactDetail>('GET',`${CONTACT_ASSIGNMENT_ROUTES.contact}/${encodeURIComponent(String(value.contactId))}?customerId=${encodeURIComponent(value.customerId)}`)),
     contactMonitorDetail:(input:CenterContactRef)=>validated(input,contactRef,value=>port.contactMonitorDetail?port.contactMonitorDetail(value):port.request<ContactMonitorDetail>('GET',`${CONTACT_ASSIGNMENT_ROUTES.monitor}/${encodeURIComponent(String(value.contactId))}?customerId=${encodeURIComponent(value.customerId)}`)),
-    contactUpdate:(input:CenterContactUpdate)=>validated(input,contactUpdate,value=>port.contactUpdate?port.contactUpdate(value):port.request<CenterContactDetail>('POST',`${CONTACT_ASSIGNMENT_ROUTES.contact}/${encodeURIComponent(String(value.contactId))}/update`,value,true)),
-    contactFollowup:(input:CenterContactFollowup)=>validated(input,contactFollowup,value=>port.contactFollowup?port.contactFollowup(value):port.request<CenterContactDetail>('POST',`${CONTACT_ASSIGNMENT_ROUTES.contact}/${encodeURIComponent(String(value.contactId))}/followups`,value,true)),
+    contactUpdate:(input:CenterContactUpdate)=>validated(input,contactUpdate,value=>written(port.contactUpdate?port.contactUpdate(value):port.request<CenterContactDetail>('POST',`${CONTACT_ASSIGNMENT_ROUTES.contact}/${encodeURIComponent(String(value.contactId))}/update`,value,true))),
+    contactFollowup:(input:CenterContactFollowup)=>validated(input,contactFollowup,value=>written(port.contactFollowup?port.contactFollowup(value):port.request<CenterContactDetail>('POST',`${CONTACT_ASSIGNMENT_ROUTES.contact}/${encodeURIComponent(String(value.contactId))}/followups`,value,true))),
     assignments:(input:ContactAssignmentQuery)=>validated(input,contactAssignmentQuery,query=>port.request<ContactAssignmentPage>('GET',`${CONTACT_ASSIGNMENT_ROUTES.assignments}?view=${encodeURIComponent(query.view)}&status=${encodeURIComponent(query.status)}&search=${encodeURIComponent(query.search)}&limit=${query.limit}&offset=${query.offset}${query.requestId?`&requestId=${encodeURIComponent(query.requestId)}`:''}${query.groupId?`&groupId=${encodeURIComponent(query.groupId)}`:''}`)),
     assignmentGroups:(input:ContactAssignmentGroupQuery)=>validated(input,contactAssignmentGroupQuery,query=>port.request<ContactAssignmentGroupPage>('GET',`${CONTACT_ASSIGNMENT_ROUTES.groups}?${new URLSearchParams({view:query.view,status:query.status,search:query.search,limit:String(query.limit),offset:String(query.offset)})}`)),
-    createAssignments:(input:ContactAssignmentCreate)=>validated(input,contactAssignmentCreate,value=>port.request<ContactAssignmentReceipt>('POST',CONTACT_ASSIGNMENT_ROUTES.assignments,value)),
+    createAssignments:(input:ContactAssignmentCreate)=>validated(input,contactAssignmentCreate,value=>written(port.request<ContactAssignmentReceipt>('POST',CONTACT_ASSIGNMENT_ROUTES.assignments,value))),
     acceptAssignment:(input:ContactAssignmentDecision)=>decision('accept',input),
     rejectAssignment:(input:ContactAssignmentDecision)=>decision('reject',input),
     cancelAssignment:(input:ContactAssignmentDecision)=>decision('cancel',input),
-    transferAssignment:(input:ContactAssignmentTransfer)=>validated(input,contactAssignmentTransfer,value=>port.request<ContactAssignment>('POST',`${CONTACT_ASSIGNMENT_ROUTES.assignments}/${encodeURIComponent(value.requestId)}/transfer`,value)),
-    expireAssignments:(input:ContactAssignmentExpiryInput)=>validated(input,contactAssignmentExpiry,value=>port.request<ContactAssignmentExpiryReceipt>('POST',CONTACT_ASSIGNMENT_ROUTES.expire,value)),
+    transferAssignment:(input:ContactAssignmentTransfer)=>validated(input,contactAssignmentTransfer,value=>written(port.request<ContactAssignment>('POST',`${CONTACT_ASSIGNMENT_ROUTES.assignments}/${encodeURIComponent(value.requestId)}/transfer`,value))),
+    expireAssignments:(input:ContactAssignmentExpiryInput)=>validated(input,contactAssignmentExpiry,value=>written(port.request<ContactAssignmentExpiryReceipt>('POST',CONTACT_ASSIGNMENT_ROUTES.expire,value))),
     acceptAssignmentGroup:(input:ContactAssignmentGroupDecision)=>groupDecision('accept',input),
     rejectAssignmentGroup:(input:ContactAssignmentGroupDecision)=>groupDecision('reject',input),
     cancelAssignmentGroup:(input:ContactAssignmentGroupDecision)=>groupDecision('cancel',input),
@@ -303,8 +321,6 @@ export function createOnlineCrmService(port:OnlineCrmPort) {
     takeoverHandoff:(input:OnlineHandoffTakeover)=>port.takeoverHandoff?.(input) ?? Promise.resolve(failure('UNAVAILABLE','旧电脑接管暂不可用')),
     cancelHandoff:(input:OnlineHandoffToken)=>port.cancelHandoff?.(input) ?? Promise.resolve(failure('UNAVAILABLE','取消换机暂不可用')),
     accountProfile:()=>port.accountProfile?.() ?? Promise.resolve(failure('UNAVAILABLE','账号资料暂不可用')),
-    workbookPreview:()=>port.workbookPreview?.() ?? Promise.resolve(failure('UNAVAILABLE','工作簿预览暂不可用')),
-    importWorkbook:(input:WorkbookImportRequest)=>port.request<WorkbookImportReceipt>('POST',WORKBOOK_IMPORT_ROUTE,input),
     status:()=>port.status?.() ?? Promise.resolve(failure('UNAVAILABLE','身份状态不可用')),
     restore:()=>port.restore?.() ?? Promise.resolve(failure('UNAVAILABLE','登录恢复不可用')),
     accounts:()=>port.accounts?.() ?? Promise.resolve(failure('UNAVAILABLE','账号预设暂不可用')),
@@ -314,15 +330,16 @@ export function createOnlineCrmService(port:OnlineCrmPort) {
     bootstrap:()=>port.request<LeadBootstrap>('GET','/api/crm/bootstrap'),
     importRows:async(input:ImportRequest)=>{
       const result=await port.request<ImportReceipt>('POST','/api/crm/imports',input,true);
+      if(result.ok)refreshMirror();
       return result;
     },
     leadIngressDecision:(input:LeadIngressDecisionQuery)=>{const parsed=validateLeadIngressDecisionQuery(input?.source,input?.idempotencyKey);if(!parsed.ok)return Promise.resolve(parsed);return port.leadIngressDecision?.(parsed.data)??port.request<LeadIngressDecisionDTO>('GET',`${LEAD_INGRESS_ROUTES.decision}?source=${encodeURIComponent(parsed.data.source)}&idempotencyKey=${encodeURIComponent(parsed.data.idempotencyKey)}`);},
     resolveLeadIngress:(input:LeadIngressResolutionCommand)=>{const parsed=validateLeadIngressResolution(input);if(!parsed.ok)return Promise.resolve(parsed);return port.resolveLeadIngress?.(parsed.data)??port.request<LeadIngressResolutionReceipt>('POST',LEAD_INGRESS_ROUTES.resolve,parsed.data);},
-    publish:(id:string,input:PublishRequest)=>port.request<PublishReceipt>('POST',`/api/crm/imports/${encodeURIComponent(id)}/publish`,input),
+    publish:(id:string,input:PublishRequest)=>written(port.request<PublishReceipt>('POST',`/api/crm/imports/${encodeURIComponent(id)}/publish`,input)),
     list:(query:LeadQuery)=>port.request<LeadPage>('GET',`/api/crm/leads?view=${query.view}&search=${encodeURIComponent(query.search)}&limit=${query.limit}&offset=${query.offset}${query.assignment ? `&assignment=${encodeURIComponent(query.assignment)}` : ''}${query.stage ? `&stage=${encodeURIComponent(query.stage)}` : ''}${query.followupOnly !== undefined ? `&followupOnly=${query.followupOnly}` : ''}`),
     detail:(id:string)=>port.request<LeadDetail>('GET',`/api/crm/leads/${encodeURIComponent(id)}`),
-    createCustomer:(input:CustomerCreate)=>port.request<LeadDetail>('POST','/api/crm/leads',input),
-    updateCustomer:(input:CustomerUpdate)=>port.request<LeadDetail>('POST',`/api/crm/leads/${encodeURIComponent(input.customerId)}/update`,input),
+    createCustomer:(input:CustomerCreate)=>written(port.request<LeadDetail>('POST','/api/crm/leads',input)),
+    updateCustomer:(input:CustomerUpdate)=>written(port.request<LeadDetail>('POST',`/api/crm/leads/${encodeURIComponent(input.customerId)}/update`,input)),
     members:(query:MemberQuery)=>port.request<MemberPage>('GET',`${LEAD_ROUTES.members}?search=${encodeURIComponent(query.search)}&limit=${query.limit}&offset=${query.offset}`),
     followup:(input:FollowupRequest)=>port.request<LeadDetail>('POST',`/api/crm/leads/${encodeURIComponent(input.customerId)}/followups`,input),
     feed:(input?:OnlineFeedRequest)=>port.feed(input), read:(id:string)=>port.request<void>('POST',`/api/crm/notifications/${encodeURIComponent(id)}/read`,{}), readAll:()=>port.request<NotificationReadAllReceipt>('POST',NOTIFICATION_ROUTES.readAll,{}),

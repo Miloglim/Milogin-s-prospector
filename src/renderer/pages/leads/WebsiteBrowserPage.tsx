@@ -6,11 +6,13 @@ import {
   CloseOutlined,
   ExportOutlined,
   HomeOutlined,
+  KeyOutlined,
   PlusOutlined,
   ReloadOutlined,
   StopOutlined,
   TableOutlined,
 } from "@ant-design/icons";
+import { message } from "antd";
 import {
   displayWebsiteUrl,
   isSafeExternalUrl,
@@ -19,11 +21,13 @@ import {
   type WebsiteTab,
 } from "../../../shared/websites";
 import type { CapturedContactList } from "../../../shared/website-contact-capture";
+import { isLoginAutofillSite } from "../../../shared/website-login-autofill";
 import { siteToolFor } from "../../../shared/site-tools";
 import { useWebsiteBrowserView } from "./useWebsiteBrowserView";
 import { ContactParserPanel } from "./ContactParserPanel";
 import { websiteIconUrl } from "./website-icons";
 import "./leads.css";
+import "../../components/FluentPage.css";
 
 const LOAD_TOKEN_MIN_INTERVAL_MS = 800;
 
@@ -71,6 +75,7 @@ export function WebsiteBrowserPage({ siteId }: { siteId: string }) {
   const [parserMounted, setParserMounted] = useState(false);
   const [initialCapture, setInitialCapture] = useState<CapturedContactList | undefined>();
   const [captureNonce, setCaptureNonce] = useState(0);
+  const [loginSaved, setLoginSaved] = useState(false);
   const [loadToken, setLoadToken] = useState(0);
   const loadedUrlRef = useRef("");
   const lastTokenBumpRef = useRef(0);
@@ -90,7 +95,18 @@ export function WebsiteBrowserPage({ siteId }: { siteId: string }) {
   const origin = safeOrigin(state.displayUrl, entry?.url ?? "");
   const showSkeleton = state.status === "loading" && !hasLoaded;
   const supportsContactParser = siteToolFor(activeSiteId)?.id === "contact-parser";
+  const supportsLoginReminder = isLoginAutofillSite(activeSiteId);
   siteIdRef.current = activeSiteId;
+
+  useEffect(() => {
+    if (!supportsLoginReminder || state.status !== "ready") return;
+    let cancelled = false;
+    void view.loginStatus(activeSiteId).then(result => {
+      if (cancelled) return;
+      setLoginSaved(result.ok && result.data.saved);
+    });
+    return () => { cancelled = true; };
+  }, [activeSiteId, state.status, supportsLoginReminder, view.loginStatus]);
 
   useEffect(() => {
     if (state.revision < 0) return;
@@ -213,6 +229,28 @@ export function WebsiteBrowserPage({ siteId }: { siteId: string }) {
     if (!result.ok) setNotice(result.error.message);
   };
 
+  const saveLogin = async () => {
+    setNotice("");
+    const result = await view.saveLogin(activeSiteId);
+    if (!result.ok) {
+      message.error(result.error.message);
+      return;
+    }
+    setLoginSaved(true);
+    message.success("已保存，下次登录页会自动填充");
+  };
+
+  const clearLogin = async () => {
+    setNotice("");
+    const result = await view.clearLogin(activeSiteId);
+    if (!result.ok) {
+      message.error(result.error.message);
+      return;
+    }
+    setLoginSaved(false);
+    message.success("已清除登录信息");
+  };
+
   const retry = () => {
     setNotice("");
     setHasLoaded(false);
@@ -235,7 +273,7 @@ export function WebsiteBrowserPage({ siteId }: { siteId: string }) {
   };
 
   return (
-    <div className="website-browser-page">
+    <div className="website-browser-page fluent-page">
       <div className="website-browser-tabbar">
         {state.activeTabId !== null && state.tabs.length > 0 ? (
           <div className="website-browser-tablist" role="tablist" aria-label="网站标签页">
@@ -344,6 +382,31 @@ export function WebsiteBrowserPage({ siteId }: { siteId: string }) {
         </div>
 
         <div className="website-browser-tools">
+          {supportsLoginReminder && (
+            <>
+              <button
+                type="button"
+                className={`website-browser-login${loginSaved ? " is-active" : ""}`}
+                title={loginSaved ? "更新登录信息" : "保存登录信息"}
+                aria-label={loginSaved ? "更新登录信息" : "保存登录信息"}
+                aria-pressed={loginSaved}
+                onClick={() => void saveLogin()}
+              >
+                <KeyOutlined aria-hidden="true" />
+              </button>
+              {loginSaved && (
+                <button
+                  type="button"
+                  className="website-browser-login-clear"
+                  title="清除登录信息"
+                  aria-label="清除登录信息"
+                  onClick={() => void clearLogin()}
+                >
+                  <CloseOutlined aria-hidden="true" />
+                </button>
+              )}
+            </>
+          )}
           {supportsContactParser && (
             <button
               type="button"

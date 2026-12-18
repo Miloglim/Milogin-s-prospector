@@ -20,6 +20,7 @@ import {
 import { siteToolFor } from "../../../shared/site-tools";
 import { useOptionalIdentity } from "../../IdentityContext";
 import "./leads.css";
+import "./LeadsFluent.css";
 import { websiteIconUrl } from "./website-icons";
 
 type CategoryFilter = WebsiteCategory | "all";
@@ -261,7 +262,7 @@ export function WebsiteDirectoryPage() {
   const browsingHome = !query.trim() && category === "all";
 
   return (
-    <section className="website-directory">
+    <section className="website-directory leads-fluent">
       <header className="website-directory-header">
         <div className="website-directory-title">
           <h1>外贸导航</h1>

@@ -23,6 +23,9 @@ type WebsiteBrowserHost = Pick<
   | 'readContacts'
   | 'startContactWatch'
   | 'stopContactWatch'
+  | 'loginStatus'
+  | 'saveLogin'
+  | 'clearLogin'
 >;
 
 const COMMANDS = new Set<WebsiteBrowserCommand>(['back', 'forward', 'reload', 'home', 'stop']);
@@ -149,6 +152,27 @@ export function registerWebsiteBrowserIpc(controller: WebsiteBrowserHost): void 
   }));
 
   ipcMain.handle(WEBSITE_BROWSER_CHANNELS.close, () => guarded(() => controller.close()));
+
+  ipcMain.handle(WEBSITE_BROWSER_CHANNELS.loginStatus, (_event, input: unknown) => guarded(() => {
+    const payload = record(input);
+    const requestedSite = payload ? siteId(payload.siteId) : null;
+    if (!requestedSite) return fail('INVALID_INPUT', '网站标识无效');
+    return controller.loginStatus(requestedSite);
+  }));
+
+  ipcMain.handle(WEBSITE_BROWSER_CHANNELS.saveLogin, (_event, input: unknown) => guarded(() => {
+    const payload = record(input);
+    const requestedSite = payload ? siteId(payload.siteId) : null;
+    if (!requestedSite) return fail('INVALID_INPUT', '网站标识无效');
+    return controller.saveLogin(requestedSite);
+  }));
+
+  ipcMain.handle(WEBSITE_BROWSER_CHANNELS.clearLogin, (_event, input: unknown) => guarded(() => {
+    const payload = record(input);
+    const requestedSite = payload ? siteId(payload.siteId) : null;
+    if (!requestedSite) return fail('INVALID_INPUT', '网站标识无效');
+    return controller.clearLogin(requestedSite);
+  }));
 
   ipcMain.handle(WEBSITE_BROWSER_CHANNELS.openExternal, (_event, input: unknown) => guarded(async () => {
     const payload = record(input);

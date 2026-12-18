@@ -29,7 +29,7 @@ function showPreparedCampaign(step: PreparedCampaignNextStep | undefined): void 
     title: `已准备开发任务：${step.eligible} 位联系人`,
     content: `任务「${step.name}」已保存为草稿，还没有发送。进入发送中心核对名单、内容和发送节奏后再启动。`,
     okText: '去发送中心', cancelText: '稍后处理',
-    onOk: () => { window.location.hash = '#/campaigns'; },
+    onOk: () => { window.location.hash = '#/assistant?task=followup'; },
   });
 }
 

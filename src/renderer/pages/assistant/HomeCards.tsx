@@ -142,7 +142,7 @@ const PARSED_BY_LABEL: Record<DevLetterApplied["parsedBy"], string> = {
 
 /** 卡片二：自动开发信弹窗。默认走确定性推荐；输入要求后由主进程解析成筛选条件实时重算（规范 §4）。
  *  红线不变：只出"推荐 + 预选 + 跳转"，入队与发送全部在发送界面由人确认。 */
-function DevLetterModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function DevLetterModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [ask, setAsk] = useState("");
   const [submitted, setSubmitted] = useState("");          // 已提交的要求（queryKey 用它，边打字不乱刷）
   const { data, isFetching } = useQuery({
@@ -162,7 +162,7 @@ function DevLetterModal({ open, onClose }: { open: boolean; onClose: () => void 
       `首页「自动开发信」${how}推荐 ${rec.groupSize} 位冷客户（每公司 1 位，限额内）`,
       rec.contacts.flatMap(c => c.centerReference ? [c.centerReference] : []),
     );
-    window.location.hash = "#/campaigns?create=1";
+    window.location.hash = "#/assistant?campaignCreate=1";
     onClose();
   };
   return (
@@ -194,6 +194,7 @@ function DevLetterModal({ open, onClose }: { open: boolean; onClose: () => void 
         <div className="space-y-3 py-1">
           <div className="flex items-center gap-2 flex-wrap text-[12px] text-gray-500">
             <Tag color="teal" className="!mr-0">推荐 {rec.groupSize} 位</Tag>
+            <Tag className="!mr-0">范围：我的线索 + 分配线索</Tag>
             <span>来自 {rec.totalCandidates} 位未触达冷客户（{rec.companyCount} 家公司，每家 1 位）</span>
             <Tag className="!mr-0" color={rec.applied?.parsedBy === "model" ? "blue" : "default"}>
               {PARSED_BY_LABEL[rec.applied?.parsedBy ?? "none"]}
@@ -223,7 +224,7 @@ function DevLetterModal({ open, onClose }: { open: boolean; onClose: () => void 
             ]}
           />
           <div className="text-[11px] text-gray-400">
-            确定后带名单进入「发送中心 · 开发任务」，在创建任务子窗口里确认名单与发送模式——这里不会直接入队或发送。
+            确定后进入「待处理 · 开发任务」，在创建任务窗口里确认名单与发送模式——这里不会直接入队或发送。
           </div>
         </div>
       )}

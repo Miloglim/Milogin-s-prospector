@@ -57,13 +57,13 @@ export function createAdminService(repo:AdminRepository,authRepo:AuthRepository,
    const actor=await authenticated(token);if(!actor.ok)return actor;
    if(input.action==='user.create'){
     if(!actor.data.identityAdmin)return failure('FORBIDDEN','无创建用户权限');
-    if(!isNewAccountPassword(password))return failure('INVALID_INPUT','初始密码至少6位，仅允许英文字母和数字');
+    if(!isNewAccountPassword(password))return failure('INVALID_INPUT','初始密码至少6位，仅允许英文字母、数字或英文符号');
     try{const result=await repo.mutate(tokens.hash(token),{...input,email:input.email.trim().toLowerCase()},undefined,await passwords.hash(password));return result.ok?success({}):result;}
     catch{return failure('UNAVAILABLE','创建用户暂不可用');} // never expose the password/hash
    }
     if(input.action==='user.restore'){
      if(!actor.data.identityAdmin)return failure('FORBIDDEN','无账号恢复权限');
-     if(!isNewAccountPassword(password))return failure('INVALID_INPUT','初始密码至少6位，仅允许英文字母和数字');
+     if(!isNewAccountPassword(password))return failure('INVALID_INPUT','初始密码至少6位，仅允许英文字母、数字或英文符号');
      try{const result=await repo.mutate(tokens.hash(token),input,undefined,await passwords.hash(password));return result.ok?success({}):result;}
      catch{return failure('UNAVAILABLE','恢复用户暂不可用');} // never expose password/hash
     }
@@ -93,12 +93,10 @@ export function createAdminService(repo:AdminRepository,authRepo:AuthRepository,
   },
   async consume(input:unknown):Promise<Result<void>> {
    if(!object(input)||Object.keys(input).some(k=>k!=='token'&&k!=='password')||typeof input.token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(input.token)
-    ||!isNewAccountPassword(input.password))return failure('INVALID_INPUT','密码至少6位，仅允许英文字母和数字');
+    ||!isNewAccountPassword(input.password))return failure('INVALID_INPUT','密码至少6位，仅允许英文字母、数字或英文符号');
    try {return await repo.consume(tokens.hash(input.token),await passwords.hash(input.password));}
    catch {return failure('UNAVAILABLE','密码设置暂不可用');} // fail closed without returning password/hash
   },
  };
 }
 export type AdminService=ReturnType<typeof createAdminService>;
-
-

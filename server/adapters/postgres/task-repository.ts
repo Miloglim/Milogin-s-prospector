@@ -120,6 +120,13 @@ export class PostgresTaskRepository implements TaskRepository {
   const rows=await db.query(`SELECT ${COLUMNS},c.created_by,c.owner_user_id,c.origin,c.state FROM crm_followup_tasks t JOIN crm_customers c USING(customer_id) JOIN public.identity_users u ON u.user_id=COALESCE(c.owner_user_id,c.created_by) ${filter} ORDER BY CASE WHEN t.status='open' THEN 0 ELSE 1 END,t.due_at,t.task_id LIMIT $4 OFFSET $5`,[...params,input.limit,input.offset]);
   return success({items:rows.rows.map(r=>{const manage=canManage(a,r);delete r.created_by;delete r.owner_user_id;delete r.origin;delete r.state;return taskRow(r,manage);}),total:count.rows[0].n} as TaskPage);
  });}
+ openCustomerIds(hash:string){return this.authorized(hash,async(db,a)=>{
+  const owner=a.capabilities.includes('leads.develop'),ops=operations(a);
+  const scopeVisibility=administrator(a)?'($1::uuid IS NOT NULL)':ops?`(c.origin='operations'${owner?' OR c.owner_user_id=$1':''})`:owner?'c.owner_user_id=$1':'FALSE AND $1::uuid IS NOT NULL';
+  const rows=await db.query(`SELECT t.task_id::text AS "taskId",t.customer_id::text AS "customerId",t.due_at AS "dueAt",t.title,t.version FROM crm_followup_tasks t JOIN crm_customers c USING(customer_id) WHERE (${scopeVisibility}) AND t.status='open'`,[a.userId]);
+  const tasks=rows.rows.map(row=>({taskId:String(row.taskId),customerId:String(row.customerId),dueAt:new Date(row.dueAt).toISOString(),title:String(row.title),version:Number(row.version)}));
+  return success({customerIds:[...new Set(tasks.map(task=>task.customerId))],tasks});
+ });}
  detail(hash:string,id:string){return this.authorized(hash,(db,a)=>this.one(db,id,a));}
  reschedule(hash:string,input:TaskReschedule){return this.authorized(hash,async(db,a)=>{
   const existing=await this.one(db,input.taskId,a,true);if(!existing.ok)return existing;if(!existing.data.canManage)return failure('FORBIDDEN','只能处理自身任务');

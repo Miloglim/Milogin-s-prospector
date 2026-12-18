@@ -22,7 +22,7 @@ const source=`ux-${randomUUID()}`,log={write:()=>{}};
 type Member={id:string;token:string;name:string};
 let pool:Pool,server:Server,base:string,service:ReturnType<typeof createLeadService>,notifications:PostgresNotificationRepository;
 let actions:ReturnType<typeof createContactAssignmentService>;
-let ops:Member,sales:Member,other:Member,extra:Member;
+let ops:Member,sales:Member,other:Member,extra:Member,admin:Member;
 function unwrap<T>(r:Result<T>):T{if(!r.ok)throw Error(r.error.code);return r.data;}
 async function member(role:CrmRole):Promise<Member>{
  const id=randomUUID(),token=randomBytes(32).toString('base64url'),name=`${source} ${role}`;
@@ -41,7 +41,7 @@ describe.runIf(process.env.PROSPECTOR_PG_INTEGRATION==='1')('CRM experience auth
  beforeAll(async()=>{
   pool=new Pool(readTestDatabaseConfig());unwrap(await new PostgresCrmRepository(pool,log).migrate());unwrap(await new PostgresAuthRepository(pool,log).migrate());
   const leads=new PostgresLeadRepository(pool,log);unwrap(await leads.migrate());notifications=new PostgresNotificationRepository(pool,log);unwrap(await notifications.migrate());
-  service=createLeadService(leads,tokenAdapter);actions=createContactAssignmentService(leads,tokenAdapter);ops=await member('operations');sales=await member('sales');other=await member('sales');extra=await member('auditor');
+  service=createLeadService(leads,tokenAdapter);actions=createContactAssignmentService(leads,tokenAdapter);ops=await member('operations');sales=await member('sales');other=await member('sales');extra=await member('auditor');admin=await member('admin');
   const contacts=createContactAssignmentHandler(actions),crm=createCrmHandler(service),events=createEventsHandler(createNotificationService(notifications,tokenAdapter));
   server=createServer((request,response)=>{void (request.url?.startsWith('/api/crm/notifications')?events:request.url?.startsWith('/api/crm/contacts/')||request.url?.startsWith('/api/crm/contact-assignments')?contacts:crm)(request,response);});
   await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));base=`http://127.0.0.1:${(server.address() as {port:number}).port}`;
@@ -88,9 +88,9 @@ describe.runIf(process.env.PROSPECTOR_PG_INTEGRATION==='1')('CRM experience auth
   await pool.query('UPDATE companies SET name=$2 WHERE id=(SELECT company_id FROM crm_customers WHERE customer_id=$1)',[id,'UX current company']);await pool.query('UPDATE public.identity_users SET display_name=$2 WHERE user_id=$1',[sales.id,'Current actor name']);await dispatch();
   const url='/api/crm/notifications?deviceId=ux&after=0&limit=100',feed=(await get(url,sales)).body.data.items.filter((x:any)=>x.customerId===id);
   expect(feed).toHaveLength(4);expect(feed.every((x:any)=>x.summary.companyName==='UX current company')).toBe(true);expect(feed.filter((x:any)=>x.eventType==='crm.contact.followup').every((x:any)=>x.summary.actorName==='Current actor name')).toBe(true);
-  const notify=(await get(url,extra)).body.data.items.find((x:any)=>x.requestId===pending.requestId);expect(notify).toMatchObject({canOpen:false,customerId:'',version:0,assignmentStatus:'accepted',summary:{companyName:'UX current company'}});expect(JSON.stringify(notify)).not.toContain('@example.invalid');expect(notify).not.toHaveProperty('contactId');
+  const notify=(await get(url,extra)).body.data.items.find((x:any)=>x.requestId===pending.requestId);expect(notify).toMatchObject({canOpen:false,customerId:'',version:0,assignmentStatus:'accepted',summary:{companyName:'UX current company'}});expect(JSON.stringify(notify)).not.toContain('@example.invalid');expect(notify).not.toHaveProperty('contactId');const adminNotify=(await get(url,admin)).body.data.items.find((x:any)=>x.requestId===pending.requestId);expect(adminNotify).toMatchObject({canOpen:false,customerId:'',version:0,assignmentStatus:'accepted',summary:{companyName:'UX current company'}});expect(adminNotify).not.toHaveProperty('contactId');
   const payloads=(await pool.query('SELECT payload FROM public.identity_outbox WHERE customer_id=$1',[id])).rows;expect(JSON.stringify(payloads)).not.toContain('exact activity');
-  await pool.query('UPDATE crm_contact_assignment_requests SET target_user_id=$2 WHERE request_id=$1',[pending.requestId,other.id]);
+  await pool.query('UPDATE crm_contact_assignment_requests SET target_user_id=$2 WHERE request_id=$1',[pending.requestId,other.id]);await pool.query("UPDATE crm_contact_ownership SET ended_at=now() WHERE contact_id=$1 AND customer_id=$2 AND owner_user_id=$3 AND ended_at IS NULL",[ref.contactId,id,sales.id]);
   const revoked=(await get(url,sales)).body.data.items.filter((x:any)=>x.requestId===pending.requestId);expect(revoked.length).toBeGreaterThan(0);expect(revoked.every((x:any)=>!x.canOpen&&x.customerId==='')).toBe(true);expect((await get(url,sales)).body.data.items.some((x:any)=>x.customerId===id&&x.eventType==='crm.contact.followup')).toBe(false);
   expect((await get(`/api/crm/contacts/${ref.contactId}?customerId=${id}`,sales)).status).toBe(404);
   await pool.query("UPDATE public.identity_product_access SET active=false WHERE user_id=$1 AND product_id='crm'",[extra.id]);expect((await get(url,extra)).status).toBe(403);

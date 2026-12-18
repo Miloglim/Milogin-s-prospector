@@ -41,6 +41,11 @@ describe("htmlToText", () => {
     expect(out).toBe(`A & B <tag> "q" 's' end`);
   });
 
+  it("保留列表与签名结构并解码数字实体、移除 cid 占位", () => {
+    const html = `<p>Dear Daisy,</p><p>Please quote:</p><ul><li>POL: Shanghai</li><li>POD: Hamburg</li></ul><p>&#128222; C: 123</p><p>[cid:image001.png@example]</p>`;
+    expect(htmlToText(html)).toBe("Dear Daisy,\n\nPlease quote:\n\n- POL: Shanghai\n- POD: Hamburg\n\n📞 C: 123");
+  });
+
   it("多行空白压缩成最多一个空行", () => {
     const html = `<p>a</p>\n<p>b</p><br><br><br><p>c</p>`;
     const out = htmlToText(html);

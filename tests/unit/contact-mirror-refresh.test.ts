@@ -117,7 +117,7 @@ describe('authoritative contact mirror refresh', () => {
     store.replaceContacts(viewer, [contact]);
     expect(changes()).toEqual([]);
     expect(store.detail(viewer, contact)).toBeUndefined();
-    expect(store.commandRows(ctx)[0]).toMatchObject({ status: 'failed', input: command(contact).input });
+    expect(store.commandRows(viewer)[0]).toMatchObject({ status: 'conflict', input: command(contact).input });
     expect(store.ready(ctx)).toBe(false); expect(store.ready(viewer)).toBe(true);
   });
 
@@ -143,7 +143,7 @@ describe('authoritative contact mirror refresh', () => {
     const { store, raw } = fixture(), rows = [row(1), row(2)]; store.replaceContacts(ctx, rows);
     store.saveDetail(ctx, contactDetailSnapshot(rows[0])); store.putCommand(ctx, command(rows[0]));
     raw.prepare('INSERT INTO crm_contact_mail_events(event_key,payload) VALUES(?,?)').run('pending', JSON.stringify({ contactId: 2, customerId: 'customer-2', kind: 'received', direction: 'inbound' }));
-    raw.exec("CREATE TRIGGER reject_retirement BEFORE UPDATE ON crm_contact_commands BEGIN SELECT RAISE(ABORT,'forced retirement failure'); END");
+    raw.exec("CREATE TRIGGER reject_retirement BEFORE INSERT ON crm_contact_commands BEGIN SELECT RAISE(ABORT,'forced retirement failure'); END");
     expect(() => store.replaceContacts({ ...ctx, permissionKey: 'viewer' }, [row(1, { canEdit: false })])).toThrow('forced retirement failure');
     expect(store.contacts(ctx)).toEqual(rows); expect(store.ready(ctx)).toBe(true);
     expect(store.detail(ctx, rows[0])).toBeDefined(); expect(store.commandRows(ctx)[0].status).toBe('pending');

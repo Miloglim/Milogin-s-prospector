@@ -17,11 +17,16 @@ function fixture() {
 }
 
 describe('account creation character policy', () => {
-  it.each(['abc!123', 'abc 123', '密码123456', 'abc123\n', '12345'])('rejects a new password before hashing: %j', async password => {
+  it.each(['abc 123', '密码123456', 'abc123\n', '12345'])('rejects a new password before hashing: %j', async password => {
     const f = fixture();
     expect(await f.desktop.register({ email: 'new@example.invalid', password })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
     expect(f.hash).not.toHaveBeenCalled();
     expect(f.createSalesAccount).not.toHaveBeenCalled();
+  });
+  it('accepts printable English symbols in a new password', async () => {
+    const f = fixture();
+    expect((await f.desktop.register({ email: 'new@example.invalid', password: 'abc!123' })).ok).toBe(true);
+    expect(f.hash).toHaveBeenCalledWith('abc!123');
   });
   it.each(['中文@example.invalid', 'new @example.invalid', '.new@example.invalid', 'new..name@example.invalid', 'new@-example.invalid', 'new@example..invalid'])('rejects the same invalid email in self-registration and administrator creation: %s', async email => {
     const f = fixture();

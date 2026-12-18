@@ -21,8 +21,10 @@ import { STATUS_META, CRM_STAGES } from "../../components/ContactDetail";
 import { useOptionalIdentity } from '../../IdentityContext';
 import { ONLINE_CHANNELS, TASK_LIMITS, centerContactDisplayStatus, type ContactDelete, type ContactDeleteReceipt, type CenterContactRef, type CenterContactDetail, type ContactTouchStatus, type CustomerStage, type ContactMailAnalysisView, type FollowupTask, type TaskPage } from '../../../shared/online-crm';
 import { INBOX_ANALYSIS_CATEGORY_LABELS, INBOX_EVENTS, INBOX_FETCH_PHASES, INBOX_LIST_LIMITS, INBOX_SYNC_PHASES, inboxAnalysisAdmitsAttention, inboxAnalysisAdmitsTodo, normalizeInboxSubject, type InboxAnalysisView, type InboxConversationState, type InboxConversationStateBatchResult, type InboxFetchPhase, type InboxFetchProgress, type InboxLabel, type InboxListPage, type InboxSummary, type InboxSyncSnapshot, type InboxTodoBatchResult, type InboxTodoState, type InboxTodoStateResult } from '../../../shared/inbox';
+import { ASSISTANT_CHANNELS, ASSISTANT_QUEUE_CHANGED_EVENT } from '../../../shared/assistant';
 import { inboxMailNeedsReply, type InboxNeedsReplyMail } from '../../../shared/inbox-needs-reply';
 import { completeInboxTask, completeRepliedTask, openInboxTask, type InboxTaskRef } from './inbox-task-sync';
+import './InboxFluent.css';
 import type { InboxQuoteCard } from '../../../shared/inbox';
 import { InboxQuoteCardView } from './InboxQuoteCard';
 import { centerInvoke } from '../customers/centerContactPort';
@@ -32,6 +34,7 @@ import { useVisiblePolling } from '../../hooks/useVisiblePolling';
 import { useTeamContext } from '../team/team-data';
 import { saveTeamEmailReference } from '../team/team-compose';
 import { buildMailBodyDocument } from '../../lib/mail-body-document';
+import { invalidateMailBody, loadMailBody, peekMailBody } from '../../lib/mail-body-cache';
 
 interface MatchedContact { id: number; email: string; company: string; contactVersion?: number; canDelete?: boolean; centerReference?: CenterContactRef }
 interface MatchContactRow { id: number; email: string; companyName: string | null; contactVersion?: number; canDelete?: boolean; centerReference?: CenterContactRef }
@@ -40,13 +43,8 @@ const TODO_FEEDBACK_KEY = 'inbox-todo-feedback';
 const FOLDER_COLORS = ['#2563eb', '#0f766e', '#7c3aed', '#c2413b', '#b45309', '#475569'] as const;
 const INBOX_DATE_LABEL = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' });
 const CAMPAIGN_INBOX_STATUSES = ['sent', 'replied', 'bounced', 'autoreply'] as const;
-const BODY_CACHE_LIMIT = 80;
-/** Drop the oldest rendered bodies once the cache is full; HTML bodies are the biggest renderer allocation. */
-function rememberBody(cache: Map<number, string | null>, messageId: number, html: string | null): void {
-  cache.delete(messageId);
-  cache.set(messageId, html);
-  while (cache.size > BODY_CACHE_LIMIT) cache.delete(cache.keys().next().value as number);
-}
+/** 联系人匹配只需要信件头尾；避免对十几 MB 的内嵌图正文做全量正则。 */
+const CONTACT_SCAN_BODY_BYTES = 512_000;
 type CampaignInboxStatus = typeof CAMPAIGN_INBOX_STATUSES[number];
 const CAMPAIGN_INBOX_STATUS_LABELS: Record<CampaignInboxStatus, string> = { sent: '已发出', replied: '已收到', bounced: '退信', autoreply: '自动回复' };
 const FETCH_PHASE_LABEL: Record<InboxFetchPhase, string> = {
@@ -169,6 +167,12 @@ interface InboxAccountScope {
 type CleanListRow =
   | { kind: 'header'; key: string; groupKey: string; label: string; top: number; height: number }
   | { kind: 'mail'; key: string; item: InboxItem; top: number; height: number };
+
+export function inboxPromotedFirst<T extends { id: number }>(items: readonly T[], promotedId: number | null): T[] {
+  if (promotedId == null) return [...items];
+  const promoted = items.find(item => item.id === promotedId);
+  return promoted ? [promoted, ...items.filter(item => item.id !== promotedId)] : [...items];
+}
 
 const CLEAN_GROUP_H = 25;
 const TODO_GROUP_H = 31;
@@ -392,9 +396,9 @@ function inboxIsTodo(item: InboxItem): boolean {
 
 function matchesInboxAnalysisFilter(item: InboxItem, filter: InboxAnalysisFilter): boolean {
   if (item._conversationState) return item._conversationState === (filter === 'action' ? 'todo' : 'important');
+  if (filter === 'action') return inboxIsTodo(item);
   if (item.myRole === 'cc') return false;
   const analysis = item._analysis;
-  if (filter === 'action') return inboxIsTodo(item);
   if (item._todoState === 'done' || item._todoState === 'open') return false;
   return inboxAnalysisAdmitsAttention(analysis, { internal: inboxSenderIsInternal(item), ccOnly: item.myRole === 'cc' });
 }
@@ -631,6 +635,7 @@ export function InboxList() {
   const routeDetail = location.pathname === "/inbox" && Number.isSafeInteger(rawDetail) && rawDetail > 0 ? rawDetail : null;
   const routeMailSubject = routeParams.get("mailSubject")?.trim() || null;
   const routeMailAt = routeParams.get("mailAt");
+  const routeAssistantItem = routeParams.get("assistantItem")?.trim() || null;
   const routeCenterMail = routeParams.get("centerMail")?.trim() || null;
   const routeMailContact = Number(routeParams.get("centerContact"));
   const routeMailCustomer = routeParams.get("centerCustomer");
@@ -640,6 +645,8 @@ export function InboxList() {
   const handledMailRoute = useRef<string | null>(null);
   const [includeId, setIncludeId] = useState<number | null>(null);
   const [sid, setSid] = useState<number | null>(null);
+  const [jumpTargetId, setJumpTargetId] = useState<number | null>(null);
+  const [promotedMailId, setPromotedMailId] = useState<number | null>(null);
   const [accountFilter, setAccountFilter] = useState<string | null>(null);
   const [filter, setFilter] = useState("all");
   const [managementScope, setManagementScope] = useState<InboxManagementScope>("all");
@@ -648,14 +655,13 @@ export function InboxList() {
   const [pinnedFolderOpen, setPinnedFolderOpen] = useState(true);
   const [foldersOpen, setFoldersOpen] = useState(true);
   const [analysisDetailOpen, setAnalysisDetailOpen] = useState(true);
-  const [threadStackOpen, setThreadStackOpen] = useState(true);
-  const [contactMatchesOpen, setContactMatchesOpen] = useState(true);
   const [contextSidebarOpen, setContextSidebarOpen] = useState(false);
+  const [contextTab, setContextTab] = useState<'thread' | 'quote' | 'contact' | 'analysis'>('thread');
   const [labelEditor, setLabelEditor] = useState<FolderEditorValue | null>(null);
   const [folderCreatorOpen, setFolderCreatorOpen] = useState(false);
   const [labelSaving, setLabelSaving] = useState(false);
   const [emailReferenceOpen, setEmailReferenceOpen] = useState(false);
-  const [replyDraft, setReplyDraft] = useState<{ item: InboxItem; accountId: number; to: string; cc: string; subject: string; body: string; attachments: UploadFile[] } | null>(null);
+  const [replyDraft, setReplyDraft] = useState<{ item: InboxItem; accountId: number; to: string; cc: string; subject: string; body: string; attachments: UploadFile[]; quoteFollowUp?: { title: string; idempotencyKey: string } | null } | null>(null);
   const [replyBusy, setReplyBusy] = useState(false);
   const [inboxDate, setInboxDate] = useState(() => new Date());
   const [dateFilter, setDateFilter] = useState<string | null>(null);
@@ -669,7 +675,6 @@ export function InboxList() {
   const folderSuggestionSignature = useRef('');
   const centerDeleteRequests = useRef(new Map<string, ContactDelete>());
   // 前端正文缓存：点开过的邮件切回秒开，不重复 invoke / 不闪 loading
-  const bodyCache = useRef<Map<number, string | null>>(new Map());
   const [analysisByMessage, setAnalysisByMessage] = useState<Record<number, ContactMailAnalysisView>>({});
 
   // 联系人库（选中邮件后才加载）
@@ -712,7 +717,7 @@ export function InboxList() {
     return { startAt: start.toISOString(), endAt: end.toISOString() };
   }, [dateFilter]);
 
-  const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery<InboxListResponse, Error, InfiniteData<InboxListResponse>, readonly unknown[], string | null>({
+  const { data, isLoading, isFetching, isPlaceholderData, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery<InboxListResponse, Error, InfiniteData<InboxListResponse>, readonly unknown[], string | null>({
     queryKey: ["inbox", includeId, routeCenterMail, deferredSearch, filter, accountFilter, dateFilter],
     initialPageParam: null as string | null,
     placeholderData: previous => previous,
@@ -909,6 +914,7 @@ export function InboxList() {
     if (!center?.customerId || !center.contactId || !messageKey) return null;
     return {
       customerId: center.customerId, contactId: center.contactId, messageKey,
+      messageKeys: item._centerMessageKeys ?? [],
       threadKey: normalizeInboxSubject(item.subject),
       title: (item._analysis?.nextAction || `处理邮件：${item.subject || '客户邮件'}`).slice(0, 500),
     };
@@ -1255,9 +1261,12 @@ export function InboxList() {
 
   const items = useMemo(() => {
     // 除待办分组外，所有邮件和联系人视图都按最近时间倒序。
-    let next = view === "sender" && senderFilter ? filteredItems.filter(i => inboxContactEmail(i) === senderFilter) : filteredItems;
-    return [...next].sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt));
-  }, [analysisFilter, filteredItems, filter, senderFilter, view]);
+    const next = view === "sender" && senderFilter ? filteredItems.filter(i => inboxContactEmail(i) === senderFilter) : filteredItems;
+    return inboxPromotedFirst(
+      [...next].sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt)),
+      promotedMailId,
+    );
+  }, [analysisFilter, filteredItems, filter, promotedMailId, senderFilter, view]);
   const backfilledTodoKeys = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (identity?.status !== 'authenticated') return;
@@ -1343,7 +1352,7 @@ export function InboxList() {
     void navigate({ to: '/inbox', search: {}, replace: true });
   }, [allItems, isLoading, latestInboxResponse?.success, navigate, routeCenterMail, routeMailAt, routeMailContact, routeMailCustomer, routeMailSubject]);
   useEffect(() => {
-    if (routeMailSubject || view !== 'flat' || isLoading) return;
+    if (routeDetail || routeMailSubject || view !== 'flat' || isLoading) return;
     if (items.length === 0) {
       setSid(null);
       setSel(new Set());
@@ -1354,10 +1363,14 @@ export function InboxList() {
     setSid(first.id);
     setSel(new Set([first.id]));
     setLast(first.id);
-  }, [isLoading, items, routeMailSubject, sid, view]);
+  }, [isLoading, items, routeDetail, routeMailSubject, sid, view]);
   const { cleanRows, cleanTotalHeight } = useMemo(() => {
     if (view !== 'flat') return { cleanRows: [] as CleanListRow[], cleanTotalHeight: 0 };
     const groups = new Map<string, { label: string; latest: number; order: number; items: InboxItem[] }>();
+    const promotedItem = promotedMailId == null ? undefined : items.find(item => item.id === promotedMailId);
+    const promotedGroupKey = promotedItem
+      ? todoView ? todoGroupMeta(promotedItem).key : cleanListGroupMeta(promotedItem.receivedAt).key
+      : null;
     for (const item of items) {
       const meta = todoView ? todoGroupMeta(item) : { ...cleanListGroupMeta(item.receivedAt), order: 0 };
       const group = groups.get(meta.key);
@@ -1369,7 +1382,9 @@ export function InboxList() {
     }
     const rows: CleanListRow[] = [];
     let top = 0;
-    for (const [key, group] of [...groups.entries()].sort((a, b) => todoView ? a[1].order - b[1].order || b[1].latest - a[1].latest : b[1].latest - a[1].latest)) {
+    for (const [key, group] of [...groups.entries()].sort((a, b) =>
+      Number(b[0] === promotedGroupKey) - Number(a[0] === promotedGroupKey)
+      || (todoView ? a[1].order - b[1].order || b[1].latest - a[1].latest : b[1].latest - a[1].latest))) {
       rows.push({ kind: 'header', key: `header:${key}`, groupKey: key, label: `${group.label} (${group.items.length})`, top, height: todoView ? TODO_GROUP_H : CLEAN_GROUP_H });
       top += todoView ? TODO_GROUP_H : CLEAN_GROUP_H;
       if (collapsedCleanGroups.has(key)) continue;
@@ -1380,7 +1395,7 @@ export function InboxList() {
       }
     }
     return { cleanRows: rows, cleanTotalHeight: top };
-  }, [collapsedCleanGroups, items, todoView, view]);
+  }, [collapsedCleanGroups, items, promotedMailId, todoView, view]);
   useEffect(() => {
     if (!hasNextPage || !nextInboxPageCursor || isFetchingNextPage || isLoading) return;
     const loadedHeight = view === 'flat' ? cleanTotalHeight : items.length * SENDER_ROW_H;
@@ -1466,7 +1481,10 @@ export function InboxList() {
       // ② 正文：剥 HTML 标签 + 拼接 raw 原文，跟旧 PE 一样
       const seen = new Set<string>();
       if (sel_) seen.add(sel_.fromEmail.toLowerCase().trim());
-      const textBody = body!
+      const scanBody = body!.length > CONTACT_SCAN_BODY_BYTES * 2
+        ? `${body!.slice(0, CONTACT_SCAN_BODY_BYTES)}\n${body!.slice(-CONTACT_SCAN_BODY_BYTES)}`
+        : body!;
+      const textBody = scanBody
         .replace(/<[^>]+>/g, " ")      // 剥 HTML → 纯文本
         .replace(/&[#a-z0-9]+;/gi, " ") // 实体解码
         .replace(/\s+/g, " ");          // 合并空白
@@ -1597,37 +1615,35 @@ export function InboxList() {
   }, []);
   // 过滤/搜索/视图/发信人变化时回到顶部
   useEffect(() => {
+    if (routeDetail) return; // 深链定位先等目标行出现，避免状态重置把目标滚动覆盖掉。
     setScrollTop(0);
     if (listRef.current) listRef.current.scrollTop = 0;
-  }, [analysisFilter, filter, labelFilter, managementScope, search, view, senderFilter]);
+  }, [analysisFilter, filter, labelFilter, managementScope, routeDetail, search, view, senderFilter]);
 
   // 选中邮件 → 加载正文 + 量高度（优先前端缓存，切回已看邮件秒开）
   useEffect(() => {
     let active = true;
     setBodyError(null);
     if (!sid) { setBody(null); setBl(false); return; }
-    const cached = bodyCache.current.get(sid);
-    if (cached !== undefined) {
-      setBody(cached);
+    const cached = peekMailBody(sid);
+    if (cached.hit) {
+      setBody(cached.data ?? null);
+      setBodyError(cached.error ?? null);
       setBl(false);
       return;
     }
     setBl(true);
     setBody(null);
-    window.api.invoke("inbox:getBody", sid).then((r: unknown) => {
-      const rr = r as { success: boolean; data?: string; error?: string };
-      if (!rr?.success) {
-        if (active) { setBody(null); setBodyError(rr?.error || "正文加载失败"); }
+    void loadMailBody(sid).then(result => {
+      if (!active) return;
+      if (!result.ok) {
+        setBody(null); setBodyError(result.error);
         return;
       }
-      const html = rr.data || null;
-      rememberBody(bodyCache.current, sid, html);
-      if (active) { setBody(html); setBodyError(null); }
-    }).catch((error: unknown) => {
-      if (active) { setBody(null); setBodyError(error instanceof Error ? error.message : "正文加载失败"); }
+      setBody(result.data); setBodyError(null);
     }).finally(() => { if (active) setBl(false); });
     return () => { active = false; };
-  }, [sid, bodyCache, bodyRetry]);
+  }, [sid, bodyRetry]);
 
 
   // 未读标记只随点击/右键标读消失（存 localStorage 跨会话）；不再「首载全标已读」——
@@ -1701,24 +1717,40 @@ export function InboxList() {
   }, [location.pathname, location.searchStr, navigate]);
 
   useEffect(() => {
-    if (!routeDetail || includeId !== routeDetail || isLoading || !latestInboxResponse) return;
+    if (!routeDetail || includeId !== routeDetail || isLoading || isFetching || isPlaceholderData || !latestInboxResponse) return;
     if (!latestInboxResponse.success) { message.error(latestInboxResponse.error || "邮件加载失败"); return; }
     if (filter !== "all" || managementScope !== "all" || analysisFilter !== null || labelFilter !== null || view !== "flat" || search || senderFilter) return;
+    const routeKey = `detail:${routeDetail}:${routeAssistantItem || ''}`;
+    if (handledMailRoute.current === routeKey) return;
+    handledMailRoute.current = routeKey;
     const index = items.findIndex(i => i.id === routeDetail);
     if (index < 0) {
-      message.warning("该邮件已删除或无法找到"); setSid(null); setSel(new Set());
+      setPromotedMailId(null);
+      void window.api.invoke(ASSISTANT_CHANNELS.DELETE, {
+        messageId: routeDetail,
+        ...(routeAssistantItem ? { signature: routeAssistantItem.replace(/^queue:/, '') } : {}),
+      })
+        .then(() => window.dispatchEvent(new Event(ASSISTANT_QUEUE_CHANGED_EVENT)))
+        .catch(() => { /* Queue cleanup is best effort; the missing mail must not remain selected. */ });
+      message.warning("原邮件已不存在，已自动清除对应待办"); setSid(null); setSel(new Set());
     } else {
-      const top = index * ROW_H;
+      const top = 0;
+      setPromotedMailId(routeDetail);
+      setJumpTargetId(routeDetail);
       if (listRef.current) listRef.current.scrollTop = top;
       setScrollTop(top);
+      requestAnimationFrame(() => {
+        if (listRef.current) listRef.current.scrollTop = top;
+      });
     }
     void navigate({ to: "/inbox", search: {}, replace: true });
-  }, [routeDetail, includeId, isLoading, latestInboxResponse, filter, managementScope, analysisFilter, labelFilter, view, search, senderFilter, navigate]);
+  }, [routeDetail, routeAssistantItem, includeId, isLoading, isFetching, isPlaceholderData, latestInboxResponse, filter, managementScope, analysisFilter, labelFilter, view, search, senderFilter, navigate]);
 
   const replyToMessage = useCallback((item: InboxItem) => {
     if (!item.accountId && !defaultReplyAccountId) { message.warning('请先在设置中配置发信账号'); return; }
     const subject = item.subject?.match(/^Re:\s*/i) ? item.subject : `Re: ${item.subject || ''}`;
-    setReplyDraft({ item, accountId: item.accountId || defaultReplyAccountId, to: item.fromEmail, cc: '', subject, body: '', attachments: [] });
+    const recipient = item.classification === 'sent' ? item.to || '' : item.fromEmail;
+    setReplyDraft({ item, accountId: item.accountId || defaultReplyAccountId, to: recipient, cc: '', subject, body: '', attachments: [], quoteFollowUp: null });
   }, [defaultReplyAccountId]);
   const sendReply = async () => {
     if (!replyDraft || replyBusy) return;
@@ -1737,18 +1769,45 @@ export function InboxList() {
         attachments,
       }) as { success: boolean; data?: { messageId: string; sentAt: string; localId: number | null }; error?: string };
       if (!result?.success) throw new Error(result?.error || '发送失败');
-      const item = replyDraft.item;
+      const draft = replyDraft;
+      const item = draft.item;
       const sentAt = result.data?.sentAt ?? new Date().toISOString();
-      if (item._todoState === 'open') {
+      setReplyDraft(null);
+      message.success('已发送');
+      void invalidateDomain(qc, 'inbox');
+
+      try {
         const done = await window.api.invoke('inbox:todoState', { messageId: item.id, state: 'done', idempotencyKey: crypto.randomUUID() }) as { success?: boolean };
         if (done?.success) { patchTodoStateCache([item.id], 'done'); patchConversationCache([item.id], null); }
+        const ref = todoTaskRef(item);
+        if (ref) {
+          const completed = await completeRepliedTask(ref.customerId, ref.threadKey, sentAt, (channel, ...args) => window.api.invoke(channel, ...args));
+          if (completed === 'failed') message.warning('邮件已发送，但中心跟进任务未同步完成');
+        }
+      } catch (error) {
+        message.warning(`邮件已发送，但待办状态未同步：${error instanceof Error ? error.message : String(error)}`);
       }
-      const ref = todoTaskRef(item);
-      if (ref) await completeRepliedTask(ref.customerId, ref.threadKey, sentAt, (channel, ...args) => window.api.invoke(channel, ...args));
+
+      if (draft.quoteFollowUp) {
+        try {
+          const dueAt = new Date(Date.now() + 3 * DAY_MS).toISOString();
+          const local = await window.api.invoke('inbox:quoteFollowup', {
+            messageId: item.id,
+            title: draft.quoteFollowUp.title,
+            dueAt,
+            operationKey: draft.quoteFollowUp.idempotencyKey,
+          }) as { success?: boolean };
+          if (!local?.success) message.warning('邮件已发送，但本地 3 天跟进创建失败');
+          const centerRef = todoTaskRef(item);
+          if (centerRef) {
+            const followUp = await openInboxTask({ ...centerRef, title: draft.quoteFollowUp.title }, (channel, ...args) => window.api.invoke(channel, ...args), Date.now(), 3, draft.quoteFollowUp.idempotencyKey);
+            if (followUp === 'failed') message.warning('邮件已发送并已本地跟进，但中心任务同步失败');
+          }
+        } catch (error) {
+          message.warning(`邮件已发送，但跟进未创建：${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
       if (result.data && result.data.localId === null) message.warning('邮件已发送，但本地记录未保存');
-      message.success('已发送');
-      setReplyDraft(null);
-      void invalidateDomain(qc, 'inbox');
     } catch (error) {
       message.error(error instanceof Error ? error.message : '发送失败');
     } finally { setReplyBusy(false); }
@@ -1763,8 +1822,9 @@ export function InboxList() {
     } else if (e.ctrlKey || e.metaKey) { ns.has(id) ? ns.delete(id) : ns.add(id); }
     else { ns = ns.has(id) && ns.size === 1 ? new Set() : new Set([id]); }
     setSel(ns); setLast(id); setSid(id);
+    if (id !== promotedMailId) setPromotedMailId(null);
     readMut.mutate([id]);
-  }, [items, sel, last]);
+  }, [items, sel, last, promotedMailId]);
 
   const ctxMenu = useCallback((e: React.MouseEvent, item: InboxItem) => {
     e.preventDefault();
@@ -2279,11 +2339,18 @@ export function InboxList() {
     const key = inboxConversationKey(selected);
     return allItems.filter(item => inboxConversationKey(item) === key).sort((left, right) => Date.parse(right.receivedAt) - Date.parse(left.receivedAt));
   }, [allItems, sid]);
+  const contextTabs = [
+    ...(selectedThreadItems.length > 1 ? [{ id: 'thread' as const, label: '会话', count: selectedThreadItems.length }] : []),
+    ...(sel_?._quoteCard ? [{ id: 'quote' as const, label: '运价', count: null }] : []),
+    ...(sid ? [{ id: 'contact' as const, label: '联系人', count: matchedContacts.length + unmatchedEmails.length }] : []),
+    ...(selectedAnalysisQuery ? [{ id: 'analysis' as const, label: '分析', count: null }] : []),
+  ];
+  const activeContextTab = contextTabs.find(tab => tab.id === contextTab)?.id ?? contextTabs[0]?.id ?? 'contact';
 
   // ── 渲染 ──
 
   return (
-    <div className={`inbox-workspace prospector-inbox-page flex h-full${draggingCount !== null ? ' is-mail-dragging' : ''}`} data-fetch-progress-open={fetchProgressOpen ? "true" : "false"} style={{ height: "100%", minHeight: 0, overflow: "hidden" }} onClick={() => setMenu(null)}>
+    <div className={`inbox-workspace inbox-fluent prospector-inbox-page flex h-full${draggingCount !== null ? ' is-mail-dragging' : ''}`} data-fetch-progress-open={fetchProgressOpen ? "true" : "false"} style={{ height: "100%", minHeight: 0, overflow: "hidden" }} onClick={() => setMenu(null)}>
 
       <aside className="inbox-management-pane" aria-label="邮件管理">
         <div className="inbox-management-heading is-date"><InboxDateHeading value={inboxDate} filtering={!!dateFilter} counts={mailCountsByDate} onChange={value => { setInboxDate(value); setDateFilter(localDateKey(value)); }} onClear={() => setDateFilter(null)} /></div>
@@ -2618,7 +2685,7 @@ export function InboxList() {
         </div>}
 
         {/* 列表 */}
-        <div ref={listRef} style={{ flex: 1, overflow: "auto" }}
+        <div ref={listRef} className="inbox-mail-list" style={{ flex: 1, overflow: "auto" }}
           onScroll={e => {
             const top = e.currentTarget.scrollTop;
             const rowH = (view === "sender" && !senderFilter) ? SENDER_ROW_H : mailRowHeight;
@@ -2683,7 +2750,8 @@ export function InboxList() {
                     return <div key={row.key}
                       onClick={e => click(e, i)}
                       onContextMenu={e => ctxMenu(e, i)}
-                      className={`inbox-todo-row is-${priority}${done ? ' is-done' : ''}${i.id === sid ? ' is-active' : ''}${sel.has(i.id) ? ' is-selected' : ''}`}
+                      className={`inbox-todo-row is-${priority}${done ? ' is-done' : ''}${i.id === sid ? ' is-active' : ''}${sel.has(i.id) ? ' is-selected' : ''}${i.id === jumpTargetId ? ' is-jump-target' : ''}`}
+                      data-mail-id={i.id}
                       style={{ position: 'absolute', top: row.top, left: 0, right: 0, height: row.height }}
                       title={`${action}${i.subject && i.subject !== action ? `\n${i.subject}` : ''}`}>
                       <div className="inbox-todo-copy">
@@ -2719,7 +2787,8 @@ export function InboxList() {
                       draggable
                       onDragStart={event => beginMailDrag(event, i)}
                       onDragEnd={endMailDrag}
-                      className={`inbox-clean-row${isNew ? " is-unread" : ""}${isAct ? " is-active" : ""}${isSel ? " is-selected" : ""}`}
+                      className={`inbox-clean-row${isNew ? " is-unread" : ""}${isAct ? " is-active" : ""}${isSel ? " is-selected" : ""}${i.id === jumpTargetId ? " is-jump-target" : ""}`}
+                      data-mail-id={i.id}
                       style={{ position: "absolute", top: row.top, left: 0, right: 0, height: row.height }}
                       title={`${i.fromEmail} · ${i.subject || ''}`}
                     >
@@ -2768,7 +2837,8 @@ export function InboxList() {
                     draggable
                     onDragStart={event => beginMailDrag(event, i)}
                     onDragEnd={endMailDrag}
-                    className={`inbox-mail-row${isNew ? " is-unread" : " is-read"}${isAct ? " is-active" : ""}${isSel ? " is-selected" : ""}`}
+                    className={`inbox-mail-row${isNew ? " is-unread" : " is-read"}${isAct ? " is-active" : ""}${isSel ? " is-selected" : ""}${i.id === jumpTargetId ? " is-jump-target" : ""}`}
+                    data-mail-id={i.id}
                     style={{ position: "absolute", top: realIdx * mailRowHeight, left: 0, right: 0, height: mailRowHeight }}
                   >
                     <div className="inbox-mail-copy">
@@ -2868,7 +2938,6 @@ export function InboxList() {
                   {sel_._todoState !== 'open' && sel_._todoState !== 'done' && <button type="button" className="inbox-detail-todo" disabled={todoMut.isPending} onClick={() => todoMut.mutate({ messageId: sel_.id, item: sel_, state: 'open', feedback: '已加入待办' })}><PlusOutlined />加入待办</button>}
                   <button type="button" className={`inbox-detail-pin${sel_._pinned ? ' is-active' : ''}`} onClick={() => void togglePinned()} title={sel_._pinned ? '取消置顶' : '置顶邮件'}><PushpinOutlined />{sel_._pinned ? '已置顶' : '置顶'}</button>
                   <button type="button" className="inbox-detail-reply" disabled={!selectedMailEvent} onClick={() => setEmailReferenceOpen(true)} title={selectedMailEvent ? '引用这封邮件给团队成员' : '该邮件尚未形成中心同步记录'}><MailOutlined />引用</button>
-                  <button type="button" className="inbox-detail-reply" onClick={() => replyToMessage(sel_)} title="回复邮件（R）"><MailOutlined />回复</button>
                   <Popover trigger="click" placement="bottomRight" content={<div className="inbox-label-picker">
                     {activeInboxFolders.length === 0 ? <div className="inbox-label-picker-empty">暂无文件夹</div> : activeInboxFolders.map(label => <label key={label.labelId}>
                       <input type="checkbox" checked={(sel_._labelIds || []).includes(label.labelId)} onChange={() => void toggleMessageLabel(label.labelId)} />
@@ -2878,6 +2947,7 @@ export function InboxList() {
                   </div>}>
                     <button type="button" className="inbox-detail-label-trigger"><FolderOutlined />文件夹</button>
                   </Popover>
+                  <button type="button" className="inbox-detail-reply is-primary" onClick={() => replyToMessage(sel_)} title="回复邮件（R）"><MailOutlined />回复</button>
                 </div>
               </div>
 
@@ -2997,24 +3067,27 @@ export function InboxList() {
                   <div className="body-preview selectable">
                     {sel_.bodyPreview || bodyError || "(无法加载正文)"}
                     {bodyError && <div className="mt-2">
-                      <Button size="small" onClick={() => { if (sid) bodyCache.current.delete(sid); setBodyRetry(value => value + 1); }}>重试加载正文</Button>
+                      <Button size="small" onClick={() => { if (sid) invalidateMailBody(sid); setBodyRetry(value => value + 1); }}>重试加载正文</Button>
                     </div>}
                   </div>
                 )}
               </div>
             </div>
           </div>
-          <aside className={`inbox-detail-context-sidebar${contextSidebarOpen && selectedThreadItems.length > 1 ? ' has-thread-stack' : ''}${contextSidebarOpen ? '' : ' is-collapsed'}`} aria-label="邮件上下文">
+          <aside className={`inbox-detail-context-sidebar${contextSidebarOpen ? '' : ' is-collapsed'}`} aria-label="邮件上下文">
             <button type="button" className="inbox-context-collapse" aria-label={contextSidebarOpen ? '收起邮件上下文' : '展开邮件上下文'} aria-expanded={contextSidebarOpen} title={contextSidebarOpen ? '收起' : '展开'} onClick={() => setContextSidebarOpen(open => !open)}>
               <span className="inbox-context-collapse-glyph" aria-hidden="true">{contextSidebarOpen ? '›' : '‹'}</span>
             </button>
             {contextSidebarOpen && <>
-            {selectedThreadItems.length > 1 && <section className="inbox-thread-stack" aria-label="切换会话">
-              <button type="button" className="inbox-thread-heading inbox-detail-collapsible-heading" aria-expanded={threadStackOpen} onClick={() => setThreadStackOpen(open => !open)}>
-                <strong>切换会话</strong><span>{selectedThreadItems.length} 封</span>
-                {threadStackOpen ? <CaretDownOutlined className="inbox-detail-collapsible-caret" /> : <CaretRightOutlined className="inbox-detail-collapsible-caret" />}
-              </button>
-              {threadStackOpen && <div className="inbox-thread-list">
+            <nav className="inbox-context-tabs" role="tablist" aria-label="邮件功能页">
+              {contextTabs.map(tab => <button key={tab.id} type="button" role="tab" aria-selected={activeContextTab === tab.id}
+                className={activeContextTab === tab.id ? 'is-active' : ''} onClick={() => setContextTab(tab.id)}>
+                {tab.label}{tab.count != null && <em>{tab.count}</em>}
+              </button>)}
+            </nav>
+            <div className="inbox-context-tab-panel">
+            {activeContextTab === 'thread' && <section className="inbox-thread-stack" aria-label="切换会话">
+              <div className="inbox-thread-list">
                 {selectedThreadItems.map(item => {
                   const sent = item.classification === 'sent';
                   return <button key={item.id} type="button" className={`inbox-thread-row${item.id === sel_.id ? ' is-current' : ''}`}
@@ -3024,18 +3097,22 @@ export function InboxList() {
                     <time>{shortTime(item.receivedAt)}</time>
                   </button>;
                 })}
-              </div>}
+              </div>
             </section>}
-            {sel_._quoteCard && <div className="inbox-quote-dock"><InboxQuoteCardView card={sel_._quoteCard} onUpdated={() => { void qc.invalidateQueries({ queryKey: ['inbox'] }); void qc.invalidateQueries({ queryKey: ['inbox-analysis'] }); }} /></div>}
+            {activeContextTab === 'quote' && sel_._quoteCard && <div className="inbox-quote-dock"><InboxQuoteCardView card={sel_._quoteCard} onUpdated={() => { void qc.invalidateQueries({ queryKey: ['inbox'] }); void qc.invalidateQueries({ queryKey: ['inbox-analysis'] }); }} onComposeReply={draft => {
+              const accountId = sel_.accountId || defaultReplyAccountId;
+              if (!accountId) { message.warning('请先在设置中配置发信账号'); return; }
+              const candidate = sel_._quoteCard?.selectedCandidate;
+              const title = draft.kind === 'quote'
+                ? `报价后跟进：${[candidate?.carrier, candidate?.pol && candidate?.pod ? `${candidate.pol}→${candidate.pod}` : null, candidate?.containerType].filter(Boolean).join(' / ') || sel_.subject || '客户报价'}`
+                : `补齐询价信息后报价：${sel_.subject || '客户询价'}`;
+              setReplyDraft({ item: sel_, accountId, to: sel_.fromEmail, cc: '', subject: draft.subject, body: draft.body, attachments: [], quoteFollowUp: { title: title.slice(0, 500), idempotencyKey: crypto.randomUUID() } });
+            }} /></div>}
             {/* 联系人匹配栏 — 始终显示 */}
 
-            {sid && (
+            {activeContextTab === 'contact' && sid && (
               <div className="inbox-match-bar">
-                <button type="button" className="inbox-match-heading inbox-detail-collapsible-heading" aria-expanded={contactMatchesOpen} onClick={() => setContactMatchesOpen(open => !open)}>
-                  <strong>联系人与未匹配地址</strong>
-                  {contactMatchesOpen ? <CaretDownOutlined className="inbox-detail-collapsible-caret" /> : <CaretRightOutlined className="inbox-detail-collapsible-caret" />}
-                </button>
-                {contactMatchesOpen && <div className="inbox-match-body">
+                <div className="inbox-match-body">
                 {/* 被退联系人：一键删除同源名单（红色段）——不依赖正文扫描，正文未加载也在 */}
                 {bounceMatches.length > 0 && (
                   <div style={{ marginBottom: 4 }}>
@@ -3140,16 +3217,17 @@ export function InboxList() {
                   </>
                   );
                 })()}
-                </div>}
+                </div>
               </div>
             )}
-            {selectedAnalysisQuery && <section className="inbox-analysis-dock" aria-label="邮件分析">
+            {activeContextTab === 'analysis' && selectedAnalysisQuery && <section className="inbox-analysis-dock" aria-label="邮件分析">
               <MailAnalysisPanel
                 key={selectedMailEvent?.eventId}
                 queryInput={selectedAnalysisQuery}
                 onCurrent={rememberSelectedAnalysis}
               />
             </section>}
+            </div>
             </>}
               </aside>
         </>

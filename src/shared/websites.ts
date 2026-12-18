@@ -314,6 +314,9 @@ export const WEBSITE_BROWSER_CHANNELS = {
   stopContactWatch: 'websiteBrowser:stopContactWatch',
   close: 'websiteBrowser:close',
   openExternal: 'websiteBrowser:openExternal',
+  loginStatus: 'websiteBrowser:loginStatus',
+  saveLogin: 'websiteBrowser:saveLogin',
+  clearLogin: 'websiteBrowser:clearLogin',
 } as const;
 
 export type WebsiteBrowserChannel =
@@ -372,7 +375,9 @@ export type WebsiteBrowserErrorCode =
   | 'VIEW_NOT_READY'
   | 'CAPTURE_FAILED'
   | 'TAB_LIMIT'
-  | 'STALE_MAIN';
+  | 'STALE_MAIN'
+  | 'SECURE_STORAGE_UNAVAILABLE'
+  | 'LOGIN_NOT_FOUND';
 
 export type WebsiteBrowserResult<T = unknown> =
   | { ok: true; data: T }

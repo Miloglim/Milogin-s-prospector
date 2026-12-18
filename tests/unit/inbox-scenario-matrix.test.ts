@@ -19,12 +19,12 @@ interface Scenario {
 }
 
 const SCENARIOS: Scenario[] = [
-  { key: 'quote_request', fromEmail: 'buyer@customer.test', subject: '[MOCK:quote_request] RFQ', preview: 'Please quote Shanghai to Rotterdam.', classification: 'replied', expectedSource: 'ai', expectedCategory: 'quote_request', todo: true, attention: false },
+  { key: 'quote_request', fromEmail: 'buyer@customer.test', subject: '[MOCK:quote_request] RFQ', preview: 'Please quote Shanghai to Rotterdam.', classification: 'replied', expectedSource: 'rule', expectedCategory: 'quote_request', todo: true, attention: false },
   { key: 'schedule_request', fromEmail: 'buyer@customer.test', subject: '[MOCK:schedule_request] Sailing', preview: 'Please confirm the sailing and cut-off.', classification: 'replied', expectedSource: 'ai', expectedCategory: 'schedule_request', todo: true, attention: false },
   { key: 'order_followup', fromEmail: 'buyer@customer.test', subject: '[MOCK:order_followup] Update', preview: 'Any update on our booking?', classification: 'replied', expectedSource: 'ai', expectedCategory: 'order_followup', todo: true, attention: false },
   { key: 'complaint', fromEmail: 'buyer@customer.test', subject: '[MOCK:complaint] Delay', preview: 'We were not informed about the delay.', classification: 'replied', expectedSource: 'ai', expectedCategory: 'complaint', todo: true, attention: false },
   { key: 'cooperation', fromEmail: 'buyer@customer.test', subject: '[MOCK:cooperation] Partnership', preview: 'We would like to explore cooperation.', classification: 'replied', expectedSource: 'ai', expectedCategory: 'cooperation', todo: true, attention: false },
-  { key: 'reply_needed', fromEmail: 'buyer@customer.test', subject: '[MOCK:reply_needed] Question', preview: 'Could you clarify this point?', classification: 'replied', expectedSource: 'ai', expectedCategory: 'reply_needed', todo: false, attention: true },
+  { key: 'reply_needed', fromEmail: 'buyer@customer.test', subject: '[MOCK:reply_needed] Question', preview: 'Could you clarify this point?', classification: 'replied', expectedSource: 'ai', expectedCategory: 'reply_needed', todo: true, attention: false },
   { key: 'internal_request', fromEmail: 'colleague@yqn.com', subject: '[MOCK:internal_request] 请确认客户运价', preview: '请确认客户运价后再回复我。', classification: 'replied', internal: true, expectedSource: 'ai', expectedCategory: 'reply_needed', todo: false, attention: true },
   { key: 'rate_update', fromEmail: 'rate.desk@yqn.com', subject: '[MOCK:rate_update] 运价更新', preview: '阳明海运更新 WCSA FAK 运价，有效期至 11 月 17 日。', classification: 'replied', internal: true, expectedSource: 'rule', expectedCategory: 'rate_update', todo: false, attention: false },
   { key: 'marketing', fromEmail: 'newsletter@vendor.test', subject: '[MOCK:marketing] Newsletter', preview: 'Weekly update. Unsubscribe from this list.', classification: 'other', expectedSource: 'rule', expectedCategory: 'marketing', todo: false, attention: false },
@@ -78,4 +78,25 @@ describe('inbox scenario matrix', () => {
       expect(inboxAnalysisAdmitsAttention(view, admission)).toBe(scenario.attention);
     });
   }
+
+  it('manages a direct customer-business signal even before the model is certain about actionability', () => {
+    const view: InboxAnalysisView = {
+      messageId: 2,
+      category: 'quote_request',
+      priority: 'normal',
+      requiresAction: false,
+      summary: '客户看起来在询问报价，货量待确认',
+      nextAction: null,
+      dueHint: null,
+      confidence: 0.42,
+      evidence: ['Could you share your rate?'],
+      source: 'qyn-os',
+      analyzerVersion: 'qyn-os-email-v1',
+      status: 'ready',
+      error: null,
+      updatedAt: '2026-12-15T00:00:00.000Z',
+    };
+    expect(inboxAnalysisAdmitsTodo(view, { internal: false, ccOnly: false })).toBe(true);
+    expect(inboxAnalysisAdmitsAttention(view, { internal: false, ccOnly: false })).toBe(false);
+  });
 });

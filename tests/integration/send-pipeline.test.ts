@@ -92,6 +92,7 @@ CREATE TABLE send_campaigns (
   touch_plan_json text NOT NULL, created_by text DEFAULT 'agent' NOT NULL,
   account_policy text DEFAULT 'rotate' NOT NULL, account_ids_json text, schedule_json text,
   send_mode text DEFAULT 'individual' NOT NULL,
+  mode text DEFAULT 'live' NOT NULL,
   created_at text DEFAULT CURRENT_TIMESTAMP NOT NULL, updated_at text DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 CREATE TABLE send_campaign_targets (
@@ -105,6 +106,7 @@ CREATE TABLE send_queue (
   account_id integer NOT NULL, account_email text,
   subject text, tpl_body text, contact_vars text,
   send_mode text DEFAULT 'bcc' NOT NULL,
+  mode text DEFAULT 'live' NOT NULL,
   status text DEFAULT 'pending' NOT NULL, error text, error_kind text, sent_at text,
   tpl_name text, country text, language text, cc text,
   created_at text DEFAULT CURRENT_TIMESTAMP NOT NULL
@@ -175,6 +177,8 @@ async function newSandbox(): Promise<Driz> {
   transportPlan = [];
   SendService.setSaveConfigFn((c) => { h.cfg = c; });
   SendService.setPushFn(() => { /* noop */ });
+  CampaignService.setCampaignQueueFn(SendService.startQueue);
+  CampaignService.setCampaignNetworkAllowed(() => true);
   SendService.setSendBccFn(async (item) => {
     sendCalls.push(item);
     const plan = transportPlan.shift() ?? "ok";
@@ -217,6 +221,38 @@ afterAll(() => { SendService.cleanupSendEngine(); });
 // ─────────────────────────────────────────────────────────
 
 describe("发信管线沙箱演练（生产前逐环节验证）", () => {
+
+  it("S0 终止单个任务只取消它的待发队列，不影响其他任务和历史", async () => {
+    const db = await newSandbox();
+    seedAccounts(db);
+    db.insert(schema.sendQueue).values([
+      { id: "cancel-a", batchId: "batch-shared", campaignId: "campaign-a", recipients: "[]", accountId: 1, status: "pending" },
+      { id: "keep-b", batchId: "batch-shared", campaignId: "campaign-b", recipients: "[]", accountId: 1, status: "pending" },
+      { id: "history-a", batchId: "batch-shared", campaignId: "campaign-a", recipients: "[]", accountId: 1, status: "sent" },
+    ] as never).run();
+    const result = SendService.cancelCampaignQueue("campaign-a", "任务已终止，未发送");
+    expect(result).toMatchObject({ success: true, data: { cancelled: 1 } });
+    const rows = db.select().from(schema.sendQueue).all();
+    expect(rows.find(row => row.id === "cancel-a")).toMatchObject({ status: "failed", errorKind: "blocked", error: "任务已终止，未发送" });
+    expect(rows.find(row => row.id === "keep-b")?.status).toBe("pending");
+    expect(rows.find(row => row.id === "history-a")?.status).toBe("sent");
+  });
+
+  it("S0b 启动清理已删除任务的遗留待发队列", async () => {
+    const db = await newSandbox();
+    seedAccounts(db);
+    db.insert(schema.sendCampaigns).values({
+      id: "campaign-live", name: "live", status: "running", touchPlanJson: "[]", mode: "test",
+    } as never).run();
+    db.insert(schema.sendQueue).values([
+      { id: "orphan", batchId: "batch-orphan", campaignId: "deleted-campaign", recipients: "[]", accountId: 1, status: "pending", mode: "test" },
+      { id: "live", batchId: "batch-orphan", campaignId: "campaign-live", recipients: "[]", accountId: 1, status: "pending", mode: "test" },
+    ] as never).run();
+    expect(SendService.reconcileDeletedCampaignQueues()).toBe(1);
+    const rows = db.select().from(schema.sendQueue).all();
+    expect(rows.find(row => row.id === "orphan")).toMatchObject({ status: "failed", error: "所属发送任务已删除，未发送" });
+    expect(rows.find(row => row.id === "live")?.status).toBe("pending");
+  });
 
   it("S1 全链路：分组/拆组/过滤/渲染/落库/阶段推进/配额记录", async () => {
     const db = await newSandbox();
@@ -445,6 +481,10 @@ describe("发信管线沙箱演练（生产前逐环节验证）", () => {
     expect(st.totalItems).toBe(8);
     expect(st.sentCount).toBe(8);
     expect(st.failedCount).toBe(0);
+    expect(st.campaigns).toEqual(expect.arrayContaining([
+      expect.objectContaining({ campaignId: 'cam-a', sentCount: 4, isRunning: false }),
+      expect.objectContaining({ campaignId: 'cam-b', sentCount: 4, isRunning: false }),
+    ]));
     const rows = db.select().from(schema.sendQueue).all();
     expect(rows.length).toBe(8);
     expect(rows.every(x => x.status === "sent")).toBe(true);
@@ -511,21 +551,35 @@ describe("发信管线沙箱演练（生产前逐环节验证）", () => {
     });
   }, 15000);
 
-  it("S5 动态发信：自定义正文渲染 + CC 落库", async () => {
+  it("S5 动态发信：单独发送渲染个性化正文 + CC 落库", async () => {
     const db = await newSandbox();
     seedAccounts(db);
     const cid = companyId(db, (seedCompany(db, "Dyn Co"), "Dyn Co"));
     addContact(db, "d1@dyn.com", "Dan", cid);
     addContact(db, "d2@dyn.com", "Dora", cid);
     const ids = db.select().from(schema.contacts).all().map(c => c.id);
-    const r = await SendService.startDynamicSend(ids, "跟进 {{company}}", "Hi {{firstName}}，附件报价。", true, "boss@corp.com");
+    const r = await SendService.startDynamicSend(ids, "跟进 {{company}}", "Hi {{firstName}}，附件报价。", true, "boss@corp.com", "individual");
     expect(r.success).toBe(true);
     await waitForDone();
-    expect(sendCalls.length).toBe(1);                     // 同公司合并一组 BCC
-    expect(sendCalls[0]!.recipients.length).toBe(2);
-    expect(sendCalls[0]!.subject).toBe("跟进 Dyn Co");    // 公司变量渲染
-    const row = db.select().from(schema.sendQueue).all()[0]!;
-    expect(row.cc).toBe("boss@corp.com");                 // CC 持久化，重启恢复不丢
+    expect(sendCalls.length).toBe(2);                     // 单发模式每人一封
+    expect(sendCalls.map(call => call.recipients.length)).toEqual([1, 1]);
+    expect(sendCalls.every(call => call.subject === "跟进 Dyn Co")).toBe(true);
+    expect(sendCalls.map(call => call.body).sort()).toEqual(["Hi Dan，附件报价。", "Hi Dora，附件报价。"]);
+    expect(db.select().from(schema.sendQueue).all().every(row => row.cc === "boss@corp.com")).toBe(true);
+  });
+
+  it("S5b 合并一封（BCC）拒绝个性化变量，不进入发送队列", async () => {
+    const db = await newSandbox();
+    seedAccounts(db);
+    const cid = companyId(db, (seedCompany(db, "Bcc Co"), "Bcc Co"));
+    addContact(db, "b1@bcc.com", "Ben", cid);
+    addContact(db, "b2@bcc.com", "Bella", cid);
+    const ids = db.select().from(schema.contacts).all().map(c => c.id);
+    const r = await SendService.startDynamicSend(ids, "Hello {{firstName}}", "Shared body", true, undefined, "bcc");
+    expect(r).toMatchObject({ success: false });
+    expect(r.success ? "" : r.error).toContain("BCC");
+    expect(sendCalls).toHaveLength(0);
+    expect(db.select().from(schema.sendQueue).all()).toHaveLength(0);
   });
 
   it("S6 阻隔模式（dryRun）：不触传输、阶段不推进", async () => {
@@ -543,5 +597,29 @@ describe("发信管线沙箱演练（生产前逐环节验证）", () => {
     const dr = db.select().from(schema.contacts).where(eq(schema.contacts.email, "dr@dr.com")).get()!;
     expect(dr.stage).toBe("cold");                        // 阻隔不算真实送达 → 阶段不动
     expect(db.select().from(schema.interactions).all().length).toBe(0); // 也不写发信回执
+  });
+
+  it("S6b 测试模式：任务账本完整推进，真实联系人阶段不变", async () => {
+    const db = await newSandbox();
+    (h.cfg as { test: { dryRun: boolean } }).test.dryRun = true;
+    seedAccounts(db);
+    const cid = companyId(db, (seedCompany(db, "Sim Co"), "Sim Co"));
+    addContact(db, "sim@sim.com", "Sim", cid);
+    const id = db.select().from(schema.contacts).where(eq(schema.contacts.email, "sim@sim.com")).get()!.id;
+    const created = CampaignService.createCampaign({
+      name: "模拟闭环", contactIds: [id], autoSend: true,
+      touches: [{ stage: "initial", delayDays: 0, mode: "fixed", content: { subject: "Sim {{company}}", body: "Hello {{firstName}}" } }],
+    });
+    expect(created.success).toBe(true);
+    await CampaignService.scanDueCampaigns();
+    await waitForDone();
+
+    const campaignId = (created as { data: { id: string } }).data.id;
+    expect(db.select().from(schema.sendCampaigns).where(eq(schema.sendCampaigns.id, campaignId)).get()?.mode).toBe("test");
+    const target = db.select().from(schema.sendCampaignTargets).where(eq(schema.sendCampaignTargets.campaignId, campaignId)).get()!;
+    expect(target).toMatchObject({ round: 1, status: "sent" });
+    expect(db.select().from(schema.sendQueue).where(eq(schema.sendQueue.campaignId, campaignId)).get()).toMatchObject({ status: "sent", mode: "test" });
+    expect(db.select().from(schema.contacts).where(eq(schema.contacts.id, id)).get()?.stage).toBe("cold");
+    expect(db.select().from(schema.interactions).all()).toHaveLength(0);
   });
 });

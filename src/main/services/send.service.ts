@@ -1,4 +1,5 @@
 import type { CenterContactRef } from '../../shared/online-crm';
+import type { ResumeSendQueueRequest, ResumeSendQueueResult } from '../../shared/send-queue';
 import { getCenterSendPort, resolveCenterSendContacts, type CenterSendContact } from './center-send.service';
 import * as crypto from "crypto";
 const nanoid = () => crypto.randomUUID().slice(0, 12);
@@ -22,10 +23,11 @@ import { loadConfig, DEFAULT_SCHEDULE } from "../config";
 import { writeBodyForLastInsert } from "./inbox.service";
 import { assembleEmail, type Lang, type ClientType, type Stage } from "./sentence-library";
 import { reserveSendRateSlots } from "../core/send-rate-storage";
+import { hasPersonalizationVariables } from "../../shared/template-variables";
 
-function notifyCampaign(action: 'sent' | 'failed', contactId: number, centerReference?: CenterContactRef, campaignId?: string): void {
+function notifyCampaign(action: 'sent' | 'failed' | 'deferred', contactId: number, centerReference?: CenterContactRef, campaignId?: string): void {
   void import('./campaign.service').then(cm => {
-    const notify = action === 'sent' ? cm.onCampaignSendSent : cm.onCampaignSendFailed;
+    const notify = action === 'sent' ? cm.onCampaignSendSent : action === 'deferred' ? cm.onCampaignSendDeferred : cm.onCampaignSendFailed;
     if (typeof notify !== 'function') throw new Error(`campaign hook missing: ${action}`);
     notify(contactId, centerReference, campaignId);
   }).catch(error => Log.error('send.campaignHook', error instanceof Error ? error.stack ?? error.message ?? String(error) : String(error)));
@@ -49,6 +51,7 @@ export interface SendItem {
   id: string; companyName: string; companyId: number;
   centerScope?: string;
   campaignId?: string;    // 归属开发任务（队列运行情况挂在任务卡片背后；旧模式入队不带）
+  mode?: "live" | "test";
   recipients: Array<{ contactId: number; email: string; name: string; centerReference?: CenterContactRef }>;
   accountId: number;
   subject: string;   // 渲染后的主题（小，提前渲染）
@@ -69,6 +72,7 @@ export interface SendItem {
 export interface InterruptedBatchStatus {
   batchId: string;
   startedAt: string;
+  mode: "live" | "test";
   pendingGroups: number;
   pendingRecipients: number;
 }
@@ -98,11 +102,25 @@ export interface SendStatus {
   delayReason: "group" | "window" | "rate" | null;
   /** 暂停原因：user=用户手动暂停；sender_block=服务商反垃圾/限流拦截退信触发（队列页据此出横幅而非"等待恢复"） */
   pausedReason?: "user" | "sender_block" | null;
+  campaigns: CampaignSendStatus[];
   accountStats: Array<{
     accountId: number; email: string; sent: number; failed: number; total: number;
     remaining?: { hourly: number; daily: number };
     isCircuitOpen: boolean;
   }>;
+}
+
+export interface CampaignSendStatus {
+  campaignId: string;
+  totalItems: number;
+  sentCount: number;
+  failedCount: number;
+  isRunning: boolean;
+  isPaused: boolean;
+  currentCompany: string | null;
+  delaySeconds: number;
+  delayUntil: string | null;
+  delayReason: "group" | "window" | "rate" | null;
 }
 
 const BUCKET_DEFS = [
@@ -118,8 +136,43 @@ const BUCKET_DEFS = [
 let state: SendStatus = {
   batchId: null, totalItems: 0, sentCount: 0, failedCount: 0,
   isPaused: false, isRunning: false, currentItem: null, delaySeconds: 0, delayUntil: null, delayReason: null,
-  pausedReason: null, accountStats: [],
+  pausedReason: null, campaigns: [], accountStats: [],
 };
+
+const campaignRuntime = new Map<string, CampaignSendStatus>();
+
+function syncCampaignRuntime(): void {
+  state.campaigns = [...campaignRuntime.values()].map(item => ({ ...item }));
+}
+
+function campaignRuntimeFor(campaignId: string): CampaignSendStatus {
+  const current = campaignRuntime.get(campaignId);
+  if (current) return current;
+  const created: CampaignSendStatus = {
+    campaignId, totalItems: 0, sentCount: 0, failedCount: 0, isRunning: false, isPaused: false,
+    currentCompany: null, delaySeconds: 0, delayUntil: null, delayReason: null,
+  };
+  campaignRuntime.set(campaignId, created);
+  return created;
+}
+
+function patchCampaignRuntime(campaignId: string, patch: Partial<CampaignSendStatus>): void {
+  campaignRuntime.set(campaignId, { ...campaignRuntimeFor(campaignId), ...patch });
+  syncCampaignRuntime();
+}
+
+function refreshCampaignRuntime(campaignId: string): void {
+  const items = activePlan.filter(item => item.campaignId === campaignId);
+  const current = campaignRuntimeFor(campaignId);
+  patchCampaignRuntime(campaignId, {
+    totalItems: items.length,
+    sentCount: items.filter(item => item.status === "sent").length,
+    failedCount: items.filter(item => item.status === "failed").length,
+    isRunning: state.isRunning && items.some(item => item.status === "pending" || item.status === "sending"),
+    isPaused: state.isPaused,
+    currentCompany: current.currentCompany,
+  });
+}
 
 /** 可参与发信的账号：启用 + 熔断不在生效期（24h 自动过期）。
  *  旧口径只看 is_active=1 —— 熔断过的账号下一批照样被排进轮换，等于白熔断（规范 §5）。 */
@@ -144,6 +197,42 @@ export function pushCircuitChanged(payload: Record<string, unknown>): void {
 // ── 重启水合 ──
 
 let stateHydrated = false;
+function currentQueueMode(): "live" | "test" { return loadConfig().test.dryRun ? "test" : "live"; }
+
+/** Startup repair: pending groups for deleted campaigns must never enter SMTP. Sent history stays intact. */
+export function reconcileDeletedCampaignQueues(): number {
+  try {
+    const orphans = getDb().select({ id: sendQueue.id, batchId: sendQueue.batchId }).from(sendQueue)
+      .where(and(
+        inArray(sendQueue.status, ["pending", "sending"]),
+        isNotNull(sendQueue.campaignId),
+        dsql`${sendQueue.campaignId} NOT IN (SELECT id FROM send_campaigns)`,
+      )).all();
+    if (!orphans.length) return 0;
+    getDb().update(sendQueue).set({ status: "failed", errorKind: "blocked", error: "所属发送任务已删除，未发送" })
+      .where(inArray(sendQueue.id, orphans.map(row => row.id))).run();
+    const clearedBatches = new Set<string>();
+    for (const batchId of new Set(orphans.map(row => row.batchId))) {
+      const pending = getDb().select({ id: sendQueue.id }).from(sendQueue)
+        .where(and(eq(sendQueue.batchId, batchId), inArray(sendQueue.status, ["pending", "sending"]))).all().length;
+      if (pending === 0) clearedBatches.add(batchId);
+    }
+    if (clearedBatches.size) {
+      const config = loadConfig();
+      const runningBatch = config.runningBatch && clearedBatches.has(config.runningBatch.batchId) ? null : config.runningBatch;
+      const interruptedBatch = config.interruptedBatch && clearedBatches.has(config.interruptedBatch.batchId) ? null : config.interruptedBatch;
+      if (runningBatch !== config.runningBatch || interruptedBatch !== config.interruptedBatch) {
+        saveConfigFn({ ...config, runningBatch, interruptedBatch });
+      }
+    }
+    Log.warn("send.reconcile", `清理已删除任务的遗留队列 ${orphans.length} 组`);
+    return orphans.length;
+  } catch (error) {
+    // Tests and early startup can run before campaign tables exist; retry on the next hydrate.
+    Log.warn("send.reconcile", `检查遗留队列失败: ${error instanceof Error ? error.message : String(error)}`);
+    return 0;
+  }
+}
 
 /** 重启后从 send_queue 水合批次状态（一次性）。
  *  队列项本身有 getQueueItems 的 DB 兜底，但 进度/批次号/已发/失败 是纯内存 ——
@@ -153,8 +242,9 @@ function hydrateStateFromDb(): void {
   if (stateHydrated || state.isRunning) return;
   stateHydrated = true;
   try {
+    reconcileDeletedCampaignQueues();
     const rows = getDb().select({ status: sendQueue.status, batchId: sendQueue.batchId })
-      .from(sendQueue).orderBy(dsql`${sendQueue.createdAt} ASC`).all();
+      .from(sendQueue).where(eq(sendQueue.mode, currentQueueMode())).orderBy(dsql`${sendQueue.createdAt} ASC`).all();
     if (!rows.length) return;
     let sent = 0, failed = 0;
     for (const r of rows) {
@@ -162,7 +252,7 @@ function hydrateStateFromDb(): void {
       else if (r.status === "failed") failed++;
     }
     const last = rows[rows.length - 1]!;
-    state = { ...state, batchId: last.batchId, totalItems: rows.length, sentCount: sent, failedCount: failed };
+    state = { ...state, batchId: last.batchId, totalItems: rows.length, sentCount: sent, failedCount: failed, campaigns: [] };
     Log.info("send.hydrate", `重启水合批次 ${last.batchId.slice(0, 8)}：${sent} 已发 / ${failed} 失败 / ${rows.length - sent - failed} 待发`);
   } catch (err) {
     Log.warn("send.hydrate", `批次状态水合失败: ${err instanceof Error ? err.message : String(err)}`);
@@ -200,6 +290,7 @@ function saveRunningBatch(batchId: string | null): void {
 
 /** 认领上次中断的批次，清除一次性启动标记。调用方必须取得明确用户确认后才可恢复发送。 */
 export function claimInterruptedBatch(): { batchId: string; startedAt: string } | null {
+  reconcileDeletedCampaignQueues();
   const flag = loadConfig().runningBatch;
   if (!flag?.batchId) return null;
   try {
@@ -211,18 +302,29 @@ export function claimInterruptedBatch(): { batchId: string; startedAt: string } 
 }
 
 export function getInterruptedBatchStatus(): Result<InterruptedBatchStatus | null> {
+  reconcileDeletedCampaignQueues();
   const interrupted = loadConfig().interruptedBatch;
   if (!interrupted?.batchId) return okResult(null);
   try {
-    const rows = getDb().select({ recipients: sendQueue.recipients }).from(sendQueue)
+    const rows = getDb().select({ recipients: sendQueue.recipients, mode: sendQueue.mode }).from(sendQueue)
       .where(and(eq(sendQueue.batchId, interrupted.batchId), eq(sendQueue.status, "pending"))).all();
+    const modes = [...new Set(rows.map(row => row.mode === "test" ? "test" : "live"))];
+    if (modes.length > 1) return failResult("中断批次混有测试和真实队列，请先核对发送中心");
+    if (!rows.length) {
+      try {
+        const cfg = loadConfig();
+        saveConfigFn({ ...cfg, interruptedBatch: null });
+      } catch { /* stale flag cleanup is best-effort; next startup still sees no recoverable rows */ }
+      Log.info("send.interrupted", `中断批次 ${interrupted.batchId.slice(0, 8)} 没有待恢复项，已清除提示`);
+      return okResult(null);
+    }
     const pendingRecipients = rows.reduce((total, row) => {
       try {
         const recipients = JSON.parse(row.recipients) as unknown[];
         return total + recipients.length;
       } catch { return total; }
     }, 0);
-    return okResult({ ...interrupted, pendingGroups: rows.length, pendingRecipients });
+    return okResult({ ...interrupted, mode: modes[0] ?? currentQueueMode(), pendingGroups: rows.length, pendingRecipients });
   } catch (err) {
     Log.warn("send.interrupted", `读取中断批次失败: ${err instanceof Error ? err.message : String(err)}`);
     return failResult("读取中断批次失败");
@@ -230,8 +332,15 @@ export function getInterruptedBatchStatus(): Result<InterruptedBatchStatus | nul
 }
 
 export function resumeInterruptedBatch(): Result<{ batchId: string; queued: number; queuedCount: number; dropped: number }> {
+  reconcileDeletedCampaignQueues();
   const interrupted = loadConfig().interruptedBatch;
   if (!interrupted?.batchId) return failResult("没有等待恢复的中断批次");
+  const summary = getInterruptedBatchStatus();
+  if (!summary.success) return summary;
+  if (!summary.data) return failResult("没有等待恢复的中断批次");
+  if (summary.data.mode !== currentQueueMode()) {
+    return failResult(`这是${summary.data.mode === "test" ? "测试" : "真实"}批次，请先把发送模式切回${summary.data.mode === "test" ? "测试" : "真实"}再恢复`);
+  }
   const result = resumeQueue(interrupted.batchId);
   if (!result.success) return result;
   try {
@@ -294,6 +403,33 @@ function acceptedRecipients(recipients: SendItem['recipients'], confirmation: Se
   if (confirmation.accepted === undefined) return recipients; // Legacy mocks and verified non-SMTP providers confirm the full request.
   const accepted = new Set(confirmation.accepted.map(email => email.trim().toLowerCase()));
   return recipients.filter(recipient => accepted.has(recipient.email.trim().toLowerCase()));
+}
+
+function requeueRejectedRecipients(item: SendItem, rejected: SendItem['recipients'], accountId: number): void {
+  if (!rejected.length) return;
+  try {
+    const account = getDb().select({ email: emailAccounts.email }).from(emailAccounts).where(eq(emailAccounts.id, accountId)).get();
+    const retryId = nanoid();
+    getDb().insert(sendQueue).values({
+      id: retryId, batchId: state.batchId || "", campaignId: item.campaignId ?? null,
+      mode: item.mode ?? currentQueueMode(),
+      companyName: item.companyName, companyId: item.companyId,
+      recipients: JSON.stringify(rejected), accountId, accountEmail: account?.email || null,
+      subject: item.subject, tplBody: item.tplBody,
+      contactVars: JSON.stringify({ ...item.contactVars, __centerScope: item.centerScope }),
+      tplName: item.tplName || null, country: item.country || null, language: item.language || null,
+      cc: item.cc || null, sendMode: item.sendMode || "bcc", status: "pending", createdAt: new Date().toISOString(),
+    }).run();
+    const retryItem: SendItem = { ...item, id: retryId, recipients: rejected, status: "pending", error: undefined, errorKind: undefined, sentAt: undefined, accountId };
+    const bucket = queues.get(accountId) ?? [];
+    bucket.push(retryItem);
+    queues.set(accountId, bucket);
+    state.totalItems += 1;
+    const accountStat = state.accountStats.find(stat => stat.accountId === accountId);
+    if (accountStat) accountStat.total += 1;
+  } catch (error) {
+    Log.error('send.partialRequeue', '部分收件人未接受且重新入队失败', error instanceof Error ? error.stack : String(error));
+  }
 }
 let sendBccFn: ((item: SendItem & { body: string }) => Promise<Result<SendConfirmation>>) | null = null;
 let sendNetworkAllowed: () => boolean = () => true;
@@ -1111,10 +1247,12 @@ function appendToBatch(items: SendItem[]): void {
  *  账号分配（不换人发，用户拍板 v6.0）：历史发信账号可用的组沿用原账号；熔断中的组缓发
  *  （不入本批、deferredContactIds 回传调用方顺延）；只有无历史的新组才进轮换池。
  *  返回 { batchId, queued(组), queuedCount(封), dropped(组), deferredContactIds(缓发联系人) }。 */
-export async function startQueue(items: SendItem[], autoStart = true, opts?: { accountIds?: number[]; append?: boolean }): Promise<Result<{ batchId: string; queued: number; queuedCount: number; dropped: number; deferredContactIds: number[] }>> {
+export async function startQueue(items: SendItem[], autoStart = true, opts?: { accountIds?: number[]; append?: boolean }): Promise<Result<{ batchId: string; queued: number; queuedCount: number; dropped: number; droppedContactIds: number[]; deferredContactIds: number[] }>> {
   if (!sendNetworkAllowed() && items.some(isCenterItem)) return failResult('中心暂时不可用，无法创建分配线索发送队列。');
   if (state.isRunning && !opts?.append) return failResult("已有发送任务运行中");
   if (items.length === 0) return failResult("没有待发送项");
+  const queueMode: "live" | "test" = loadConfig().test.dryRun ? "test" : "live";
+  items = items.map(item => ({ ...item, mode: item.mode ?? queueMode }));
 
   const accounts = opts?.accountIds?.length
     ? selectableAccounts().filter(a => opts.accountIds!.includes(a.id))
@@ -1143,7 +1281,7 @@ export async function startQueue(items: SendItem[], autoStart = true, opts?: { a
       if (p.deferred) continue; // 亲和缓发：不追加（任务侧触点回退会处理）
       runItems.push(p.accountId ? { ...it, accountId: p.accountId } : { ...it, accountId: 0 });
     }
-    if (runItems.length === 0) return okResult({ batchId: state.batchId ?? "", queued: 0, queuedCount: 0, dropped: 0, deferredContactIds: [] });
+    if (runItems.length === 0) return okResult({ batchId: state.batchId ?? "", queued: 0, queuedCount: 0, dropped: 0, droppedContactIds: [], deferredContactIds: [] });
     const rotIds = [...activeIds];
     const ordered: Array<SendItem & { seq: number }> = [];
     let rot = 0;
@@ -1159,10 +1297,15 @@ export async function startQueue(items: SendItem[], autoStart = true, opts?: { a
     try {
       const now = new Date().toISOString();
       const rows: any[] = [];
+      const campaignIds = [...new Set(ordered.map(it => it.campaignId).filter((id): id is string => !!id))];
+      const campaignModes = new Map(campaignIds.length
+        ? getDb().select({ id: sendCampaigns.id, mode: sendCampaigns.mode }).from(sendCampaigns).where(inArray(sendCampaigns.id, campaignIds)).all().map(row => [row.id, row.mode])
+        : []);
       for (const it of ordered) {
         const acctEmail = accounts.find(a => a.id === it.accountId)?.email || "";
         rows.push({
           id: it.id, batchId: state.batchId, campaignId: it.campaignId ?? null,
+          mode: it.mode ?? (it.campaignId ? campaignModes.get(it.campaignId) : undefined) ?? queueMode,
           companyName: it.companyName, companyId: it.companyId,
           recipients: JSON.stringify(it.recipients),
           accountId: it.accountId, accountEmail: acctEmail,
@@ -1175,6 +1318,11 @@ export async function startQueue(items: SendItem[], autoStart = true, opts?: { a
         });
       }
       getDb().insert(sendQueue).values(rows).run();
+      // Drizzle/sql.js can retain the column default in synthetic tests; persist the task mode explicitly.
+      for (const row of rows) {
+        const mode = row.mode ?? queueMode;
+        getDb().update(sendQueue).set({ mode }).where(eq(sendQueue.id, row.id)).run();
+      }
       saveDatabase();
     } catch (err) {
       Log.warn("send.queuePersist", `追加队列表失败: ${err instanceof Error ? err.message : String(err)}`);
@@ -1190,7 +1338,7 @@ export async function startQueue(items: SendItem[], autoStart = true, opts?: { a
     }
     state.totalItems += ordered.length;
     Log.info("send.append", `追加 ${ordered.length} 组到运行中批次 ${state.batchId}`);
-    return okResult({ batchId: state.batchId ?? "", queued: ordered.length, queuedCount: ordered.reduce((s, it) => s + it.recipients.length, 0), dropped: 0, deferredContactIds: [] });
+    return okResult({ batchId: state.batchId ?? "", queued: ordered.length, queuedCount: ordered.reduce((s, it) => s + it.recipients.length, 0), dropped: 0, droppedContactIds: [], deferredContactIds: [] });
   }
 
   const batchId = nanoid();
@@ -1217,7 +1365,7 @@ export async function startQueue(items: SendItem[], autoStart = true, opts?: { a
     Log.info("send.affinity", `亲和缓发: ${deferredContactIds.size} 位联系人的历史发信账号熔断中，本批不入队（不换人发）`);
   }
   if (runItems.length === 0) {
-    return okResult({ batchId, queued: 0, queuedCount: 0, dropped: 0, deferredContactIds: [...deferredContactIds] });
+    return okResult({ batchId, queued: 0, queuedCount: 0, dropped: 0, droppedContactIds: [], deferredContactIds: [...deferredContactIds] });
   }
 
   // ③ 公司交错 + 新组轮换：交错只管发送顺序（同公司相邻组被拉开）；
@@ -1244,6 +1392,8 @@ export async function startQueue(items: SendItem[], autoStart = true, opts?: { a
 
   // ④ 限额裁剪（按封数，整组保留）— 在写 state 之前，totalItems 才与实际发送数一致，进度条才能到 100%
   const { kept, keptCount, dropped } = trimByBudget(ordered, qCheck.remaining);
+  const keptIds = new Set(kept.map(item => item.id));
+  const droppedContactIds = ordered.filter(item => !keptIds.has(item.id)).flatMap(item => item.recipients.map(recipient => recipient.contactId));
   if (dropped > 0) Log.warn("send.quota", `限额裁剪: ${items.length} 组/${items.reduce((s, it) => s + it.recipients.length, 0)} 封 → ${kept.length} 组/${keptCount} 封`);
   for (const it of kept) {
     if (!queues.has(it.accountId)) queues.set(it.accountId, []);
@@ -1255,7 +1405,7 @@ export async function startQueue(items: SendItem[], autoStart = true, opts?: { a
   state = {
     batchId, totalItems: kept.length, sentCount: 0, failedCount: 0,
     isPaused: false, isRunning: autoStart, currentItem: null, delaySeconds: 0, delayUntil: null, delayReason: null,
-    pausedReason: null,
+    pausedReason: null, campaigns: [],
     accountStats: accounts.map(a => {
       const total = queues.get(a.id)?.length || 0;
       return { accountId: a.id, email: a.email, sent: 0, failed: 0, total, isCircuitOpen: false };
@@ -1270,6 +1420,7 @@ export async function startQueue(items: SendItem[], autoStart = true, opts?: { a
       for (const item of q) {
         rows.push({
           id: item.id, batchId, campaignId: item.campaignId ?? null,
+          mode: item.mode ?? queueMode,
           companyName: item.companyName, companyId: item.companyId,
           recipients: JSON.stringify(item.recipients),
           accountId: aid, accountEmail: acctEmail,
@@ -1285,7 +1436,7 @@ export async function startQueue(items: SendItem[], autoStart = true, opts?: { a
     // 清旧队 + 写新队同生共死：不包事务时若插入中途失败，旧批次已被 DELETE、新批次残缺，
     // 重启后既回不来也续不上（「队列丢失」的放大器）
     getRawDb().transaction(() => {
-      getDb().delete(sendQueue).run();
+      getDb().delete(sendQueue).where(eq(sendQueue.mode, queueMode)).run();
       for (let i = 0; i < rows.length; i += 200) {
         getDb().insert(sendQueue).values(rows.slice(i, i + 200)).run();
       }
@@ -1303,13 +1454,13 @@ export async function startQueue(items: SendItem[], autoStart = true, opts?: { a
 
   if (!autoStart) {
     Log.info("send.enqueue", `批次 ${batchId}: ${kept.length} 组已入队，等待用户在队列页手动开始`);
-    return okResult({ batchId, queued: kept.length, queuedCount: keptCount, dropped, deferredContactIds: [...deferredContactIds] });
+    return okResult({ batchId, queued: kept.length, queuedCount: keptCount, dropped, droppedContactIds, deferredContactIds: [...deferredContactIds] });
   }
 
   Log.info("send.start", `批次 ${batchId}: ${kept.length} 组, ${accounts.length} 账号（全局串行）`);
   saveRunningBatch(batchId);   // 运行中标志落盘：退出/崩溃后启动可自动续跑
   void runBatchLoop();
-  return okResult({ batchId, queued: kept.length, queuedCount: keptCount, dropped, deferredContactIds: [...deferredContactIds] });
+  return okResult({ batchId, queued: kept.length, queuedCount: keptCount, dropped, droppedContactIds, deferredContactIds: [...deferredContactIds] });
 }
 
 /** 入队结果：batchId + 入队规模 + 配额裁剪掉的组数（前端据此提示） */
@@ -1341,6 +1492,9 @@ export function buildDynamicQueue(contactIds: number[], subject: string, body: s
   const { kept: validRows, removed: badEmails } = filterValidEmails(rows);
   if (badEmails > 0) Log.warn("send.filter", `buildDynamicQueue 剔除 ${badEmails} 个无效邮箱联系人`);
   if (validRows.length === 0) return failResult("所选联系人均无有效邮箱");
+  if (sendMode !== "individual" && hasPersonalizationVariables(subject, body)) {
+    return failResult("合并一封（BCC）使用共享内容，不支持个性化变量；请删除变量或改用单独发送");
+  }
 
   const companyGroups = new Map<string, ContactRow[]>();
   for (const c of validRows) {
@@ -1455,7 +1609,7 @@ function randBetween(min: number, max: number): number {
 // 真正的协调点是「跨流共享约束」（账号上限/熔断/时段/限额），统一走模块级协调器。
 let loopGen = 0; // 循环代数：每次 runBatchLoop 占用新一代，旧循环在下一个 await 点感知后代别不符 → 静默退出（不碰 state）
 let activePlan: Array<SendItem & { seq: number }> = []; // 当前批次全部组（含运行中追加）
-let activeStreams = new Set<Promise<void>>();           // 活跃执行流
+const activeStreams = new Set<Promise<void>>();           // 活跃执行流
 const spawnedIds = new Set<string>();                   // 已开流的组 id（防重复分桶）
 const failsByAccount = new Map<number, number>();       // 多流共享：账号连败计数（单线程原子）
 const sendAttempts = new Map<string, number>();         // 多流共享：每组瞬态重试次数
@@ -1478,6 +1632,8 @@ async function runBatchLoop(): Promise<void> {
   failsByAccount.clear();
   sendAttempts.clear();
   spawnedIds.clear();
+  campaignRuntime.clear();
+  syncCampaignRuntime();
   const sched = loadConfig().schedule || DEFAULT_SCHEDULE;
   const acctEmails = new Map(getDb().select().from(emailAccounts).all().map(a => [a.id, a.email]));
 
@@ -1559,29 +1715,51 @@ async function runBatchLoop(): Promise<void> {
     try {
       item.status = "sending"; // 内存标记：tripAccount 只摘 pending，发送中组不被跨流误伤
       state.currentItem = { ...item, status: "sending" };
+      if (item.campaignId) patchCampaignRuntime(item.campaignId, {
+        isRunning: true, isPaused: state.isPaused, currentCompany: item.companyName,
+        delaySeconds: 0, delayUntil: null, delayReason: null,
+      });
       push(EVENTS.SEND_PROGRESS, state);
 
-      if (loadConfig().test.dryRun) {
-        // 发信阻隔：流程完整但不实际发送（测试模式）
+      // The batch mode is frozen at enqueue time. Re-reading the mutable
+      // setting here can turn a test batch into real SMTP mid-run, or mark
+      // live mail sent without sending it when the switch changes the other way.
+      const dryRun = (item.mode ?? currentQueueMode()) === "test";
+      const reservation = reserveSendRateSlots({
+        itemKey: `item:${item.id}`,
+        accountId,
+        recipientEmails: item.recipients.map(recipient => recipient.email),
+        campaignId: item.campaignId,
+        mode: dryRun ? 'test' : 'live',
+      });
+      const waitMs = Math.max(0, reservation.notBeforeMs - Date.now());
+      if (waitMs > 0) {
+        state.delaySeconds = Math.ceil(waitMs / 1000);
+        state.delayUntil = new Date(reservation.notBeforeMs).toISOString();
+        state.delayReason = 'rate';
+        if (item.campaignId) patchCampaignRuntime(item.campaignId, {
+          delaySeconds: state.delaySeconds, delayUntil: state.delayUntil, delayReason: 'rate',
+        });
+        push(EVENTS.SEND_PROGRESS, state);
+        const allowed = await sleep(waitMs);
+        if (loopGen !== myGen || !allowed) return;
+        state.delaySeconds = 0;
+        state.delayUntil = null;
+        state.delayReason = null;
+        if (item.campaignId) patchCampaignRuntime(item.campaignId, { delaySeconds: 0, delayUntil: null, delayReason: null });
+      }
+
+      if (dryRun) {
+        // 测试模式与真实发送共用速率/抖动等待，只跳过真实 SMTP。
         item.status = "sent"; item.sentAt = new Date().toISOString(); state.sentCount++; failsByAccount.set(accountId, 0);
         try { getDb().update(sendQueue).set({ status: "sent", sentAt: item.sentAt }).where(eq(sendQueue.id, item.id)).run(); } catch { /* */ }
+        for (const rc of item.recipients) {
+          if (item.campaignId) notifyCampaign('sent', rc.contactId, rc.centerReference, item.campaignId);
+        }
         const s = state.accountStats.find(x => x.accountId === accountId);
         if (s) s.sent++;
         Log.info("send.dryRun", `${item.companyName}: 测试模式，跳过真实发送`);
       } else if (sendBccFn) {
-        const reservation=reserveSendRateSlots({
-          itemKey:`item:${item.id}`,accountId,recipientEmails:item.recipients.map(recipient=>recipient.email),campaignId:item.campaignId,
-        });
-        const waitMs=Math.max(0,reservation.notBeforeMs-Date.now());
-        if(waitMs>0){
-          state.delaySeconds=Math.ceil(waitMs/1000);
-          state.delayUntil=new Date(reservation.notBeforeMs).toISOString();
-          state.delayReason='rate';
-          push(EVENTS.SEND_PROGRESS,state);
-          const allowed=await sleep(waitMs);
-          if(loopGen!==myGen||!allowed)return;
-          state.delaySeconds=0;state.delayUntil=null;state.delayReason=null;
-        }
         // 发送前按模板现场组装正文（随机词每组重新随机）
         const body = renderTemplate(item.tplBody, item.contactVars);
         const sendItem = { ...item, body };
@@ -1611,7 +1789,8 @@ async function runBatchLoop(): Promise<void> {
         if (!campaignGate.success || loopGen !== myGen) {
           item.status = 'failed'; item.errorKind = 'blocked'; item.error = campaignGate.success ? '账号状态已变化，发送已暂停' : campaignGate.error;
           sendingDb.update(sendQueue).set({ status: 'failed', errorKind: 'blocked', error: item.error }).where(eq(sendQueue.id, item.id)).run();
-          for (const recipient of item.recipients) notifyCampaign('failed', recipient.contactId, recipient.centerReference, item.campaignId);
+          const action = !campaignGate.success && /暂停|结束/.test(campaignGate.error) ? 'deferred' : 'failed';
+          for (const recipient of item.recipients) notifyCampaign(action, recipient.contactId, recipient.centerReference, item.campaignId);
           if (loopGen === myGen) saveDatabase();
           continue;
         }
@@ -1621,14 +1800,18 @@ async function runBatchLoop(): Promise<void> {
         let r: Result<SendConfirmation>;
         try { r = await sendBccFn(sendItem); }
         catch (err) { r = failResult(err instanceof Error ? err.message : String(err)); }
+        const confirmedRecipients = r.success ? acceptedRecipients(item.recipients, r.data) : [];
+        const rejectedRecipients = r.success
+          ? item.recipients.filter(recipient => !confirmedRecipients.some(accepted => accepted.email.toLowerCase() === recipient.email.toLowerCase()))
+          : [];
         if (center) {
-          const confirmedRecipients = r.success ? acceptedRecipients(item.recipients, r.data) : [];
           if (r.success && confirmedRecipients.length) {
             const partialAcceptance = confirmedRecipients.length !== item.recipients.length;
-            if (partialAcceptance) item.error = '仅 ' + confirmedRecipients.length + '/' + item.recipients.length + ' 位收件人被服务器接受；未接受者未记录发送成功';
+            if (partialAcceptance) item.error = '仅 ' + confirmedRecipients.length + '/' + item.recipients.length + ' 位收件人被服务器接受；未接受者已重新入队';
+            item.recipients = confirmedRecipients;
             item.status = 'sent'; item.sentAt = new Date().toISOString(); if (loopGen === myGen) state.sentCount++;
             try {
-              sendingDb.update(sendQueue).set({ status: 'sent', sentAt: item.sentAt, error: item.error }).where(eq(sendQueue.id, item.id)).run();
+              sendingDb.update(sendQueue).set({ status: 'sent', sentAt: item.sentAt, error: item.error, recipients: JSON.stringify(confirmedRecipients) }).where(eq(sendQueue.id, item.id)).run();
               if (loopGen === myGen) { saveDatabase(); recordQuotaSend(confirmedRecipients.length); }
             } catch (err) { Log.error('send.centerQueueReceipt', String(err)); /* The captured port must still receive the accepted proof. */ }
             let synced: Result<void>;
@@ -1642,6 +1825,7 @@ async function runBatchLoop(): Promise<void> {
             for (const rc of (loopGen === myGen ? confirmedRecipients : [])) {
               if (item.campaignId) notifyCampaign('sent', rc.contactId, rc.centerReference, item.campaignId);
             }
+            requeueRejectedRecipients(item, rejectedRecipients, accountId);
             const account = loopGen === myGen ? state.accountStats.find(x => x.accountId === accountId) : undefined; if (account) account.sent++;
           } else {
             item.status = 'failed'; item.errorKind = 'blocked'; item.error = '发送结果未确认，请核实后重新安排';
@@ -1649,8 +1833,10 @@ async function runBatchLoop(): Promise<void> {
             Log.error('send.centerUnknown', r.success ? 'SMTP未接受任何目标收件人' : r.error); if (loopGen === myGen) { saveDatabase(); pauseSend(); }
           }
           if (loopGen !== myGen) return;
-        } else if (r.success) {
+        } else if (r.success && confirmedRecipients.length) {
           const messageId = r.data?.messageId || null;
+          if (rejectedRecipients.length) item.error = `仅 ${confirmedRecipients.length}/${item.recipients.length} 位收件人被服务器接受；未接受者已重新入队`;
+          item.recipients = confirmedRecipients;
           item.status = "sent"; item.sentAt = new Date().toISOString(); state.sentCount++; failsByAccount.set(accountId, 0);
           // P1-2: 成功即清零持久化熔断计数。sender_block 熔断不由 SMTP 成功解（只有一键解除/24h 过期），
           // 连原因与过期时刻一起清的是 smtp_fail 那条账
@@ -1665,11 +1851,11 @@ async function runBatchLoop(): Promise<void> {
               })
               .where(eq(emailAccounts.id, accountId)).run();
           } catch { /* */ }
-          recordQuotaSend(item.recipients.length);
+          recordQuotaSend(confirmedRecipients.length);
           let stageAdvanced = 0; // 本组阶段推进人数（日志可观测）
-          try { getDb().update(sendQueue).set({ status: "sent", sentAt: item.sentAt }).where(eq(sendQueue.id, item.id)).run(); } catch { /* */ }
+          try { getDb().update(sendQueue).set({ status: "sent", sentAt: item.sentAt, error: item.error, recipients: JSON.stringify(confirmedRecipients) }).where(eq(sendQueue.id, item.id)).run(); } catch { /* */ }
           const now = new Date().toISOString();
-          for (const rc of item.recipients) {
+          for (const rc of confirmedRecipients) {
             try {
               getDb().insert(interactions).values({ contactId: rc.contactId, type: "sent", direction: "outbound", channel: "email", subject: item.subject, bodyPreview: body.slice(0, 200), accountId, createdAt: now }).run();
               // 收件箱「已发送」:SMTP 发信不进 IMAP Sent 文件夹,直接落 inbox_messages 让前端可见并关联联系人
@@ -1700,6 +1886,7 @@ async function runBatchLoop(): Promise<void> {
               Log.error("send.record", rc.email, err instanceof Error ? err.stack : undefined);
             }
           }
+          requeueRejectedRecipients(item, rejectedRecipients, accountId);
           // P0-2: 每组即时落盘 —— 30s 窗口内崩溃会重发已触达客户，74ms/组的写盘成本可接受
           saveDatabase();
           if (stageAdvanced > 0) Log.info("send.stage", `${item.companyName}: ${stageAdvanced}/${item.recipients.length} 人阶段已推进`);
@@ -1707,25 +1894,30 @@ async function runBatchLoop(): Promise<void> {
           if (s) s.sent++;
         } else {
           // P1-2: 瞬态错误有界重试（≤2 次，间隔 5s）——重试期间不计熔断、不落 failed
+          const sendError = r.success ? "SMTP未接受任何目标收件人" : r.error;
           const attempt = (sendAttempts.get(item.id) ?? 0) + 1;
           sendAttempts.set(item.id, attempt);
-          if (classifySmtpError(r.error || "") === "transient" && attempt <= 2) {
-            Log.warn("send.retry", `${item.companyName}: 瞬态错误，第 ${attempt}/2 次重试（${(r.error || "").slice(0, 120)}）`);
+          if (classifySmtpError(sendError || "") === "transient" && attempt <= 2) {
+            Log.warn("send.retry", `${item.companyName}: 瞬态错误，第 ${attempt}/2 次重试（${(sendError || "").slice(0, 120)}）`);
             state.currentItem = null;
             state.delaySeconds = 5;
             state.delayUntil = new Date(Date.now() + 5000).toISOString();
             state.delayReason = "group";
+            if (item.campaignId) patchCampaignRuntime(item.campaignId, {
+              currentCompany: null, delaySeconds: 5, delayUntil: state.delayUntil, delayReason: 'group',
+            });
             push(EVENTS.SEND_PROGRESS, state);
             const ok = await sleep(5000);
             if (loopGen !== myGen) return; // 已被新批次接管
             state.delaySeconds = 0; state.delayUntil = null; state.delayReason = null;
+            if (item.campaignId) patchCampaignRuntime(item.campaignId, { delaySeconds: 0, delayUntil: null, delayReason: null });
             if (!ok) return;
             item.status = "pending"; // 重试轮重新可发（发送前置了 'sending'，不恢复会被 status!=='pending' 跳过）
             i--; // 同组重试
             continue;
           }
-          item.status = "failed"; item.errorKind = "smtp_fail"; item.error = r.error; state.failedCount++;
-          try { getDb().update(sendQueue).set({ status: "failed", error: r.error, errorKind: "smtp_fail" }).where(eq(sendQueue.id, item.id)).run(); } catch { /* */ }
+          item.status = "failed"; item.errorKind = "smtp_fail"; item.error = sendError; state.failedCount++;
+          try { getDb().update(sendQueue).set({ status: "failed", error: sendError, errorKind: "smtp_fail" }).where(eq(sendQueue.id, item.id)).run(); } catch { /* */ }
           // 智能发信任务失败回退（docs/smart-send-spec.md §3.2）：重试耗尽的目标回 pending 明天再试，不无声丢触点
           for (const rc of item.recipients) notifyCampaign('failed', rc.contactId);
           saveDatabase(); // P0-2: 失败态同样即时落盘，崩溃恢复不会重发已判定失败的组
@@ -1755,6 +1947,10 @@ async function runBatchLoop(): Promise<void> {
       }
 
       state.currentItem = null;
+      if (item.campaignId) {
+        patchCampaignRuntime(item.campaignId, { currentCompany: null, isPaused: state.isPaused });
+        refreshCampaignRuntime(item.campaignId);
+      }
       push(EVENTS.SEND_PROGRESS, state);
 
       if (i < items.length - 1 && state.isRunning && !state.isPaused) {
@@ -1763,22 +1959,33 @@ async function runBatchLoop(): Promise<void> {
         state.delaySeconds = Math.floor(ms / 1000);
         state.delayUntil = new Date(Date.now() + ms).toISOString();
         state.delayReason = "group";
+        if (item.campaignId) patchCampaignRuntime(item.campaignId, {
+          delaySeconds: state.delaySeconds, delayUntil: state.delayUntil, delayReason: 'group',
+        });
         push(EVENTS.SEND_PROGRESS, state);
         const ok = await sleep(ms);
         if (loopGen !== myGen) return; // 已被新批次接管：delayUntil 归新循环，别去清它
         state.delaySeconds = 0;
         state.delayUntil = null;
         state.delayReason = null;
+        if (item.campaignId) patchCampaignRuntime(item.campaignId, { delaySeconds: 0, delayUntil: null, delayReason: null });
         if (!ok) return;
       }
     } finally {
       releaseAccount(accountId); // 账号并发闸释放（组级）
     }
   }
+  const campaignId = items[0]?.campaignId;
+  if (campaignId) refreshCampaignRuntime(campaignId);
   }; // runStream 结束
 
   /** 为新组开一条执行流（失败由流内自兜，不冒泡）。 */
   const spawnStream = (items: Array<SendItem & { seq: number }>): void => {
+    const campaignId = items[0]?.campaignId;
+    if (campaignId) patchCampaignRuntime(campaignId, {
+      totalItems: items.length, isRunning: true, isPaused: state.isPaused,
+      currentCompany: null, delaySeconds: 0, delayUntil: null, delayReason: null,
+    });
     const p = runStream(items).finally(() => { activeStreams.delete(p); });
     activeStreams.add(p);
     void p;
@@ -1817,6 +2024,8 @@ async function runBatchLoop(): Promise<void> {
   const allDone = activePlan.every(x => x.status !== "pending");
   if (allDone) {
     state.isRunning = false;
+    for (const runtime of campaignRuntime.values()) runtime.isRunning = false;
+    syncCampaignRuntime();
     saveRunningBatch(null);   // 批次跑完：清运行中标志，重启不再触发自动续跑
     spawnedIds.clear();       // 多流批次收敛：清防重复分桶标记，下一批次重新计算
     activePlan = [];
@@ -1839,12 +2048,16 @@ async function runBatchLoop(): Promise<void> {
 export function pauseSend(reason: "user" | "sender_block" = "user"): Result<void> {
   state.isPaused = true;
   state.pausedReason = reason;
+  for (const runtime of campaignRuntime.values()) runtime.isPaused = true;
+  syncCampaignRuntime();
   pauseDelay();
   if (reason === "sender_block") push(EVENTS.SEND_PROGRESS, state);
   return okResult(undefined);
 }
 export function resumeSend(): Result<void> {
-  state.isPaused = false; state.pausedReason = null; resumeDelay(); return okResult(undefined);
+  state.isPaused = false; state.pausedReason = null;
+  for (const runtime of campaignRuntime.values()) runtime.isPaused = false;
+  syncCampaignRuntime(); resumeDelay(); return okResult(undefined);
 }
 
 /** 账号熔断态在批次内的真实上报（sender_block 触发时把该账号的卡标红，不让它继续显示"绿着"） */
@@ -1859,6 +2072,8 @@ export function cancelSend(): Result<void> {
   if (!state.isRunning) return okResult(undefined);
   state.isRunning = false;
   state.pausedReason = null;
+  for (const runtime of campaignRuntime.values()) runtime.isRunning = false;
+  syncCampaignRuntime();
   abortFlag = true;
   saveRunningBatch(null);   // 用户主动取消：清运行中标志，重启不得自动续跑被取消的批次
   if (delayTimer) { clearTimeout(delayTimer); delayTimer = null; }
@@ -1866,6 +2081,44 @@ export function cancelSend(): Result<void> {
   Log.info("send.cancel", `批次 ${state.batchId || "?"} 已取消`);
   push(EVENTS.SEND_PROGRESS, state);
   return okResult(undefined);
+}
+
+/** Stop one campaign without disturbing other campaigns sharing the same global engine batch. */
+export function cancelCampaignQueue(campaignId: string, error = "任务已终止，未发送"): Result<{ cancelled: number }> {
+  if (!campaignId) return failResult("缺少任务 id");
+  const db = getDb();
+  const rows = db.select({ id: sendQueue.id }).from(sendQueue)
+    .where(and(eq(sendQueue.campaignId, campaignId), inArray(sendQueue.status, ["pending", "sending"]))).all();
+  if (rows.length) {
+    db.update(sendQueue).set({ status: "failed", errorKind: "blocked", error })
+      .where(inArray(sendQueue.id, rows.map(row => row.id))).run();
+  }
+  for (const [accountId, items] of queues) {
+    queues.set(accountId, items.filter(item => {
+      if (item.campaignId !== campaignId || (item.status !== "pending" && item.status !== "sending")) return true;
+      item.status = "failed"; item.errorKind = "blocked"; item.error = error;
+      return false;
+    }));
+  }
+  for (let index = pendingAppends.length - 1; index >= 0; index--) {
+    if (pendingAppends[index]!.campaignId === campaignId) pendingAppends.splice(index, 1);
+  }
+  for (const item of activePlan) {
+    if (item.campaignId === campaignId && (item.status === "pending" || item.status === "sending")) {
+      item.status = "failed"; item.errorKind = "blocked"; item.error = error;
+    }
+  }
+  const runtime = campaignRuntime.get(campaignId);
+  if (runtime) patchCampaignRuntime(campaignId, {
+    isRunning: false, currentCompany: null, delaySeconds: 0, delayUntil: null, delayReason: null,
+  });
+  refreshCampaignRuntime(campaignId);
+  const remaining = db.select({ id: sendQueue.id }).from(sendQueue)
+    .where(and(eq(sendQueue.mode, currentQueueMode()), inArray(sendQueue.status, ["pending", "sending"]))).all().length;
+  if (remaining === 0) cancelSend();
+  else push(EVENTS.SEND_PROGRESS, state);
+  Log.info("send.cancelCampaign", `任务 ${campaignId} 队列已取消 ${rows.length} 组；剩余 ${remaining} 组`);
+  return okResult({ cancelled: rows.length });
 }
 /** 预览模板渲染效果（用第一个联系人；签名随账号，预览不含） */
 export function previewTemplate(template: SendTemplate): Result<{ subject: string; body: string }> {
@@ -1889,6 +2142,7 @@ export function getQueueItems(): Result<Array<Omit<SendItem, "tplBody" | "contac
   const emailMap = new Map(accounts.map(a => [a.id, a.email]));
   for (const [aid, q] of queues) {
     for (const item of q) {
+      if ((item.mode ?? "live") !== currentQueueMode()) continue;
       items.push({
         id: item.id, companyName: item.companyName, companyId: item.companyId,
         recipients: item.recipients, accountId: item.accountId,
@@ -1906,7 +2160,7 @@ export function getQueueItems(): Result<Array<Omit<SendItem, "tplBody" | "contac
 
   // DB 兜底（重启后）
   try {
-    const rows = getDb().select().from(sendQueue).orderBy(
+    const rows = getDb().select().from(sendQueue).where(eq(sendQueue.mode, currentQueueMode())).orderBy(
       // ponytail: raw order by — created_at 字符串可排序
       dsql`${sendQueue.createdAt} ASC`
     ).all();
@@ -1939,14 +2193,17 @@ export function getQueueItems(): Result<Array<Omit<SendItem, "tplBody" | "contac
 }
 
 /** 恢复中断的批次 — 从 DB 加载 pending 项，重建内存队列（与 startQueue 共享配额纪律） */
-export function resumeQueue(requestedBatchId?: string): Result<{ batchId: string; queued: number; queuedCount: number; dropped: number }> {
+export function resumeQueue(request?: string | ResumeSendQueueRequest): Result<ResumeSendQueueResult> {
   if (state.isRunning) return failResult("已有发送任务运行中");
 
   try {
+    const requestedBatchId = typeof request === "string" ? request : request?.batchId?.trim();
+    const requestedCampaignId = typeof request === "object" ? request?.campaignId?.trim() : undefined;
+    const scopeFilters = [eq(sendQueue.mode, currentQueueMode())];
+    if (requestedBatchId) scopeFilters.push(eq(sendQueue.batchId, requestedBatchId));
+    if (requestedCampaignId) scopeFilters.push(eq(sendQueue.campaignId, requestedCampaignId));
     const rows = getDb().select().from(sendQueue)
-      .where(requestedBatchId
-        ? and(eq(sendQueue.status, "pending"), eq(sendQueue.batchId, requestedBatchId))
-        : eq(sendQueue.status, "pending"))
+      .where(and(eq(sendQueue.status, "pending"), ...scopeFilters))
       .orderBy(dsql`${sendQueue.createdAt} ASC`)
       .all();
 
@@ -2021,16 +2278,16 @@ export function resumeQueue(requestedBatchId?: string): Result<{ batchId: string
     }
 
     const totalItems = rows.length;
-    // Derive sent/failed counts from DB
-    const sentCount = getDb().select().from(sendQueue).where(eq(sendQueue.status, "sent")).all().length;
-    const failedCount = getDb().select().from(sendQueue).where(eq(sendQueue.status, "failed")).all().length;
+    const scopedRows = getDb().select().from(sendQueue).where(and(...scopeFilters)).all();
+    const sentCount = scopedRows.filter(row => row.status === "sent").length;
+    const failedCount = scopedRows.filter(row => row.status === "failed").length;
 
     stateHydrated = true;   // 恢复的批次接管状态后，重启水合不得再回头覆盖
     state = {
       batchId: resumedBatchId, totalItems: totalItems + sentCount + failedCount,
       sentCount, failedCount,
       isPaused: false, isRunning: true, currentItem: null, delaySeconds: 0, delayUntil: null, delayReason: null,
-      pausedReason: null,
+      pausedReason: null, campaigns: [],
       accountStats: accounts.map(a => {
         const total = queues.get(a.id)?.length || 0;
         return { accountId: a.id, email: a.email, sent: 0, failed: 0, total, isCircuitOpen: false };

@@ -4,6 +4,8 @@ import { drizzle } from "drizzle-orm/sql-js";
 import * as path from "path";
 import * as schema from "../../src/main/db/schema";
 import { eq } from "drizzle-orm";
+import { manualSentTargets } from "../../src/main/services/inbox-net.service";
+import * as sendService from "../../src/main/services/send.service";
 
 // ═══════════════════════════════════════════════════════════════
 // 发信任务（docs/smart-send-spec.md + 定时器式任务组营销）：
@@ -22,6 +24,7 @@ const h = { db: null as unknown as Driz };
 const sendState = vi.hoisted(() => ({
   isRunning: false,
   quota: { ok: true, remaining: -1 as number },
+  cancelCalls: [] as Array<{ campaignId: string; error?: string }>,
 }));
 
 vi.mock("../../src/main/db", () => ({
@@ -41,6 +44,10 @@ vi.mock("../../src/main/services/send.service", () => ({
   })),
   getSendStatus: () => ({ success: true as const, data: { isRunning: sendState.isRunning } }),
   getQuotaStatus: () => sendState.quota,
+  cancelCampaignQueue: vi.fn((campaignId: string, error?: string) => {
+    sendState.cancelCalls.push({ campaignId, error });
+    return { success: true as const, data: { cancelled: 0 } };
+  }),
   normalizeLang: (l: string | null | undefined) => {
     const u = (l ?? "EN").toUpperCase();
     return u === "ES" ? "ES" : u === "PT" ? "PT" : "EN";
@@ -77,6 +84,7 @@ CREATE TABLE send_campaigns (
   touch_plan_json text NOT NULL,
   created_by text DEFAULT 'agent' NOT NULL, account_policy text DEFAULT 'rotate' NOT NULL,
   account_ids_json text, schedule_json text, send_mode text DEFAULT 'individual' NOT NULL,
+  mode text DEFAULT 'live' NOT NULL,
   created_at text DEFAULT CURRENT_TIMESTAMP NOT NULL, updated_at text DEFAULT CURRENT_TIMESTAMP NOT NULL);
 CREATE TABLE send_campaign_targets (
   id integer PRIMARY KEY AUTOINCREMENT NOT NULL, campaign_id text NOT NULL, contact_id integer NOT NULL, center_reference_json text,
@@ -84,6 +92,7 @@ CREATE TABLE send_campaign_targets (
   last_sent_at text, updated_at text DEFAULT CURRENT_TIMESTAMP NOT NULL);
 CREATE TABLE send_queue (
   id text PRIMARY KEY NOT NULL, batch_id text NOT NULL, campaign_id text,
+  mode text DEFAULT 'live' NOT NULL,
   company_name text, company_id integer, recipients text NOT NULL,
   account_id integer NOT NULL, account_email text,
   subject text, tpl_body text, contact_vars text,
@@ -185,6 +194,18 @@ describe("createCampaign（资格闸已解除：已回复/已触达照常入队�
     expect(pv.data).toMatchObject({ total: 4, eligible: 3, excluded: 1, reachedReplied: 2 });
   });
 
+  it("rejects personalized fixed content in BCC mode before creating a task", () => {
+    const r = campaign.createCampaign({
+      name: "bcc-variables",
+      contactIds: [1],
+      sendMode: "bcc",
+      touches: [{ stage: "cold", delayDays: 0, mode: "fixed", content: { subject: "Hi {{firstName}}", body: "Hello" } }],
+    });
+    expect(r).toMatchObject({ success: false });
+    expect(r.success ? "" : r.error).toContain("BCC");
+    expect(h.db!.select().from(schema.sendCampaigns).all()).toHaveLength(0);
+  });
+
   it("名单全不在库 → 拒建并说明，不落任何行", () => {
     const r = campaign.createCampaign({
       name: "t", contactIds: [998, 999], autoSend: true,
@@ -233,6 +254,32 @@ describe("scanDueCampaigns（到期触点 → 入队）", () => {
     expect(enqueued[0]!.autoStart).toBe(true);
     const t = h.db!.select().from(schema.sendCampaignTargets).where(eq(schema.sendCampaignTargets.campaignId, cid)).get()!;
     expect(t.status).toBe("queued");
+  });
+
+  it("large due lists are assembled by content batch instead of one queue build per contact", async () => {
+    const ids = Array.from({ length: 120 }, (_, index) => index + 100);
+    h.db!.insert(schema.contacts).values(ids.map(id => ({
+      id,
+      email: `bulk-${id}@example.test`,
+      firstName: `Bulk${id}`,
+      status: "",
+      stage: "cold",
+      language: "EN",
+    })) as never).run();
+    const build = vi.mocked(sendService.buildDynamicQueue);
+    build.mockClear();
+    let eventLoopYielded = false;
+    setTimeout(() => { eventLoopYielded = true; }, 0);
+
+    const cid = seedCampaign(ids, true);
+    await campaign.scanDueCampaigns();
+
+    expect(eventLoopYielded).toBe(true);
+    expect(build).toHaveBeenCalledTimes(1);
+    expect(build.mock.calls[0]?.[0]).toHaveLength(ids.length);
+    expect(enqueued[0]?.items).toHaveLength(ids.length);
+    const targets = h.db!.select().from(schema.sendCampaignTargets).where(eq(schema.sendCampaignTargets.campaignId, cid)).all();
+    expect(targets.filter(target => target.round === 0).every(target => target.status === "queued")).toBe(true);
   });
 
   it("autoSend=false 透传（入队待人点开始）", async () => {
@@ -508,6 +555,15 @@ describe("推进与止损（onCampaignSendSent / onContactSignal）", () => {
     expect(t.nextTouchAt).toBeNull();
   });
 
+  it("外部手工发信止损：pending/queued 变 skipped，不伪装成客户回复", async () => {
+    const cid = seedCampaign([1], true);
+    await campaign.scanDueCampaigns();
+    campaign.onManualSent(1);
+    const t = h.db!.select().from(schema.sendCampaignTargets).where(eq(schema.sendCampaignTargets.campaignId, cid)).get()!;
+    expect(t.status).toBe("skipped");
+    expect(t.nextTouchAt).toBeNull();
+  });
+
   it("计划走完后收到回复/退信，仍把任务结果从 sent 改为 replied/bounced", async () => {
     const cid = seedCampaign([1, 2], true);
     h.db.update(schema.sendCampaignTargets).set({ status: "sent", nextTouchAt: null })
@@ -541,12 +597,14 @@ describe("推进与止损（onCampaignSendSent / onContactSignal）", () => {
 
   it("stop 终止：全部待发清空 skipped", async () => {
     const cid = seedCampaign([1], true);
+    h.db!.insert(schema.sendQueue).values({ id: "stop-queue", batchId: "b-stop", campaignId: cid, recipients: "[]", accountId: 1, status: "pending" } as never).run();
     campaign.setCampaignStatus(cid, "stopped");
     const t = h.db!.select().from(schema.sendCampaignTargets).where(eq(schema.sendCampaignTargets.campaignId, cid)).get()!;
     expect(t.status).toBe("skipped");
     expect(t.nextTouchAt).toBeNull();
     const c = h.db!.select().from(schema.sendCampaigns).where(eq(schema.sendCampaigns.id, cid)).get()!;
     expect(c.status).toBe("stopped");
+    expect(sendState.cancelCalls).toContainEqual({ campaignId: cid, error: "任务已终止，未发送" });
   });
 });
 
@@ -638,9 +696,11 @@ describe("封数进度 touchesSent / touchesPlanned", () => {
     expect(ov(cid).touchesPlanned).toBe(6);
     expect(ov(cid).touchesSent).toBe(0);
     await campaign.scanDueCampaigns();                   // 首信入队
+    expect(ov(cid).nextRound).toBe(1);                   // 第 1 轮仍在队列，不能提前显示第 2 轮
     campaign.onCampaignSendSent(1);                      // 首信发出 → round=1，计划未完 → 回 pending
     const o = ov(cid);
     expect(o.touchesSent).toBe(1);
+    expect(o.nextRound).toBe(1);                         // 其余 2 人仍处于第 1 轮队列
     expect(o.status).toBe("running");
     expect(o.sent).toBe(0);                              // 人数口径：整条计划走完才计
     expect(o.touchesPlanned).toBe(6);
@@ -783,10 +843,14 @@ describe("deleteCampaign", () => {
     h.db!.insert(schema.sendQueue).values({
       id: "q-keep", batchId: "b-keep", campaignId: cid, recipients: "[]", accountId: 1, status: "sent",
     } as never).run();
+    h.db!.insert(schema.sendQueue).values({
+      id: "q-pending", batchId: "b-keep", campaignId: cid, recipients: "[]", accountId: 1, status: "pending",
+    } as never).run();
 
     expect(campaign.deleteCampaign(cid).success).toBe(true);
     expect(h.db!.select().from(schema.sendCampaigns).where(eq(schema.sendCampaigns.id, cid)).get()).toBeUndefined();
     expect(h.db!.select().from(schema.sendQueue).where(eq(schema.sendQueue.id, "q-keep")).get()?.batchId).toBe("b-keep");
+    expect(sendState.cancelCalls).toContainEqual({ campaignId: cid, error: "任务已删除，未发送" });
   });
 
   it("任务不存在时如实报错，不动任何行", () => {
@@ -872,6 +936,22 @@ describe("center campaign identity", () => {
     expect(h.db.select().from(schema.sendCampaignTargets).where(eq(schema.sendCampaignTargets.campaignId,legacy)).get()?.status).toBe("queued");
   });
 
+  it("detected Sent mapping stops a center campaign without claiming the customer replied", () => {
+    const row = authorizeCenter();
+    const created = campaign.createCampaign({name:"center manual",contactIds:[1],centerContactRefs:[row.centerReference],touches:[{stage:"initial",delayDays:0}]});
+    if (!created.success) throw new Error(created.error);
+    h.db.update(schema.sendCampaignTargets).set({status:"queued"}).run();
+    const signals = manualSentTargets(
+      [row.email.toUpperCase()], [1],
+      new Map([[row.email, {id:row.centerReference.contactId,email:row.email,centerReference:row.centerReference}]]),
+      row.centerScope,
+    );
+    for (const signal of signals) campaign.onManualSent(signal.contactId, signal.centerReference, signal.centerScope);
+    const target = h.db.select().from(schema.sendCampaignTargets).where(eq(schema.sendCampaignTargets.campaignId,created.data.id)).get()!;
+    expect(target.status).toBe("skipped");
+    expect(target.nextTouchAt).toBeNull();
+  });
+
   it.each(["replied", "bounce"] as const)("live campaign gate blocks queued SMTP item after %s but permits explicit manual send", (kind) => {
     const row=authorizeCenter();const created=campaign.createCampaign({name:"center",contactIds:[1],centerContactRefs:[row.centerReference],touches:[{stage:"initial",delayDays:0}]});
     if(!created.success) throw new Error(created.error);
@@ -891,6 +971,17 @@ describe("center campaign identity", () => {
     campaign.onContactSignal(1,'replied');
     expect(campaign.canSendCampaignItem(item).success).toBe(false);
     expect(campaign.canSendCampaignItem({...item,campaignId:undefined}).success).toBe(true);
+  });
+  it('defers a paused campaign target without adding another day', () => {
+    const created = campaign.createCampaign({ name: 'pause-resume', contactIds: [1], touches: [{ stage: 'initial', delayDays: 0 }] });
+    if (!created.success) throw new Error(created.error);
+    h.db.update(schema.sendCampaignTargets).set({ status: 'queued' }).where(eq(schema.sendCampaignTargets.campaignId, created.data.id)).run();
+
+    campaign.onCampaignSendDeferred(1);
+
+    const target = h.db.select().from(schema.sendCampaignTargets).where(eq(schema.sendCampaignTargets.campaignId, created.data.id)).get()!;
+    expect(target.status).toBe('pending');
+    expect(Date.parse(target.nextTouchAt!)).toBeLessThanOrEqual(Date.now() + 1000);
   });
 
 });

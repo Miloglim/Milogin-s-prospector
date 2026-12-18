@@ -6,14 +6,16 @@ interface Row {
   id: string; com_id: string; company_name: string; country: string | null; role: 'buyer' | 'supplier'; segment: string | null;
   emails: string[]; phones: string[]; address: string | null; trade_summary: Record<string, unknown> | null;
   status: LeadCandidateStatus; created_at: Date | string; updated_at: Date | string;
+  owner_user_id: string;
 }
 
 const iso = (value: Date | string): string => value instanceof Date ? value.toISOString() : String(value);
-const map = (row: Row): LeadCandidate => ({
+const map = (row: Row, ownerId?: string): LeadCandidate => ({
   id: row.id, comId: row.com_id, companyName: row.company_name, country: row.country ?? undefined,
   role: row.role, segment: (row.segment || (row.role === 'buyer' ? 'buyer' : 'supplier')) as LeadCandidateSegment,
   emails: row.emails ?? [], phones: row.phones ?? [], address: row.address ?? undefined,
   tradeSummary: row.trade_summary ?? undefined, status: row.status, createdAt: iso(row.created_at), updatedAt: iso(row.updated_at),
+  mine: ownerId === undefined ? undefined : row.owner_user_id === ownerId,
 });
 
 export class PostgresLeadCandidateRepository {
@@ -64,10 +66,20 @@ export class PostgresLeadCandidateRepository {
            phones = CASE WHEN jsonb_array_length(EXCLUDED.phones) > 0 THEN EXCLUDED.phones ELSE crm_lead_candidates.phones END,
            trade_summary = COALESCE(EXCLUDED.trade_summary, crm_lead_candidates.trade_summary),
            updated_at = now()
-         RETURNING *`,
+         WHERE crm_lead_candidates.owner_user_id = EXCLUDED.owner_user_id
+         RETURNING *, (xmax = 0) AS inserted`,
         [input.comId, countryKey, input.companyName, input.country ?? null, input.role, input.segment ?? (input.role === 'buyer' ? 'buyer' : 'supplier'), JSON.stringify(input.emails), JSON.stringify(input.phones), input.address ?? null, input.tradeSummary ? JSON.stringify(input.tradeSummary) : null, ownerId],
       );
-      return success(map(inserted.rows[0]!));
+      if (inserted.rows[0]) return success(map(inserted.rows[0], ownerId));
+      // Another account already holds this company. Return its existing row
+      // without letting the caller mutate that owner's contact data.
+      const existing = await this.pool.query<Row>(
+        `SELECT * FROM crm_lead_candidates WHERE com_id = $1 AND country_key = $2`,
+        [input.comId, countryKey],
+      );
+      return existing.rows[0]
+        ? success(map(existing.rows[0], ownerId))
+        : failure('DATABASE_ERROR', '候选保存失败');
     } catch (error) {
       this.log.write('ERROR', 'lead-candidate.add', error instanceof Error ? error.message : String(error));
       return failure('DATABASE_ERROR', '候选保存失败');
@@ -87,7 +99,7 @@ export class PostgresLeadCandidateRepository {
         `SELECT * FROM crm_lead_candidates WHERE ${where} ORDER BY updated_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
         params,
       );
-      return success({ items: rows.rows.map(map), total: Number(total.rows[0]?.count ?? 0) });
+      return success({ items: rows.rows.map(row => map(row, ownerId)), total: Number(total.rows[0]?.count ?? 0) });
     } catch (error) {
       this.log.write('ERROR', 'lead-candidate.list', error instanceof Error ? error.message : String(error));
       return failure('DATABASE_ERROR', '候选列表读取失败');

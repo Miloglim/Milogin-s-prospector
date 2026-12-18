@@ -24,6 +24,25 @@ function loggable(value: string | undefined) {
   return (value ?? "").slice(0, LOG_FIELD_LIMIT).replace(/[^\x20-\x7e]/g, "?");
 }
 
+async function navigatorPartnerKey(service: AuthService, config: OnlineConfig, token: string): Promise<Result<{secret:string}>> {
+  const access = await service.navigatorAccess(token);
+  if (!access.ok) return access;
+  try {
+    const response = await fetch(`${config.navigator_url.replace(/\/$/,'')}/api/prospector/partner-key`, {
+      method: 'POST', headers: { Accept:'application/json', Authorization:`Bearer ${token}` },
+      signal: AbortSignal.timeout(config.request_timeout_seconds*MILLISECONDS_PER_SECOND),
+    });
+    const payload = await response.json().catch(() => null) as {ok?:boolean;data?:{secret?:unknown};error?:string}|null;
+    const secret = typeof payload?.data?.secret === 'string' ? payload.data.secret : '';
+    if (response.ok && payload?.ok === true && secret.startsWith('nav_sec_')) return success({ secret });
+    if (response.status === 401) return failure('UNAUTHORIZED','中心登录状态无效');
+    if (response.status === 403) return failure('FORBIDDEN',payload?.error || '当前账号没有 Navigator 接口权限');
+    return failure('UNAVAILABLE',payload?.error || 'Navigator 接口凭证获取失败');
+  } catch {
+    return failure('UNAVAILABLE','Navigator 服务暂不可用');
+  }
+}
+
 function operationalHeaders(contentType: string) {
   return {
     "Content-Type": contentType,
@@ -130,6 +149,7 @@ export function createOnlineServer(service: AuthService, gate: LoginGate, config
       result=input.ok?await service.changeAccountPassword(token,input.data):input;
     }
     else if(method === "POST" && path === API_ROUTES.logout) result = await service.logout(token);
+    else if(method === "POST" && path === API_ROUTES.navigatorPartnerKey) result = await navigatorPartnerKey(service,config,token);
     else if(method === "GET" && path === API_ROUTES.users) result = await service.users(token);
     else if(method === "GET" && path === API_ROUTES.crmAccess) result = await service.crmAccess(token);
     else if(method === "GET" && path === API_ROUTES.navigatorAccess) result = await service.navigatorAccess(token);

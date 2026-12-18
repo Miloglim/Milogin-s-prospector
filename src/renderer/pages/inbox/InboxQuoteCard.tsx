@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Drawer, Input, Modal, message } from 'antd';
 import { CheckOutlined, ReloadOutlined, SafetyCertificateOutlined, SendOutlined } from '@ant-design/icons';
-import type { InboxQuoteCandidate, InboxQuoteCard, InboxQuoteCardState } from '../../../shared/inbox';
+import type { InboxQuoteCandidate, InboxQuoteCard, InboxQuoteCardState, InboxQuoteDraftResult } from '../../../shared/inbox';
 
 const STATE_LABEL: Record<InboxQuoteCardState,string> = {
-  analyzing:'正在准备', fields_pending:'待补充运输信息', querying:'正在核价', ready:'已整理运价',
+  analyzing:'正在准备', fields_pending:'待补充运输信息', querying:'正在核价', ready:'已整理运价', rate_missing:'待补运价',
   failed:'暂时无法核价', unmatched:'未匹配联系人', stale:'需要重新核价',
 };
 
@@ -19,14 +19,25 @@ const priceLabel = (candidate: InboxQuoteCandidate): string => candidate.price =
   ? '议价'
   : `${candidate.currency || 'USD'} ${candidate.price.toLocaleString('en-US')}`;
 
-export function InboxQuoteCardView({ card, onUpdated }: { card: InboxQuoteCard; onUpdated: () => void }) {
+export function InboxQuoteCardView({ card, onUpdated, onComposeReply }: { card: InboxQuoteCard; onUpdated: () => void; onComposeReply?: (draft: InboxQuoteDraftResult) => void }) {
   const [pol, setPol] = useState(''); const [pod, setPod] = useState(''); const [container, setContainer] = useState('');
   const [busy, setBusy] = useState(false); const [draftOpen, setDraftOpen] = useState(false);
   const [draftSubject, setDraftSubject] = useState(''); const [draftBody, setDraftBody] = useState('');
+  const [draftKind, setDraftKind] = useState<InboxQuoteDraftResult['kind']>('quote');
   const [reviewOpen, setReviewOpen] = useState(false); const [reviewReason, setReviewReason] = useState('');
   const [reviewState, setReviewState] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [editing, setEditing] = useState(card.state === 'fields_pending');
   const [compareOpen, setCompareOpen] = useState(false);
+  const retriedUnmatched = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (card.state !== 'unmatched' || card.candidates.length || retriedUnmatched.current === card.messageId) return;
+    retriedUnmatched.current = card.messageId;
+    void window.api.invoke('inbox:quoteAnalyze', card.messageId)
+      .then((result: { success?: boolean } | null) => { if (result?.success) onUpdated(); })
+      .catch(() => { /* the saved card remains readable while a background retry is unavailable */ });
+  }, [card.candidates.length, card.messageId, card.state, onUpdated]);
 
   useEffect(() => {
     if (!card.quoteCaseId) { setReviewState(null); return; }
@@ -65,27 +76,35 @@ export function InboxQuoteCardView({ card, onUpdated }: { card: InboxQuoteCard; 
 
   const invoke = async <T,>(channel: string, input?: unknown): Promise<T | null> => {
     setBusy(true);
+    setActionError(null);
     try {
       const result = await window.api.invoke(channel, input) as { success?: boolean; data?: T; error?: string };
       if (!result?.success) { message.warning(result?.error || '操作暂不可用'); return null; }
       onUpdated(); return result.data ?? null;
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : '操作暂不可用');
+      return null;
     } finally { setBusy(false); }
   };
   const requery = () => invoke('inbox:quoteRequery', { messageId: card.messageId, fields: { pol, pod, containerTypes: container ? [container] : [] } });
   const select = (candidateId: string) => invoke('inbox:quoteSelect', { messageId: card.messageId, candidateId });
   const draft = async () => {
-    const result = await invoke<{ subject: string; body: string }>('inbox:quoteDraft', card.messageId);
-    if (result) { setDraftSubject(result.subject); setDraftBody(result.body); setDraftOpen(true); }
+    const result = await invoke<InboxQuoteDraftResult>('inbox:quoteDraft', card.messageId);
+    if (result) { setDraftSubject(result.subject); setDraftBody(result.body); setDraftKind(result.kind); setDraftOpen(true); }
   };
   const requestReview = async () => {
     setBusy(true);
+    setActionError(null);
     try {
       const context = await window.api.invoke('online:team-context') as { success?: boolean; data?: { team?: { leaderUserId?: string; leaderName?: string } | null }; error?: string };
       const reviewerUserId = context?.success ? context.data?.team?.leaderUserId : undefined;
       if (!reviewerUserId) { message.warning('当前没有可用的团队主管'); return; }
       const result = await window.api.invoke('online:quote-case-review', card.quoteId, { reviewerUserId, reason: reviewReason || undefined, linkedMessageId: card.messageKey }) as { success?: boolean; error?: string };
       if (!result?.success) { message.warning(result?.error || '审核请求暂不可用'); return; }
-      await window.api.invoke('online:sales-case-transition', card.caseId, { state: 'quote_review', nextAction: '等待主管确认', eventType: 'quote.requested' });
+      setReviewState('review_pending');
+      onUpdated();
+      const transition = await window.api.invoke('online:sales-case-transition', card.caseId, { state: 'quote_review', nextAction: '等待主管确认', eventType: 'quote.requested' }) as { success?: boolean; error?: string };
+      if (!transition?.success) { message.warning(transition?.error || '审核请求已提交，但客户 Case 状态更新失败'); return; }
       try {
         await window.api.invoke('online:team-message-send', {
           recipientUserId: reviewerUserId,
@@ -94,6 +113,8 @@ export function InboxQuoteCardView({ card, onUpdated }: { card: InboxQuoteCard; 
         });
       } catch { /* the persistent review request remains available when the optional chat ping fails */ }
       setReviewOpen(false); setReviewReason(''); message.success(`已请 ${context.data?.team?.leaderName || '主管'} 确认报价`);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : '主管确认请求暂不可用');
     } finally {
       setBusy(false);
     }
@@ -103,7 +124,9 @@ export function InboxQuoteCardView({ card, onUpdated }: { card: InboxQuoteCard; 
   const missing = card.state === 'fields_pending';
   const stateHint = card.state === 'analyzing' || card.state === 'querying' ? '正在从运价库筛选候选…'
     : card.state === 'fields_pending' ? '补充起运港、目的港和柜型后再核价。'
+    : card.state === 'rate_missing' ? '运价库暂未匹配到有效价格，系统已生成补价待办。'
     : card.state === 'stale' ? '运价可能已经变化，重新核价后再回复客户。'
+    : card.state === 'unmatched' && ports.length ? '联系人未匹配；候选运价可先查看和起草，提交主管确认前需要先匹配联系人。'
     : '';
 
   return <section className="inbox-quote-card" aria-label="询价运价">
@@ -129,6 +152,8 @@ export function InboxQuoteCardView({ card, onUpdated }: { card: InboxQuoteCard; 
     </div>}
 
     {stateHint && <div className={`inbox-quote-hint${missing ? ' is-warn' : ''}`}>{stateHint}</div>}
+    {card.followUp && <div className="inbox-quote-hint">跟进已安排 · {shortDate(card.followUp.dueAt)}</div>}
+    {actionError && <div className="inbox-quote-error" role="alert">{actionError}</div>}
 
     {ports.length > 0 && <div className="inbox-quote-ports">
       {ports.map(([port, candidate]) => <div key={port} className={`inbox-quote-port${selected?.id === candidate.id ? ' is-selected' : ''}`}>
@@ -144,7 +169,7 @@ export function InboxQuoteCardView({ card, onUpdated }: { card: InboxQuoteCard; 
     </div>}
 
     {!ports.length && !missing && card.state !== 'analyzing' && card.state !== 'querying' && <div className="inbox-quote-hint">这封询价暂时没有可用运价，重新核价或调整运输信息后再试。</div>}
-    {card.error && <div className="inbox-quote-error">{card.error}</div>}
+    {card.error && !(card.state === 'unmatched' && ports.length > 0) && <div className="inbox-quote-error">{card.error}</div>}
 
     {selected && <div className="inbox-quote-selected">
       <span>{[selected.carrier, selected.containerType].filter(Boolean).join(' · ') || '已选运价'}</span>
@@ -152,9 +177,11 @@ export function InboxQuoteCardView({ card, onUpdated }: { card: InboxQuoteCard; 
     </div>}
 
     <div className="inbox-quote-actions">
-      <Button size="small" type="primary" icon={<SendOutlined />} disabled={!selected} loading={busy} onClick={() => void draft()}>起草回复</Button>
+      <Button size="small" type="primary" icon={<SendOutlined />} disabled={!selected && !missing} loading={busy} onClick={() => void draft()}>{missing ? '询问缺失信息' : '起草报价回复'}</Button>
       <Button size="small" onClick={() => setCompareOpen(true)} disabled={!card.candidates.length}>对比 {card.candidates.length} 条</Button>
-      <Button size="small" icon={<SafetyCertificateOutlined />} disabled={!card.quoteId || !selected} onClick={() => setReviewOpen(true)}>主管确认</Button>
+      <Button size="small" icon={<SafetyCertificateOutlined />} disabled={!card.quoteId || !selected || reviewState === 'review_pending' || reviewState === 'approved'} onClick={() => setReviewOpen(true)}>
+        {reviewState === 'review_pending' ? '等待主管确认' : reviewState === 'approved' ? '主管已确认' : '主管确认'}
+      </Button>
     </div>
 
     <Drawer open={compareOpen} onClose={() => setCompareOpen(false)} width={520} title={`运价对比 · ${card.candidates.length} 条候选`} className="inbox-quote-drawer">
@@ -180,7 +207,8 @@ export function InboxQuoteCardView({ card, onUpdated }: { card: InboxQuoteCard; 
       </div>
     </Drawer>
 
-    <Modal open={draftOpen} title="回复草稿" onCancel={() => setDraftOpen(false)} footer={null} width={620}>
+    <Modal open={draftOpen} title={draftKind === 'clarification' ? '向客户补充信息' : '报价回复草稿'} onCancel={() => setDraftOpen(false)} width={620}
+      footer={<div className="flex justify-end gap-2"><Button onClick={() => setDraftOpen(false)}>取消</Button><Button type="primary" icon={<SendOutlined />} disabled={!onComposeReply || !draftBody.trim()} onClick={() => { onComposeReply?.({ subject: draftSubject, body: draftBody, kind: draftKind }); setDraftOpen(false); }}>进入发送</Button></div>}>
       <div className="inbox-quote-draft"><Input value={draftSubject} onChange={event => setDraftSubject(event.target.value)} /><Input.TextArea value={draftBody} autoSize={{ minRows: 10, maxRows: 20 }} onChange={event => setDraftBody(event.target.value)} /></div>
     </Modal>
     <Modal open={reviewOpen} title="请主管确认报价" okText="发送确认请求" cancelText="取消" confirmLoading={busy} onOk={() => void requestReview()} onCancel={() => setReviewOpen(false)}>

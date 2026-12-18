@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Button, Descriptions, Drawer, Image, Select, Space, Table, Tag, Tooltip, App as AntApp } from "antd";
 import { DollarOutlined, GlobalOutlined } from "@ant-design/icons";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import '../../components/FluentPage.css';
 
 interface QuoteDto {
   podRaw: string; lane: string | null; carrier: string | null; container: string | null;
@@ -59,12 +60,13 @@ function fmtValidity(from: string | null, to: string | null): string {
 export function RateBoard() {
   const { message } = AntApp.useApp();
   const qc = useQueryClient();
+  const demoMode = (window as unknown as { __PROSPECTOR_DEMO__?: boolean }).__PROSPECTOR_DEMO__ === true;
   const [container, setContainer] = useState<string[]>([]);
   const [podInput, setPodInput] = useState<string[]>([]);
   const [polInput, setPolInput] = useState<string[]>([]);
   const [laneInput, setLaneInput] = useState("");
   const [carrierInput, setCarrierInput] = useState("");
-  const [filters, setFilters] = useState<Record<string, unknown> | null>(null);
+  const [filters, setFilters] = useState<Record<string, unknown> | null>(demoMode ? { limit: RATE_PAGE_CAP } : null);
   const [image, setImage] = useState<string | null>(null);
   const [imagePending, setImagePending] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -155,7 +157,7 @@ export function RateBoard() {
   const today = new Date(Date.now() + BEIJING_OFFSET_MS).toISOString().slice(0, 10);
 
   return (
-    <div className="prospector-table-page rate-board-page">
+    <div className="prospector-table-page rate-board-page fluent-page">
       {/* 页头 */}
       <div className="flex items-center justify-between flex-wrap gap-2">
         <Space>
@@ -222,7 +224,7 @@ export function RateBoard() {
           },
           { title: "柜型", dataIndex: "container", key: "container", width: 110, align: "center", ellipsis: { showTitle: false },
             render: (v: string | null) => v
-              ? <Tooltip title={v} placement="top"><Tag color={CONTAINER_COLORS[v] || "purple"} className="text-[10px] !max-w-full overflow-hidden text-ellipsis">{v}</Tag></Tooltip>
+              ? <Tooltip title={v} placement="top"><Tag color={CONTAINER_COLORS[v] || "purple"} data-container={v} className="rate-container-tag text-[10px] !max-w-full overflow-hidden text-ellipsis">{v}</Tag></Tooltip>
               : <span className="text-[10px] text-gray-300">未填</span> },
           {
             title: "海运费", key: "usd", width: 90, align: "center",

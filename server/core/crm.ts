@@ -9,7 +9,7 @@ export const FOLLOWUP_TEXT_MAX = 20000;
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 export type JsonObject = { [key: string]: JsonValue };
 export type ErrorCode = "INVALID_INPUT" | "NOT_FOUND" | "CONFLICT" | "DATABASE_ERROR"
-  | "UNAUTHORIZED" | "FORBIDDEN" | "RATE_LIMITED" | "UNAVAILABLE" | "PAYLOAD_TOO_LARGE" | "PASSWORD_CHANGE_REQUIRED"
+  | "UNAUTHORIZED" | "KB_AUTH_REQUIRED" | "FORBIDDEN" | "RATE_LIMITED" | "UNAVAILABLE" | "PAYLOAD_TOO_LARGE" | "PASSWORD_CHANGE_REQUIRED"
   | "DEVICE_REPLACEMENT_REQUIRED" | "DEVICE_REPLACED"
   | "ACCOUNT_NOT_FOUND" | "ACCOUNT_NOT_CONFIGURED" | "ACCOUNT_DISABLED" | "INVALID_CREDENTIALS";
 export type Result<T> = { ok: true; data: T } | { ok: false; error: { code: ErrorCode; message: string } };

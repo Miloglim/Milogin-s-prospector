@@ -15,6 +15,8 @@ const MAX_LIMIT = 50;
 const SNIPPET_TOKENS = 24;
 const SNIPPET_CHARACTERS = 180;
 const INDEX_BATCH_SIZE = 50;
+const INDEX_BODY_MAX_CHARS = 32_000;
+const SEARCH_COMPACT_MIN_DB_BYTES = 256 * 1024 * 1024;
 const SEARCH_KINDS: SearchKind[] = ["email", "note", "contact"];
 
 /** 每组最多 limit 条；查询不接受 FTS 操作符，关键词始终作为字面词处理。 */
@@ -76,10 +78,11 @@ function chineseSnippet(body: string, query: string): string {
 /** 完整正文仅来自本地缓存；无额外 IMAP 请求。删除邮件后不可复活孤立索引。 */
 export function indexEmailBody(id: number, text: string): Result<void> {
   try {
+    const bounded = text.length > INDEX_BODY_MAX_CHARS ? text.slice(0, INDEX_BODY_MAX_CHARS) : text;
     const raw = getRawDb();
     raw.prepare(`UPDATE search_idx SET body=?, content=search_latin(title || ' ' || COALESCE((SELECT from_email FROM inbox_messages WHERE id=?),'') || ' ' || ?)
       WHERE rowid=? AND kind='email' AND EXISTS(SELECT 1 FROM inbox_messages WHERE id=?)`)
-      .run(text.replace(/[\u0001\u0002]/g, ""), id, text, id * SEARCH_ROW_STRIDE + 1, id);
+      .run(bounded.replace(/[\u0001\u0002]/g, ""), id, bounded, id * SEARCH_ROW_STRIDE + 1, id);
     return okResult(undefined);
   } catch (error) {
     Log.error("search.body", `正文索引失败 id=${id}`, error instanceof Error ? error.stack : undefined);
@@ -98,7 +101,7 @@ export async function backfillLocalSearchBodies(): Promise<Result<number>> {
     for (const { id } of pending) {
       const file = path.join(dir, `${id}.html`);
       if (!fs.existsSync(file)) continue;
-      const html = await fs.promises.readFile(file, "utf8");
+      const html = await readFilePrefix(file, INDEX_BODY_MAX_CHARS * 4);
       if (indexEmailBody(id, htmlToText(html)).success) indexed++;
       if (indexed % INDEX_BATCH_SIZE === 0) await new Promise<void>(resolve => setImmediate(resolve));
     }
@@ -107,5 +110,46 @@ export async function backfillLocalSearchBodies(): Promise<Result<number>> {
   } catch (error) {
     Log.error("search.backfill", "本地正文索引回填失败", error instanceof Error ? error.stack : undefined);
     return failResult("正文索引回填失败（预览搜索仍可使用）");
+  }
+}
+
+/** Trim historical full-text bodies to the current search budget and compact FTS segments. */
+export async function compactEmailSearchBodies(batchSize = 200): Promise<Result<number>> {
+  try {
+    if (fs.statSync(DB_PATH).size <= SEARCH_COMPACT_MIN_DB_BYTES) return okResult(0);
+    const raw = getRawDb();
+    const select = raw.prepare(`SELECT rowid,body FROM search_idx WHERE kind='email' AND length(body)>? LIMIT ?`);
+    const update = raw.prepare(`UPDATE search_idx SET body=?, content=search_latin(title || ' ' || COALESCE((SELECT from_email FROM inbox_messages WHERE id=sourceId),'') || ' ' || ?) WHERE rowid=?`);
+    let compacted = 0;
+    for (;;) {
+      const batch = select.all(INDEX_BODY_MAX_CHARS, batchSize) as Array<{ rowid: number; body: string }>;
+      if (!batch.length) break;
+      raw.transaction(() => {
+        for (const row of batch) {
+          const body = String(row.body || "").slice(0, INDEX_BODY_MAX_CHARS).replace(/[\u0001\u0002]/g, "");
+          update.run(body, body, row.rowid);
+        }
+      })();
+      compacted += batch.length;
+      await new Promise<void>(resolve => setImmediate(resolve));
+    }
+    if (compacted) raw.exec("INSERT INTO search_idx(search_idx) VALUES('optimize')");
+    return okResult(compacted);
+  } catch (error) {
+    Log.error("search.compact", "搜索索引压缩失败", error instanceof Error ? error.stack : undefined);
+    return failResult("搜索索引压缩失败");
+  }
+}
+
+async function readFilePrefix(file: string, maxBytes: number): Promise<string> {
+  const handle = await fs.promises.open(file, "r");
+  try {
+    const stat = await handle.stat();
+    const length = Math.min(stat.size, maxBytes);
+    const buffer = Buffer.allocUnsafe(length);
+    const { bytesRead } = await handle.read(buffer, 0, length, 0);
+    return buffer.subarray(0, bytesRead).toString("utf8");
+  } finally {
+    await handle.close();
   }
 }

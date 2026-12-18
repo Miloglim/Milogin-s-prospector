@@ -3,13 +3,16 @@ export const ASSISTANT_CHANNELS = {
   QUEUE: 'assistant:queue',
   RUN: 'assistant:run',
   DISMISS: 'assistant:dismiss',
+  COMPLETE: 'assistant:complete',
   DELETE: 'assistant:delete',
   SETTINGS_UPDATE: 'assistant:settingsUpdate',
+  OPEN_TARGET_EVENT: 'assistant:openTarget',
 } as const;
 
 export const ASSISTANT_DEFAULT_INTERVAL_MINUTES = 60;
 export const ASSISTANT_INTERVAL_OPTIONS = [30, 60, 120, 240] as const;
 export const ASSISTANT_MAX_REMINDERS = 4;
+export const ASSISTANT_QUEUE_CHANGED_EVENT = 'prospector:assistant-queue-changed';
 
 export interface AssistantChecks {
   mail: boolean;
@@ -24,6 +27,7 @@ export interface AssistantSettings {
   enabled: boolean;
   intervalMinutes: number;
   checks: AssistantChecks;
+  systemNotifications: boolean;
 }
 
 export type AssistantReminderSource = 'ai' | 'rule';
@@ -40,6 +44,7 @@ export interface AssistantReminderFactItem {
 
 export interface AssistantReminderFacts {
   messageId?: number;
+  followupId?: string | null;
   quoteCaseId?: string | null;
   customerName?: string | null;
   customerEmail?: string | null;
@@ -72,6 +77,27 @@ export interface AssistantReminderFacts {
   maxDays?: number | null;
   overdueCount?: number;
   source?: string | null;
+  plan?: {
+    channel: string;
+    stage: string;
+    language: string | null;
+    recipients: number;
+    timing: string;
+    pacing?: {
+      jitterMinSeconds: number;
+      jitterMaxSeconds: number;
+      minimumAverageIntervalSeconds: number;
+      globalHourlyHard: number;
+      accountHourly: number;
+      domainHourly: number;
+    };
+  };
+  decisionBasis?: string[];
+  distribution?: {
+    countries: Array<{ label: string; count: number }>;
+    languages: Array<{ label: string; count: number }>;
+    methods: Array<{ label: string; count: number }>;
+  };
 }
 
 export interface AssistantReminder {
@@ -79,7 +105,7 @@ export interface AssistantReminder {
   kind?: AssistantReminderKind;
   title: string;
   detail: string;
-  /** inbox:<messageId> | customers:<customerId>:<contactId> | team_review */
+  /** inbox:<messageId> | inbox-center:<messageKey> | inbox-search:<text> | customers:<customerId>:<contactId> | team_review */
   target: string;
   priority: 1 | 2 | 3;
   source: AssistantReminderSource;
@@ -108,6 +134,6 @@ export function assistantCallout(reminders: readonly AssistantReminder[]): strin
   }
   if (top.title.startsWith('报价待你确认：')) return '确认报价';
   if (top.title.startsWith('待办：')) return '处理待办';
-  if (top.title.startsWith('跟进停了')) return '跟进客户';
+  if (top.title.startsWith('跟进停了') || top.title.startsWith('开发任务')) return '创建开发任务';
   return reminders.length > 1 ? `待处理 ${reminders.length}` : '待处理';
 }

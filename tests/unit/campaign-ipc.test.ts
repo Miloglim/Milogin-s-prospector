@@ -39,7 +39,7 @@ vi.mock("../../src/main/services/send.service", () => {
     startSend: vi.fn(async () => ok({})), pauseSend: vi.fn(() => ok({})),
     resumeSend: vi.fn(() => ok({})), cancelSend: vi.fn(() => ok({})),
     getQueueItems: vi.fn(() => ok([])), resumeQueue: vi.fn(async () => ok({ batchId: "b" })),
-    getInterruptedBatchStatus: vi.fn(() => ok({ batchId: "b", startedAt: "2026-09-24T00:00:00.000Z", pendingGroups: 2, pendingRecipients: 5 })),
+    getInterruptedBatchStatus: vi.fn(() => ok({ batchId: "b", startedAt: "2026-09-24T00:00:00.000Z", mode: "live", pendingGroups: 2, pendingRecipients: 5 })),
     resumeInterruptedBatch: vi.fn(() => ok({ batchId: "b", queued: 2, queuedCount: 5, dropped: 0 })),
     getTimeBuckets: vi.fn(() => ok([])), getStageBuckets: vi.fn(() => ok([])),
     getSendTimeBuckets: vi.fn(() => ok([])), getPickerStats: vi.fn(() => ok({})),
@@ -47,6 +47,7 @@ vi.mock("../../src/main/services/send.service", () => {
     buildAdaptiveQueue: vi.fn(async () => ok({})), previewTemplate: vi.fn(() => ok({})),
     isValidEmail: (s: string) => /.+@.+\..+/.test(s),
     startDynamicSend: vi.fn(async () => ok({})),
+    cancelCampaignQueue: vi.fn(() => ok({ cancelled: 0 })),
   };
 });
 
@@ -61,7 +62,7 @@ vi.mock("../../src/main/logger", () => ({
 }));
 vi.mock("../../src/main/config", async (importOriginal) => {
   const actual = await importOriginal() as Record<string, unknown>;
-  return { ...actual, APP_ROOT: TMP, DB_PATH: path.join(TMP, "prospector.db"), loadConfig: () => ({}), saveConfig: () => ({}) };
+  return { ...actual, APP_ROOT: TMP, DB_PATH: path.join(TMP, "prospector.db"), loadConfig: () => ({ test: { dryRun: false } }), saveConfig: () => ({}) };
 });
 
 const { registerSendIPC } = await import("../../src/main/transport/send.ipc");
@@ -158,9 +159,9 @@ describe("campaign IPC 端到端（向导 payload → transport → 落库）", 
     expect(r.data![0]!.queuedGroups).toBe(0);
   });
 
-  it("卡片「启动」(control resume)：draft → running，pending 触点立即到期", () => {
+  it("卡片「启动」(control resume)：draft → running，pending 触点立即到期", async () => {
     const created = invoke<{ id: string }>(IPC.SEND.CAMPAIGN_CREATE, { ...wizardPayload, contactIds: [1], startNow: false });
-    const r = invoke<string>(IPC.SEND.CAMPAIGN_CONTROL, { campaignId: created.data!.id, action: "resume" });
+    const r = await handlers.get(IPC.SEND.CAMPAIGN_CONTROL)!(undefined, { campaignId: created.data!.id, action: "resume" }) as Res<string>;
     expect(r.success).toBe(true);
     const c = h.db.select().from(sendCampaigns).where(eq(sendCampaigns.id, created.data!.id)).get()!;
     expect(c.status).toBe("running");

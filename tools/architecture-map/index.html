@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <title>Prospector · System Map</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="rail" aria-label="架构视图导航">
+        <div class="brand">
+          <div class="brand-mark">P</div>
+          <div>
+            <strong>Prospector</strong>
+            <span>System map</span>
+          </div>
+        </div>
+
+        <div class="rail-label">查看链路</div>
+        <nav id="flow-nav" class="flow-nav"></nav>
+
+        <div class="rail-footer">
+          <span class="live-dot" id="rail-live-dot"></span>
+          <span id="rail-sync-text">本地快照</span>
+        </div>
+      </aside>
+
+      <main class="workspace">
+        <header class="topbar">
+          <div class="title-block">
+            <h1>Prospector 系统架构</h1>
+            <p class="title-note" id="title-note">看清每条业务链从入口到回执，以及仍然断开的地方。</p>
+          </div>
+          <div class="top-actions">
+            <div class="sync-pill" id="sync-pill">
+              <span class="sync-dot"></span>
+              <span id="sync-label">读取中</span>
+            </div>
+            <button class="button button-primary" id="refresh-button" type="button">
+              <span class="refresh-icon" aria-hidden="true">↻</span>
+              重新同步
+            </button>
+          </div>
+        </header>
+
+        <section class="metric-strip" id="metrics" aria-label="架构概况"></section>
+
+        <section class="workspace-grid">
+          <article class="map-panel" aria-label="系统节点图">
+            <div class="panel-heading map-heading">
+              <div>
+                <h2>链路图</h2>
+                <p>拖动平移，滚轮缩放，点击节点看关系和源码位置。</p>
+              </div>
+              <div class="graph-controls" aria-label="图形控制">
+                <label class="search-box">
+                  <span class="search-icon" aria-hidden="true">⌕</span>
+                  <input id="node-search" type="search" placeholder="找节点或业务" autocomplete="off" />
+                </label>
+                <button class="icon-button" id="zoom-out" type="button" title="缩小" aria-label="缩小">−</button>
+                <button class="icon-button" id="zoom-in" type="button" title="放大" aria-label="放大">+</button>
+                <button class="icon-button fit-button" id="fit-view" type="button" title="适配画布" aria-label="适配画布">⌗</button>
+              </div>
+            </div>
+
+            <div class="filter-row">
+              <div class="segmented" id="status-filter" role="group" aria-label="闭合状态筛选"></div>
+              <div class="filter-note" id="visible-count"></div>
+            </div>
+
+            <div class="graph-wrap" id="graph-wrap" tabindex="0" aria-label="可拖动的架构图">
+              <div class="graph-stage" id="graph-stage">
+                <svg class="graph-edges" id="graph-edges" aria-hidden="true"></svg>
+                <div class="graph-nodes" id="graph-nodes"></div>
+              </div>
+              <div class="graph-empty" id="graph-empty" hidden>没有匹配的节点</div>
+            </div>
+
+            <div class="graph-footer">
+              <div class="legend" aria-label="图例">
+                <span><i class="legend-line closed"></i>已闭路</span>
+                <span><i class="legend-line conditional"></i>条件闭环</span>
+                <span><i class="legend-line gap"></i>未闭路</span>
+                <span><i class="legend-line retired"></i>已退役</span>
+              </div>
+              <span class="drag-hint">拖动空白处平移</span>
+            </div>
+          </article>
+
+          <aside class="inspector" id="inspector" aria-live="polite">
+            <div class="panel-heading">
+              <div>
+                <h2>节点详情</h2>
+                <p>先选一个节点。</p>
+              </div>
+            </div>
+            <div class="inspector-empty">
+              <div class="empty-mark">⌁</div>
+              <strong>从图里点一个节点</strong>
+              <span>这里会显示它的上下游、状态、事实和真实源码位置。</span>
+            </div>
+          </aside>
+        </section>
+
+        <section class="flow-summary" id="flow-summary" aria-label="业务链路状态"></section>
+
+        <section class="boundary-panel" id="boundaries" aria-label="未闭路与边界">
+          <div class="panel-heading">
+            <div>
+              <h2>没有闭路的地方</h2>
+              <p>先把“已实现”“条件可用”和“仍断着”分开看。</p>
+            </div>
+            <span class="count-badge" id="gap-count"></span>
+          </div>
+          <div class="boundary-list" id="boundary-list"></div>
+        </section>
+
+        <footer class="page-footer">
+          <span id="footer-source">依据当前仓库源码与项目架构记录整理</span>
+          <span>源码变化会触发本地服务重新同步；不采集运行时请求或数据库流量。</span>
+        </footer>
+      </main>
+    </div>
+
+    <script src="./architecture-data.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>

@@ -43,4 +43,11 @@ describe('website browser runtime boundary', () => {
     expect(source).toContain("contents.on('before-input-event'");
     expect(source).toContain('nextZoomLevel');
   });
+
+  it('keeps zoom user-controlled instead of reactively fitting page layout', () => {
+    expect(source).not.toContain('enablePreferredSizeMode');
+    expect(source).not.toContain("contents.on('preferred-size-changed'");
+    expect(source).not.toContain('applyPreferredFit');
+    expect(source).not.toContain('setZoomFactor');
+  });
 });

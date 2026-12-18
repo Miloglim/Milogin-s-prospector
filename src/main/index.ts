@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, ipcMain, Tray, nativeImage, dialog, session, shell } from "electron";
+import { app, BrowserWindow, Menu, ipcMain, Tray, nativeImage, dialog, screen, session, shell } from "electron";
 import * as fs from "fs";
 import * as path from "path";
 import { initDatabase, runMigrations, saveDatabase, closeDatabase } from "./db";
@@ -17,6 +17,7 @@ import { WebsiteBrowserController } from "./adapters/website-browser.adapter";
 import { registerWebsiteBrowserIpc } from "./transport/website-browser.ipc";
 import { EVENTS } from "./events";
 import { setCenterIdentityProvider } from './services/center-identity.service';
+import { fitWindowBounds, sameWindowBounds } from "./core/window-bounds";
 
 // Installed clients never read third-party API keys from local env; only explicit local-AI dev runs may opt in.
 process.env.PROSPECTOR_PACKAGED = app.isPackaged ? '1' : '0';
@@ -50,6 +51,8 @@ let suspendLocalNetworkWork: () => void = () => {};
 let resumeLocalNetworkWork: () => void = () => {};
 const LOCAL_BACKUP_START_MS = 5 * 60_000;
 const LOCAL_BACKUP_INTERVAL_MS = 24 * 60 * 60_000;
+const LOCAL_SEARCH_COMPACT_START_MS = 2 * 60_000;
+const LOCAL_SEARCH_COMPACT_INTERVAL_MS = 24 * 60 * 60_000;
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
@@ -57,6 +60,20 @@ let isQuitting = false;
 let trayRestartPending = false;
 let restartConfirmation: ((confirmed: boolean) => void) | null = null;
 let sessionIpcRegistered = false;
+const DEFAULT_WINDOW_WIDTH = 1280;
+const DEFAULT_WINDOW_HEIGHT = 800;
+const MIN_WINDOW_WIDTH = 1040;
+const MIN_WINDOW_HEIGHT = 660;
+
+function fitMainWindowToDisplay(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const bounds = mainWindow.getBounds();
+  const workArea = screen.getDisplayMatching(bounds).workArea;
+  const fitted = fitWindowBounds(bounds, workArea, { width: MIN_WINDOW_WIDTH, height: MIN_WINDOW_HEIGHT });
+  if (sameWindowBounds(bounds, fitted)) return;
+  if (mainWindow.isMaximized()) mainWindow.unmaximize();
+  mainWindow.setBounds(fitted);
+}
 
 function websiteIdentityKey(): string | null {
   const identity = getOnlineIdentity();
@@ -78,6 +95,7 @@ const websiteBrowserController = new WebsiteBrowserController({
 function revealMainWindow(focus = true): void {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
+  fitMainWindowToDisplay();
   mainWindow.setAlwaysOnTop(false);
   mainWindow.show();
   mainWindow.setAlwaysOnTop(false);
@@ -129,12 +147,18 @@ function createWindow() {
   }
 
   const appIcon = nativeImage.createFromPath(getIconPath("icon.png"));
+  const workArea = screen.getPrimaryDisplay().workArea;
+  const initial = fitWindowBounds({
+    x: workArea.x + Math.max(0, Math.floor((workArea.width - DEFAULT_WINDOW_WIDTH) / 2)),
+    y: workArea.y + Math.max(0, Math.floor((workArea.height - DEFAULT_WINDOW_HEIGHT) / 2)),
+    width: DEFAULT_WINDOW_WIDTH,
+    height: DEFAULT_WINDOW_HEIGHT,
+  }, workArea, { width: MIN_WINDOW_WIDTH, height: MIN_WINDOW_HEIGHT });
 
   mainWindow = new BrowserWindow({
-    width: 1280,
-    height: 800,
-    minWidth: 1040,
-    minHeight: 660,   // 低于此值对话区与能力面板会被挤压；1366×768 屏仍有充分余量
+    ...initial,
+    minWidth: Math.min(MIN_WINDOW_WIDTH, workArea.width),
+    minHeight: Math.min(MIN_WINDOW_HEIGHT, workArea.height),
     title: "Milogin's Prospector.",
     icon: appIcon,
     backgroundColor: "#f4f5f6",
@@ -145,9 +169,12 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
+  fitMainWindowToDisplay();
   mainWindow.setAlwaysOnTop(false);
-  mainWindow.on("show", () => mainWindow?.setAlwaysOnTop(false));
+  mainWindow.on("show", () => { fitMainWindowToDisplay(); mainWindow?.setAlwaysOnTop(false); });
   mainWindow.on("blur", () => mainWindow?.setAlwaysOnTop(false));
+  screen.on("display-metrics-changed", fitMainWindowToDisplay);
+  screen.on("display-removed", fitMainWindowToDisplay);
 
   // P1-3: 外链一律交系统浏览器；窗口内禁止导航离开应用本体（防渲染进程被诱导跳外网）
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -248,30 +275,6 @@ function createTray() {
   tray.on("double-click", () => revealMainWindow());
 }
 
-async function confirmInterruptedBatch(batchId: string): Promise<void> {
-  const win = mainWindow;
-  if (!win || !localScope.allowed() || !isOnlineConnection()) return;
-  const answer = await dialog.showMessageBox(win, {
-    type: "warning",
-    title: "恢复中断的发送批次",
-    message: "检测到上次退出时未完成的发送批次。",
-    detail: `批次 ${batchId.slice(0, 8)} 尚未自动发送。是否恢复该批次中仍待发送的邮件？`,
-    buttons: ["恢复发送", "暂不恢复"],
-    defaultId: 1,
-    cancelId: 1,
-  });
-  if (answer.response !== 0) {
-    Log.info("send.interrupted", "用户选择暂不恢复中断批次");
-    return;
-  }
-  if (!localScope.allowed() || !isOnlineConnection()) return;
-  const { resumeInterruptedBatch } = await import("./services/send.service");
-  if (!localScope.allowed() || !isOnlineConnection()) return;
-  const result = resumeInterruptedBatch();
-  if (result.success) Log.info("send.interrupted", `用户确认恢复中断批次: ${result.data.queued} 组待发`);
-  else Log.warn("send.interrupted", `用户确认恢复失败: ${result.error}`);
-}
-
 async function registerAllIPC() {
   // Do not load personal-service modules (including their .env readers) for the
   // locked legacy profile. They are imported only for a verified bound profile.
@@ -286,6 +289,7 @@ async function registerAllIPC() {
     import("./transport/rate-update.ipc"), import("./transport/dev-letter.ipc"),
     import("./transport/kb.ipc"), import("./transport/system.ipc"),
     import("./transport/search.ipc"), import("./transport/assistant.ipc"),
+    import("./transport/lead-plan.ipc"),
   ]);
   if (!localScope.allowed() || identityRestarting) return;
   const inboxModule = modules.find(module => 'suspendLocalNetworkWork' in module);
@@ -345,7 +349,7 @@ function registerSessionIPC() {
 async function activateLocalProfile(): Promise<void> {
   if (!localScope.allowed() || localInitializationStarted) return;
   localInitializationStarted = true;
-  const [{ migrateBodiesOut }, { migrateAccountPasswords }] = await Promise.all([
+  const [{ migrateBodiesOut }, { migrateAccountPasswords, migrateLegacyMailHosts }] = await Promise.all([
     import("./services/inbox.service"), import("./services/account.service"),
   ]);
   if (!localScope.allowed() || identityRestarting) return;
@@ -355,19 +359,21 @@ async function activateLocalProfile(): Promise<void> {
   await migrateBodiesOut();
   if (!localScope.allowed() || identityRestarting) return;
   migrateAccountPasswords();
+  migrateLegacyMailHosts();
   await startContactMailDataflow(()=>{if(localScope.allowed()&&mainWindow&&!mainWindow.isDestroyed())mainWindow.webContents.send('inbox:newMail',{count:0});});
   await registerAllIPC();
   if (!localScope.allowed() || identityRestarting) return;
   localInitialized = true;
-  const [{ backfillLocalSearchBodies }, { claimInterruptedBatch }, { dailyBackup }] = await Promise.all([
+  const [{ backfillLocalSearchBodies, compactEmailSearchBodies }, { claimInterruptedBatch }, { dailyBackup }] = await Promise.all([
     import("./services/search.service"), import("./services/send.service"), import("./services/backup.service"),
   ]);
   if (!localScope.allowed() || identityRestarting) return;
   void backfillLocalSearchBodies();
-  const interruptedBatch = claimInterruptedBatch();
-  if (interruptedBatch && isOnlineConnection()) void confirmInterruptedBatch(interruptedBatch.batchId);
-  setTimeout(() => { if (localScope.allowed()) dailyBackup(); }, LOCAL_BACKUP_START_MS);
-  setInterval(() => { if (localScope.allowed()) dailyBackup(); }, LOCAL_BACKUP_INTERVAL_MS);
+  setTimeout(() => { if (localScope.allowed()) void compactEmailSearchBodies(); }, LOCAL_SEARCH_COMPACT_START_MS);
+  setInterval(() => { if (localScope.allowed()) void compactEmailSearchBodies(); }, LOCAL_SEARCH_COMPACT_INTERVAL_MS);
+  claimInterruptedBatch();
+  setTimeout(() => { if (localScope.allowed()) void dailyBackup(); }, LOCAL_BACKUP_START_MS);
+  setInterval(() => { if (localScope.allowed()) void dailyBackup(); }, LOCAL_BACKUP_INTERVAL_MS);
   Log.info("local.scope", "隔离资料已绑定当前中心账号");
 }
 

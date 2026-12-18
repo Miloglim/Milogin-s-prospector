@@ -224,6 +224,23 @@ export async function generateEmailDraft(input: EmailDraftInput): Promise<Result
   return chat(system, user, { thinking: true });
 }
 
+export interface GroupDraftInput {
+  language: string;
+  companies: string[];
+  countries: string[];
+  count: number;
+}
+
+/** One reusable first-contact template for a lead-plan group; keeps merge variables. */
+export async function generateGroupEmailDraft(input: GroupDraftInput): Promise<Result<string>> {
+  const lang = input.language === "ES" ? "西班牙语" : input.language === "PT" ? "葡萄牙语" : "英语";
+  const s = readIdentity();
+  const who = [s.selfName, s.company].filter(Boolean).join(" / ");
+  const system = `你是运去哪（YQN）国际物流的销售文案助理。请用${lang}写一封可复用的首次开发信模板，语气专业但不生硬，3-4 段。必须保留 {{company}}、{{firstName}}、{{country}} 三个变量，用于批量发送时逐客替换。不要编造运价、舱位、船期或客户事实；涉及价格写“以最终确认为准”。用 SUBJECT: 开头写主题行，然后是正文，不要多余解释。`;
+  const user = `本次推荐 ${input.count} 家客户，示例公司：${input.companies.slice(0, 8).join("、") || "外贸客户"}。国家/地区：${input.countries.slice(0, 8).join("、") || "未指定"}。${who ? `我方身份：${who}。` : ""}请写这封开发信模板。`;
+  return chat(system, user, { thinking: true, feature: "draft" });
+}
+
 export interface ReplyRateLine {
   carrier: string | null; container: string | null; pol: string | null; pod: string | null;
   price: number | null; validFrom: string | null; validTo: string | null; note: string | null;

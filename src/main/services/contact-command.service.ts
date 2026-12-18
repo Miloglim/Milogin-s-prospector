@@ -31,7 +31,7 @@ export function createContactCommandService(port: ContactCommandPort) {
  const transaction=(ctx:ContactMirrorContext,work:()=>void)=>port.store.transaction?port.store.transaction(ctx,work):work();
  const matches=(a:ContactCommandRow|undefined,b:ContactCommandRow)=>a?.status==='pending'&&a.action===b.action&&contactCommandFingerprint(a.input)===contactCommandFingerprint(b.input);
  function terminal(ctx:ContactCommandContext,row:ContactCommandRow,message:string,forget=false,rejected=false,code:ErrorCode='FORBIDDEN') {
-  port.store.put(ctx,{...row,status:'failed',error:message,errorCode:code,discardable:rejected||!row.attempted});
+  port.store.put(ctx,{...row,status:'failed',error:message,errorCode:code,discardable:rejected||!row.attempted||code==='INVALID_INPUT'||code==='PAYLOAD_TOO_LARGE'});
   if (forget) port.forget(ctx,row.input);
  }
  async function flush(ctx:ContactCommandContext):Promise<Result<void>> {
@@ -108,7 +108,7 @@ export function createContactCommandService(port: ContactCommandPort) {
    if(!allowed(confirmed,action,input))return failure('FORBIDDEN','没有所选字段或跟进的修改权限');
    if(prior?.row?.status==='failed')return failure(prior.row.errorCode??'FORBIDDEN',prior.row.error??'此修改未被接受');
    if(prior) return success(projection(ctx,confirmed));
-   const chain=rows.filter(row=>sameContact(row.input,input) && row.status!=='confirmed');
+   const chain=rows.filter(row=>sameContact(row.input,input) && row.status!=='confirmed' && !(row.status==='failed'&&row.discardable));
    if(chain.some(row=>row.status!=='pending'))return failure('CONFLICT','请先处理此联系人的同步冲突');
    const draft=projection(ctx,confirmed);
    if(input.expectedVersion!==draft.contact.contactVersion)return failure('CONFLICT','联系人版本已变化，请重新打开详情');
@@ -151,7 +151,7 @@ export function createContactCommandService(port: ContactCommandPort) {
    const rows=read(ctx),row=rows.find(x=>x.id===input.id);if(!row)return failure('NOT_FOUND','同步记录不存在');
    if(row.status==='pending')return failure('CONFLICT','该记录尚待中心确认，请连接后同步');
    if(row.status==='confirmed')return failure('CONFLICT','此记录已确认');
-   const descendants:ContactCommandRow[]=[];let parentIds=new Set([row.id]);
+   const descendants:ContactCommandRow[]=[];const parentIds=new Set([row.id]);
    for(const item of rows)if(item.predecessorId && parentIds.has(item.predecessorId)){descendants.push(item);parentIds.add(item.id);}
    if(input.action==='use-central'){
     let discarded=false;
@@ -161,7 +161,7 @@ export function createContactCommandService(port: ContactCommandPort) {
      if(contactCommandFingerprint(current)!==contactCommandFingerprint(row))return;
      const group:ContactCommandRow[]=[];const ids=new Set([row.id]);
      for(const item of fresh)if(item.predecessorId&&ids.has(item.predecessorId)){group.push(item);ids.add(item.id);}
-     if(group.some(item=>item.attempted))return;
+     if(group.some(item=>item.attempted&&!['INVALID_INPUT','PAYLOAD_TOO_LARGE'].includes(item.errorCode??'')))return;
      for(const item of group.reverse())port.store.remove(ctx,item.id);port.store.remove(ctx,row.id);discarded=true;
     });
     return discarded?success(undefined):failure('CONFLICT','此记录不能安全放弃');

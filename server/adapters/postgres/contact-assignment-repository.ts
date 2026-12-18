@@ -355,17 +355,18 @@ export function startAssignmentExpiryScheduler(pool:Pool,log:LogSink){
  const tick=()=>{
   if(stopped)return;
   active=(async()=>{
-   const c=await pool.connect();
+   let c:PoolClient|undefined;
    try{
+    c=await pool.connect();
     await c.query('BEGIN');
     const lock=await c.query('SELECT pg_try_advisory_xact_lock($1) AS acquired',[CONTACT_ASSIGNMENT_EXPIRY_LOCK]);
     if(lock.rows[0]?.acquired){const result=await processExpiredAssignmentsSystemIn(c,200);if(!result.ok)throw new Error(result.error.message);}
     await c.query('COMMIT');
    }catch(error){
-    try{await c.query('ROLLBACK');}catch{log.write('ERROR','contact-assignment.expiry.rollback','分配超时扫描回滚失败');}
+    if(c)try{await c.query('ROLLBACK');}catch{log.write('ERROR','contact-assignment.expiry.rollback','分配超时扫描回滚失败');}
     log.write('ERROR','contact-assignment.expiry',`分配超时扫描失败 ${error instanceof Error?error.message:String(error)}`);
    }finally{
-    c.release();
+    c?.release();
     if(!stopped){timer=setTimeout(tick,CONTACT_ASSIGNMENT_EXPIRY_POLL_SECONDS*MILLISECONDS_PER_SECOND);timer.unref();}
    }
   })();

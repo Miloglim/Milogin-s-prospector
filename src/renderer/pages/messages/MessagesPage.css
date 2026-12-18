@@ -48,5 +48,6 @@ button.message-main { cursor: pointer; }
 .message-status { position: relative; display: flex; align-items: center; justify-content: center; width: 32px; flex: 0 0 32px; align-self: stretch; }
 .message-center-panel.is-dropdown .message-status { width: 26px; flex-basis: 26px; }
 .message-deal-action { align-self: center; flex: 0 0 auto; margin-right: 2px; font-size: 12px; }
+.message-deal-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 2px; align-self: center; }
 .message-unread-dot { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: var(--message-unread); }
 .message-main:focus-visible { outline: 2px solid var(--message-focus); outline-offset: -2px; }

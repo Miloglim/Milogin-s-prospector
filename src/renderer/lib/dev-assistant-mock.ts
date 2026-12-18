@@ -33,7 +33,7 @@ function mail(index: number): AssistantReminder {
     kind: 'mail',
     title: `客户在等回复：${sender}`,
     detail: `已等 ${waitedHours} 小时 · 询价 ${pick(CONTAINERS)} · ${lastAction}`,
-    target: `inbox:mock-${index}`,
+    target: `inbox-search:${sender}`,
     priority: 1,
     source: 'ai',
     createdAt: new Date().toISOString(),
@@ -71,7 +71,7 @@ function quote(index: number): AssistantReminder {
     kind: 'quote',
     title: `报价待你确认：${customer}`,
     detail: `${pol} → ${pod} · ${chosen.carrier} · ${container} · USD ${chosen.price}`,
-    target: `inbox:mock-quote-${index}`,
+    target: `inbox-search:${customer}`,
     priority: 1,
     source: 'ai',
     createdAt: new Date().toISOString(),
@@ -113,7 +113,7 @@ function task(index: number): AssistantReminder {
       id: `mock-task-${index}-${item}`,
       title: `待办：${pick(TASKS)}`,
       detail: `${days} 天前到期 · ${customer} · 还没有下一步`,
-      target: `customers:mock-${index}-${item}:1`,
+      target: `inbox:mock-task-${index}-${item}`,
       meta: days > 0 ? `逾期 ${days} 天` : '今天到期',
     };
   });
@@ -136,17 +136,17 @@ function followup(index: number): AssistantReminder {
     const days = between(3, 18);
     return {
       id: `mock-followup-${index}-${item}`,
-      title: `跟进停了 ${days} 天：${pick(CUSTOMERS)}`,
+      title: `待开发：${pick(CUSTOMERS)}`,
       detail: pick(['上次联系后没有下一步', '报价后客户没有回复', '样品寄出后没有跟进', '客户问过交期但没有下文']),
-      target: `customers:mock-${index}-${item}:1`,
+      target: `inbox:mock-followup-${index}-${item}`,
       meta: `停了 ${days} 天`,
     };
   });
   return {
     reminderId: `mock-followup-${index}`,
     kind: 'followup',
-    title: `跟进停滞：${count} 个客户`,
-    detail: `${items[0]!.meta} · ${items[0]!.title.replace(/^跟进停了 \d+ 天：/, '')}`,
+    title: `开发任务：${count} 个可开发联系人`,
+    detail: `${items[0]!.meta} · ${items[0]!.title.replace(/^待开发：/, '')}`,
     target: items[0]!.target,
     priority: 2,
     source: 'rule',
@@ -166,13 +166,25 @@ export function buildRandomAssistantMock(count = 10): AssistantReminder[] {
   return items.slice(0, Math.max(4, count));
 }
 
+function normalizeMockTargets(items: AssistantReminder[]): AssistantReminder[] {
+  return items.map(item => {
+    const mailboxKind = item.kind === 'task' || item.kind === 'followup' || /^mock-(task|followup)-/.test(item.reminderId);
+    if (!mailboxKind) return item;
+    const target = item.target.startsWith('inbox:') ? item.target : `inbox:${item.reminderId}`;
+    const facts = item.facts?.items
+      ? { ...item.facts, items: item.facts.items.map(child => ({ ...child, target: child.target.startsWith('inbox:') ? child.target : `inbox:${child.id}` })) }
+      : item.facts;
+    return { ...item, target, ...(facts ? { facts } : {}) };
+  });
+}
+
 export function readAssistantMock(userId?: string | null): AssistantReminder[] | null {
   try {
     if (typeof localStorage === 'undefined') return null;
     const parse = (raw: string | null): AssistantReminder[] | null => {
       if (!raw) return null;
       const parsed = JSON.parse(raw) as unknown;
-      return Array.isArray(parsed) && parsed.length ? parsed as AssistantReminder[] : null;
+      return Array.isArray(parsed) && parsed.length ? normalizeMockTargets(parsed as AssistantReminder[]) : null;
     };
     const scoped = parse(localStorage.getItem(storageKey(userId)));
     if (scoped || !userId) return scoped;

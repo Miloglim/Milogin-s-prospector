@@ -20,7 +20,9 @@ import {
   selectInboxUidBatch,
 } from "../core/inbox-fetch";
 import { describeMailError, mailErrorDiagnostic } from "../core/mail-error";
+import { inlineImageParts, preferredTextPart, type InlineImagePart, type TextPartCandidate } from "../core/mime-text-part";
 import { INBOX_FETCH_PHASES, type InboxFetchPhase } from "../../shared/inbox";
+import type { CenterContactRef } from "../../shared/online-crm";
 
 // ── 拉取时间窗口（天）──
 // 只拉最近 N 天；批量内用账号 UID 游标继续，避免历史全量扫描或重复扫同一批。
@@ -28,6 +30,39 @@ const FETCH_DAYS = 5;
 const BOUNCE_DEEP_MIN_INTERVAL_MS = 60 * 60_000;
 const bounceDeepLastRun = new Map<number, number>();
 const POP3_FETCH_LIMIT = 40;
+const INLINE_IMAGE_BUDGET_BYTES = 12 * 1024 * 1024;
+const INLINE_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
+const BODY_FALLBACK_MAX_DELTA_MS = 10 * 60_000;
+const MAX_TEXT_PART_BYTES = 8 * 1024 * 1024;
+const TEXT_PART_CHUNK_BYTES = 64 * 1024;
+
+export interface ManualSentCenterMatch {
+  id: number;
+  email: string;
+  centerReference: CenterContactRef;
+}
+
+/** Pure mapping from a detected Sent message to campaign stop signals. */
+export function manualSentTargets(
+  recipients: readonly string[],
+  localContactIds: readonly number[],
+  centerByEmail: ReadonlyMap<string, ManualSentCenterMatch>,
+  centerScope: string | null,
+): Array<{ contactId: number; centerReference?: CenterContactRef; centerScope?: string }> {
+  const targets: Array<{ contactId: number; centerReference?: CenterContactRef; centerScope?: string }> = [];
+  const centerIds = new Set<number>();
+  for (const email of new Set(recipients.map(value => value.trim().toLowerCase()))) {
+    const row = centerByEmail.get(email);
+    if (!row || centerIds.has(row.id)) continue;
+    centerIds.add(row.id);
+    targets.push({ contactId: row.id, centerReference: row.centerReference, centerScope: centerScope ?? undefined });
+  }
+  for (const contactId of new Set(localContactIds)) {
+    if (centerIds.has(contactId)) continue;
+    targets.push({ contactId });
+  }
+  return targets;
+}
 
 // ── POP3 端口检测 ──
 
@@ -58,7 +93,7 @@ async function parseRawEmail(rawSource: string | Buffer): Promise<{
     const cc = normAddr(parsed.cc);
     const subject = parsed.subject || "(无主题)";
     const bodyText = parsed.text || "";
-    const bodyHtml = parsed.html || parsed.text || "";
+    const bodyHtml = embedParsedInlineImages(parsed.html || parsed.text || "", parsed.attachments || []);
 
     const d = parsed.date || new Date();
     const dp = d.toLocaleDateString("en-CA", { timeZone: "Asia/Shanghai" });
@@ -69,6 +104,26 @@ async function parseRawEmail(rawSource: string | Buffer): Promise<{
   } catch {
     return null;
   }
+}
+
+function embedParsedInlineImages(
+  html: string,
+  attachments: Array<{ cid?: string; contentType?: string; content?: Buffer | Uint8Array }>,
+): string {
+  if (!html || !/cid:/i.test(html)) return html;
+  let budget = INLINE_IMAGE_BUDGET_BYTES;
+  let output = html;
+  for (const attachment of attachments) {
+    const cid = String(attachment.cid || '').trim().replace(/^<|>$/g, '');
+    const content = attachment.content ? Buffer.from(attachment.content) : null;
+    if (!cid || !content?.length || content.length > budget) continue;
+    const type = attachment.contentType || 'image/png';
+    if (!type.startsWith('image/')) continue;
+    output = output.replace(new RegExp(`cid:${escapeRegExp(cid)}`, 'gi'), `data:${type};base64,${content.toString('base64')}`);
+    budget -= content.length;
+    if (budget <= 0) break;
+  }
+  return output;
 }
 
 // ── POP3 底层（参考旧 PE，latin1 保字节完整性）──
@@ -199,7 +254,7 @@ async function doPop3Fetch(accountId: number): Promise<Result<InboxService.Inbox
     if (total === 0) { sock.write("QUIT\r\n"); sock.destroy(); return okResult([]); }
 
     // UIDL
-    let uidMap = new Map<number, string>();
+    const uidMap = new Map<number, string>();
     try {
       const uidlRes = await pop3Cmd(sock, "UIDL");
       if (uidlRes[0]?.startsWith("-ERR")) {
@@ -370,6 +425,8 @@ async function repairMissingMessageIds(client: imapflow.ImapFlow, account: Email
       Log.info("inbox.repair", `${account.email}: 补录 ${added} 封无 Message-ID 邮件`);
     }
   } catch (error) {
+    // 连接断掉时交给共享连接层换新连接重试；其它失败只记录，不影响本轮抓取。
+    if (isImapConnectionLost(error)) throw error;
     Log.warn("inbox.repair", `补录无 Message-ID 邮件失败: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
@@ -461,7 +518,6 @@ async function doImapFetch(accountId: number, repairGhosts = false): Promise<Res
         .map(r => r.messageId)
         .filter((x): x is string => !!x)
     );
-
     // 退信去重：退信服务同一秒批量发多封相同 subject/发件人/时间的退信（messageId 各不相同），只留一封
     const bounceSeen = new Set<string>();
     const bounceUids: number[] = []; // 本轮新增的退信 uid，扫完后复用同一连接批量拉原文
@@ -591,6 +647,8 @@ async function doImapFetch(accountId: number, repairGhosts = false): Promise<Res
         Log.info("inbox.imap.calibrate", `${account.email}: 未读校准完成（服务器未读 ${unseenUids.length}）→ 标已读 ${markedRead}、标未读 ${markedUnread}`);
       }
     } catch (e) {
+      // 连接断掉时上抛给共享连接层重连重试一次，避免把"连接不可用"误记成校准失败。
+      if (isImapConnectionLost(e)) throw e;
       Log.warn("inbox.imap.calibrate", `未读校准失败（不影响抓取）: ${e instanceof Error ? e.message : String(e)}`);
     }
 
@@ -750,6 +808,15 @@ export async function detectSent(accountId: number): Promise<number> {
       Log.info("inbox.sent", `${account.email}: 扫描 ${scanned} 封，新增 0 封`);
       return 0;
     }
+    const centerMatches = await InboxService.listInboxCenterMatchContacts();
+    const centerByEmail = new Map<string, { id: number; email: string; centerReference: { contactId: number; customerId: string } }>();
+    if (centerMatches?.success) {
+      for (const row of centerMatches.data) {
+        const email = String(row.email || '').trim().toLowerCase();
+        if (email) centerByEmail.set(email, row);
+      }
+    }
+    const centerScope = InboxService.inboxCenterScope();
     const sourceByUid = new Map<number, Buffer>();
     for await (const msg of client.fetch(candidates.map(item => item.uid), { uid: true, source: true }, { uid: true })) {
       if (msg.source) sourceByUid.set(Number(msg.uid), msg.source as Buffer);
@@ -815,6 +882,12 @@ export async function detectSent(accountId: number): Promise<number> {
           subject, bodyPreview: `已发送至 ${recipientsStr}`,
           messageId: msgId, accountId,
         }).run();
+      }
+      const signals = manualSentTargets(allRecipients, contactIds, centerByEmail, centerScope);
+      if (signals.length) {
+        void import("./campaign.service").then(campaign => {
+          for (const signal of signals) campaign.onManualSent(signal.contactId, signal.centerReference, signal.centerScope);
+        }).catch(error => Log.error("campaign.stoploss", "外部手工发信止损联动失败", error instanceof Error ? error.stack : String(error)));
       }
     }    if (added > 0) { saveDatabase(); }
     Log.info("inbox.sent", `${account.email}: 扫描 ${scanned} 封，新增 ${added} 封`);
@@ -951,6 +1024,20 @@ type ImapLane = "sync" | "interactive";
 interface SharedImapEntry { client: imapflow.ImapFlow; lane: ImapLane; lastUsed: number; tail: Promise<unknown>; keepalive: ReturnType<typeof setInterval> }
 const SHARED_IMAP_IDLE_MS = 10 * 60_000;
 const SHARED_IMAP_KEEPALIVE_MS = 2 * 60_000;
+/**
+ * 阿里云企业邮箱的 IMAP IDLE 约 5 分钟就会被服务器断开（help.aliyun.com/document_detail/2857286）。
+ * imapflow 的 maxIdleTime 默认是 false，IDLE 会一直挂着等服务器断，客户端要到 socketTimeout
+ * 才发现，中间这段时间所有命令都抛 "Connection not available"。提前 1 分钟退出 IDLE 再重进。
+ */
+const IMAP_SERVER_IDLE_LIMIT_MS = 5 * 60_000;
+const IMAP_MAX_IDLE_MS = IMAP_SERVER_IDLE_LIMIT_MS - 60_000;
+/** 半开/已断连接导致的失败，换条连接就能好，不算业务错误。 */
+const IMAP_CONNECTION_LOST = /connection not available|connection closed|not connected|already closed|econnreset|epipe|socket timeout|unexpected close|socket closed/i;
+
+export function isImapConnectionLost(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return IMAP_CONNECTION_LOST.test(message);
+}
 const IDLE_FETCH_DEBOUNCE_MS = 3_000;
 const sharedImapClients = new Map<string, SharedImapEntry>();
 let sharedImapSweep: ReturnType<typeof setInterval> | null = null;
@@ -1028,8 +1115,21 @@ export async function closeSharedImapClients(): Promise<void> {
 /**
  * 每个账号两条常驻连接：sync 负责批量抓取，interactive 负责正文/已发送/退信补拉。
  * 同一 lane 内串行执行，绝不按单封邮件重新登录；空闲 10 分钟自动断开。
+ * 连接在任务中途失效（服务器断开 IDLE、网络抖动）时换新连接重试一次；各 lane 的操作按
+ * messageId/UID 去重，重复执行不会重复入库。
  */
 export async function withSharedImapClient<T>(account: EmailAccountRow, pass: string, lane: ImapLane, run: (client: imapflow.ImapFlow) => Promise<T>): Promise<T> {
+  try {
+    return await runOnImapLane(account, pass, lane, run);
+  } catch (error) {
+    if (!isImapConnectionLost(error)) throw error;
+    Log.info("inbox.imap", `${account.email} ${lane} 连接不可用，换新连接重试一次`);
+    await dropSharedImap(laneKey(account.id, lane));
+    return await runOnImapLane(account, pass, lane, run);
+  }
+}
+
+async function runOnImapLane<T>(account: EmailAccountRow, pass: string, lane: ImapLane, run: (client: imapflow.ImapFlow) => Promise<T>): Promise<T> {
   const key = laneKey(account.id, lane);
   let entry = sharedImapClients.get(key);
   if (entry && !entry.client.usable) {
@@ -1044,6 +1144,7 @@ export async function withSharedImapClient<T>(account: EmailAccountRow, pass: st
       logger: false,
       greetingTimeout: 15_000, connectionTimeout: 15_000,
       socketTimeout: lane === "sync" ? 10 * 60_000 : 60_000,
+      maxIdleTime: IMAP_MAX_IDLE_MS,
       disableAutoIdle: lane !== "sync",
     });
     attachImapGuards(key, client, account.email, () => dropSharedImap(key, client));
@@ -1095,7 +1196,113 @@ export function bodyUidLocator(messageId: string | null): number | null {
   return Number.isSafeInteger(uid) && uid > 0 ? uid : null;
 }
 
-async function fetchBodyViaClient(client: imapflow.ImapFlow, account: EmailAccountRow, messageId: string | null, fallback?: { id?: number; subject?: string | null; receivedAt?: string | null; fromEmail?: string | null }): Promise<Result<string>> {
+export function pickBodyFallbackUid(
+  candidates: ReadonlyArray<{ uid: number; date: string; fromEmail?: string }>,
+  targetAt: number,
+  targetFrom?: string | null,
+): number | null {
+  if (!Number.isFinite(targetAt)) return null;
+  const expectedFrom = String(targetFrom || '').toLowerCase();
+  let best: { uid: number; delta: number } | null = null;
+  let secondDelta = Number.POSITIVE_INFINITY;
+  for (const candidate of candidates) {
+    const at = Date.parse(candidate.date);
+    if (!Number.isFinite(at)) continue;
+    const from = String(candidate.fromEmail || '').toLowerCase();
+    if (expectedFrom && expectedFrom !== 'unknown' && from && from !== expectedFrom) continue;
+    const delta = Math.abs(at - targetAt);
+    if (!best || delta < best.delta) {
+      secondDelta = best?.delta ?? secondDelta;
+      best = { uid: candidate.uid, delta };
+    } else if (delta < secondDelta) {
+      secondDelta = delta;
+    }
+  }
+  return best && best.delta <= BODY_FALLBACK_MAX_DELTA_MS && secondDelta - best.delta > 1_000 ? best.uid : null;
+}
+
+function escapeHtmlText(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+async function embedInlineCidImages(
+  client: imapflow.ImapFlow,
+  uid: number,
+  html: string,
+  parts: readonly InlineImagePart[],
+): Promise<string> {
+  if (!parts.length || !/cid:/i.test(html)) return html;
+  const byId = new Map(parts.map(part => [part.contentId.toLowerCase(), part]));
+  const cids = [...new Set([...html.matchAll(/cid:([^"'\s)>]+)/gi)].map(match => match[1]!.toLowerCase()))];
+  let budget = INLINE_IMAGE_BUDGET_BYTES;
+  let output = html;
+  for (const cid of cids) {
+    const part = byId.get(cid);
+    if (!part || budget <= 0) continue;
+    try {
+      const downloaded = await client.download(String(uid), part.part, {
+        uid: true,
+        maxBytes: Math.max(1, Math.min(budget, INLINE_IMAGE_MAX_BYTES)),
+        chunkSize: TEXT_PART_CHUNK_BYTES,
+      });
+      if (!downloaded.content) continue;
+      const chunks: Buffer[] = [];
+      for await (const chunk of downloaded.content) chunks.push(Buffer.from(chunk));
+      const image = Buffer.concat(chunks);
+      if (!image.length || image.length > budget) continue;
+      const dataUrl = `data:${part.type};base64,${image.toString('base64')}`;
+      output = output.replace(new RegExp(`cid:${escapeRegExp(part.contentId)}`, 'gi'), dataUrl);
+      budget -= image.length;
+    } catch (error) {
+      Log.debug('inbox.body.image', `内嵌图片读取失败 cid=${cid}（${error instanceof Error ? error.message : '?'}）`);
+    }
+  }
+  return output;
+}
+
+export function decodeDownloadedTextPart(candidate: TextPartCandidate, data: Buffer): { bodyText: string; bodyHtml: string } {
+  const utf8 = data.toString('utf8');
+  const charset = candidate.charset?.trim().replace(/^["']|["']$/g, '');
+  let decoded = utf8;
+  // imapflow normally converts text parts to UTF-8. Some legacy servers bypass that
+  // conversion; replacement characters reveal raw charset bytes that need one fallback decode.
+  if (utf8.includes('\uFFFD') && charset && !/^utf-?8$/i.test(charset)) {
+    try {
+      decoded = new TextDecoder(charset).decode(data);
+    } catch (error) {
+      Log.warn('inbox.body.charset', `不支持的邮件字符集 ${charset}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  return candidate.type === 'text/html'
+    ? { bodyText: '', bodyHtml: decoded }
+    : { bodyText: decoded, bodyHtml: `<pre>${escapeHtmlText(decoded)}</pre>` };
+}
+
+async function downloadTextPart(
+  client: imapflow.ImapFlow, uid: number, candidate: TextPartCandidate, inlineParts: readonly InlineImagePart[] = [],
+): Promise<{ bodyText: string; bodyHtml: string } | null> {
+  const downloaded = await client.download(String(uid), candidate.part, {
+    uid: true, maxBytes: MAX_TEXT_PART_BYTES, chunkSize: TEXT_PART_CHUNK_BYTES,
+  });
+  if (!downloaded.content) return null;
+  const chunks: Buffer[] = [];
+  for await (const chunk of downloaded.content) chunks.push(Buffer.from(chunk));
+  if (!chunks.length) return null;
+  // imapflow.download already decodes transfer encoding and converts text parts to UTF-8.
+  // Do not wrap it with the original MIME headers or simpleParser will decode it a second time.
+  const decoded = decodeDownloadedTextPart(candidate, Buffer.concat(chunks));
+  const bodyText = decoded.bodyText;
+  const bodyHtml = candidate.type === 'text/html'
+    ? await embedInlineCidImages(client, uid, decoded.bodyHtml, inlineParts)
+    : decoded.bodyHtml;
+  return bodyHtml || bodyText ? { bodyText, bodyHtml } : null;
+}
+
+async function fetchBodyViaClient(client: imapflow.ImapFlow, account: EmailAccountRow, messageId: string | null, fallback?: { id?: number; subject?: string | null; receivedAt?: string | null; fromEmail?: string | null }, options?: InboxService.BodyFetchOptions): Promise<Result<string>> {
   // 关键：search 默认返回 sequence number，必须 { uid: true } 返回 UID，否则 fetch(uid) 会拉到错误的邮件
   const locatedUid = bodyUidLocator(messageId);
   let uids = locatedUid ? [locatedUid] : messageId ? await client.search({ header: { "message-id": messageId } }, { uid: true }) : [];
@@ -1134,55 +1341,119 @@ async function fetchBodyViaClient(client: imapflow.ImapFlow, account: EmailAccou
       if (best) uids = [best.uid];
     }
   }
+  if ((!uids || uids.length === 0) && !messageId && fallback?.receivedAt) {
+    const targetAt = Date.parse(fallback.receivedAt);
+    if (Number.isFinite(targetAt)) {
+      const since = new Date(targetAt - 24 * 60 * 60_000);
+      const before = new Date(targetAt + 24 * 60 * 60_000);
+      const all = ((await client.search({ since, before }, { uid: true })) || []).slice(-500);
+      const targetFrom = (fallback.fromEmail || '').toLowerCase();
+      const candidates: Array<{ uid: number; date: string; fromEmail?: string }> = [];
+      if (all.length) {
+        const scan = client.fetch(all, { uid: true, envelope: true }, { uid: true });
+        for await (const msg of scan) {
+          const env = (msg.envelope as Record<string, unknown> | undefined) ?? {};
+          const from = String((env.from as Array<{ address?: string }> | undefined)?.[0]?.address ?? '').toLowerCase();
+          const date = env.date ? String(env.date) : '';
+          if (date) candidates.push({ uid: Number(msg.uid), date, fromEmail: from });
+        }
+      }
+      const picked = pickBodyFallbackUid(candidates, targetAt, targetFrom);
+      if (picked) {
+        uids = [picked];
+        Log.info('inbox.body.fallback', `${account.email}: 无主题/无 Message-ID，按时间命中 uid=${picked}`);
+      }
+    }
+  }
   if (!uids || uids.length === 0) {
     if (!messageId && !fallback?.subject) return failResult("这封邮件没有服务器编号和主题，无法定位正文（抓取异常），建议删除后重新拉取");
     return failResult("服务器未找到该邮件正文（已按主题和时间回查）");
   }
   const uid = uids[uids.length - 1]!;
 
-  const stream = client.fetch(String(uid), { uid: true, source: true }, { uid: true });
-  for await (const msg of stream) {
-    const raw = await parseRawEmail(msg.source as Buffer);
-    if (!raw) return failResult("正文解析失败");
-    const html = raw.bodyHtml || raw.bodyText || "";
-    const target = getDb().select({
-      id: inboxMessages.id, subject: inboxMessages.subject,
-      fromEmail: inboxMessages.fromEmail, classification: inboxMessages.classification,
-      matchedContactId: inboxMessages.matchedContactId, myRole: inboxMessages.myRole,
-    }).from(inboxMessages)
-      .where(fallback?.id
-        ? and(eq(inboxMessages.id, fallback.id), eq(inboxMessages.accountId, account.id))
-        : and(eq(inboxMessages.messageId, messageId ?? ""), eq(inboxMessages.accountId, account.id)))
-      .get();
-    if (target) {
-      await InboxService.writeBodyFile(target.id, html);
-      const reClass = target.classification !== "sent"
-        ? InboxService.classify(target.subject, target.fromEmail, raw.bodyText, !!target.matchedContactId, target.myRole === "cc")
-        : target.classification;
-      let matchedId = target.matchedContactId;
-      if (matchedId == null) {
-        matchedId = InboxService.extractBouncedContact(`${msg.source?.toString() || ""}\n${raw.bodyText || ""}\n${html}`);
+  let bodyHtml = "";
+  let bodyText = "";
+  let sourceForMatch = "";
+  let betterSubject: string | null = null;
+  let betterFrom: string | null = null;
+  let betterFromName: string | null = null;
+  try {
+    const info = await client.fetchOne(String(uid), { uid: true, bodyStructure: true, envelope: true }, { uid: true });
+    if (info && info.envelope) {
+      const envSubject = String(info.envelope.subject || "").trim();
+      const envFrom = info.envelope.from?.[0];
+      if (!fallback?.subject && envSubject) betterSubject = envSubject;
+      if (fallback?.fromEmail === "unknown" && envFrom?.address) {
+        betterFrom = envFrom.address;
+        betterFromName = envFrom.name || null;
       }
-      const betterSubject = !target.subject && raw.subject && raw.subject !== '(无主题)' ? raw.subject : null;
-      const betterFrom = target.fromEmail === 'unknown' && raw.fromEmail ? raw.fromEmail : null;
-      getDb().update(inboxMessages)
-        .set({
-          bodyPreview: raw.bodyText.slice(0, 500),
-          ...(betterSubject ? { subject: betterSubject } : {}),
-          ...(betterFrom ? { fromEmail: betterFrom, fromName: raw.fromName } : {}),
-          ...(reClass !== target.classification ? { classification: reClass } : {}),
-          ...(matchedId != null && matchedId !== target.matchedContactId ? { matchedContactId: matchedId } : {}),
-        })
-        .where(eq(inboxMessages.id, target.id))
-        .run();
-      saveDatabase();
     }
-    return okResult(html);
+    const part = info ? preferredTextPart(info.bodyStructure) : null;
+    const inlineParts = info ? inlineImageParts(info.bodyStructure) : [];
+    if (part?.size && part.size > MAX_TEXT_PART_BYTES) {
+      if (options?.prefetch) return failResult("正文文本段超过后台预取上限，跳过");
+    } else if (part) {
+      const downloaded = await downloadTextPart(client, uid, part, inlineParts);
+      if (downloaded) {
+        bodyHtml = downloaded.bodyHtml;
+        bodyText = downloaded.bodyText;
+      }
+    }
+  } catch (error) {
+    Log.warn("inbox.body.part", `${account.email} 文本段读取失败，回退整封: ${error instanceof Error ? error.message : String(error)}`);
   }
-  return failResult("未拉取到正文");
+  if (!bodyHtml && !bodyText) {
+    if (options?.prefetch) return failResult("该邮件缺少可直接读取的文本段，跳过整封后台预取");
+    const stream = client.fetch(String(uid), { uid: true, source: true }, { uid: true });
+    for await (const msg of stream) {
+      const raw = await parseRawEmail(msg.source as Buffer);
+      if (!raw) return failResult("正文解析失败");
+      bodyHtml = raw.bodyHtml;
+      bodyText = raw.bodyText;
+      sourceForMatch = msg.source?.toString() || "";
+      if (!betterSubject && !fallback?.subject && raw.subject && raw.subject !== "(无主题)") betterSubject = raw.subject;
+      if (!betterFrom && fallback?.fromEmail === "unknown" && raw.fromEmail) betterFrom = raw.fromEmail;
+      betterFromName = betterFrom ? raw.fromName : betterFromName;
+    }
+  }
+  if (!bodyHtml && !bodyText) return failResult("未拉取到正文");
+  const html = bodyHtml || bodyText;
+  const plainText = bodyText || InboxService.htmlToText(html);
+  const target = getDb().select({
+    id: inboxMessages.id, messageId: inboxMessages.messageId, subject: inboxMessages.subject,
+    fromEmail: inboxMessages.fromEmail, classification: inboxMessages.classification,
+    matchedContactId: inboxMessages.matchedContactId, myRole: inboxMessages.myRole,
+  }).from(inboxMessages)
+    .where(fallback?.id
+      ? and(eq(inboxMessages.id, fallback.id), eq(inboxMessages.accountId, account.id))
+      : and(eq(inboxMessages.messageId, messageId ?? ""), eq(inboxMessages.accountId, account.id)))
+    .get();
+  if (target) {
+    await InboxService.writeBodyFile(target.id, html);
+    const reClass = target.classification !== "sent"
+      ? InboxService.classify(target.subject, target.fromEmail, plainText, !!target.matchedContactId, target.myRole === "cc")
+      : target.classification;
+    let matchedId = target.matchedContactId;
+    if (matchedId == null) matchedId = InboxService.extractBouncedContact(`${sourceForMatch}\n${plainText}\n${html}`);
+    const betterSubjectFromTarget = target.subject ? null : betterSubject;
+    const betterFromFromTarget = target.fromEmail === "unknown" ? betterFrom : null;
+    getDb().update(inboxMessages)
+      .set({
+        bodyPreview: plainText.slice(0, 500),
+        ...(!target.messageId ? { messageId: `uid:${uid}` } : {}),
+        ...(betterSubjectFromTarget ? { subject: betterSubjectFromTarget } : {}),
+        ...(betterFromFromTarget ? { fromEmail: betterFromFromTarget, fromName: betterFromName } : {}),
+        ...(reClass !== target.classification ? { classification: reClass } : {}),
+        ...(matchedId != null && matchedId !== target.matchedContactId ? { matchedContactId: matchedId } : {}),
+      })
+      .where(eq(inboxMessages.id, target.id))
+      .run();
+    saveDatabase();
+  }
+  return okResult(html);
 }
 
-export async function fetchBody(accountId: number, messageId: string | null, classification?: string | null, fallback?: { id?: number; subject?: string | null; receivedAt?: string | null; fromEmail?: string | null }): Promise<Result<string>> {
+export async function fetchBody(accountId: number, messageId: string | null, classification?: string | null, fallback?: { id?: number; subject?: string | null; receivedAt?: string | null; fromEmail?: string | null }, options?: InboxService.BodyFetchOptions): Promise<Result<string>> {
   const account = getDb().select().from(emailAccounts).where(eq(emailAccounts.id, accountId)).get();
   if (!account?.imapHost) return failResult("未配置 IMAP");
   if (isPop3Port(account.imapPort || 993)) return failResult("POP3 不支持按需拉取正文");
@@ -1194,12 +1465,12 @@ export async function fetchBody(accountId: number, messageId: string | null, cla
       return await withSharedImapClient(account, passRes.data, "interactive", async client => {
         const mailbox = (await findSentMailbox(client)) || "INBOX";
         await client.mailboxOpen(mailbox);
-        return fetchBodyViaClient(client, account, messageId, fallback);
+        return fetchBodyViaClient(client, account, messageId, fallback, options);
       });
     }
     return await withSharedImapClient(account, passRes.data, "interactive", async client => {
       await client.mailboxOpen("INBOX");
-      return fetchBodyViaClient(client, account, messageId, fallback);
+      return fetchBodyViaClient(client, account, messageId, fallback, options);
     });
   } catch (err: unknown) {
     const msg = describeMailError(err, 'IMAP');

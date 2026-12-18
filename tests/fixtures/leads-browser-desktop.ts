@@ -45,6 +45,8 @@ app.whenReady().then(async () => {
       ipcMain.handle(channel, async () => {
         if (channel === IPC.SYSTEM.GET_CONFIG) return { success: true, data: { general: { onboarding: 'skipped' } } };
         if (channel === IPC.SYSTEM.APP_VERSION) return { success: true, data: 'smoke' };
+        if (channel === IPC.ACCOUNTS.LIST) return { success: true, data: [{ id: 1, email: 'synthetic.sales@example.invalid', isActive: true }] };
+        if (channel === IPC.SEND.GET_INTERRUPTED_BATCH) return { success: true, data: null };
         return { success: true, data: [] };
       });
     }

@@ -2,9 +2,10 @@ import type { CenterContactRef } from '../../shared/online-crm';
 import { createCampaign, updateCampaignDraft, type CampaignTouch } from './campaign.service';
 import { getDb } from '../db';
 import { sendCampaigns, sendCampaignTargets } from '../db/schema';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { Log } from '../logger';
 import type { Result } from '../errors';
+import { loadConfig } from '../config';
 
 const PREPARED_TOUCHES: CampaignTouch[] = [
   { stage: 'initial', delayDays: 0, mode: 'system' },
@@ -14,25 +15,50 @@ const PREPARED_TOUCHES: CampaignTouch[] = [
 ];
 
 const MAX_PREPARED_CONTACTS = 1000;
+const ACTIVE_CAMPAIGN_STATES = ['draft', 'running', 'paused'] as const;
 
-function alreadyPrepared(caseIds: string[]): boolean {
-  const wanted = new Set(caseIds.filter(Boolean));
-  if (!wanted.size) return false;
-  try {
-    const rows = getDb().select({ filter: sendCampaigns.targetFilterJson }).from(sendCampaigns).all();
-    return rows.some(row => {
-      try {
-        const value = JSON.parse(row.filter) as { salesCaseIds?: unknown };
-        return Array.isArray(value.salesCaseIds) && value.salesCaseIds.some(id => wanted.has(String(id)));
-      } catch { /* a malformed historical filter cannot block a new safe draft */ return false; }
-    });
-  } catch { /* database readiness is handled by the caller's regular startup path */ return false; }
+function currentSendMode(): 'live' | 'test' {
+  return loadConfig().test.dryRun ? 'test' : 'live';
 }
 
-function openDraft(groupKey: string): { id: string; name: string; caseIds: string[]; refs: CenterContactRef[]; count: number } | null {
+function refKey(ref: CenterContactRef): string {
+  return `${ref.contactId}:${ref.customerId}`;
+}
+
+function preparedForCurrentMode(): { caseIds: Set<string>; refs: Set<string> } {
+  const caseIds = new Set<string>();
+  const refs = new Set<string>();
+  try {
+    const rows = getDb().select({ id: sendCampaigns.id, filter: sendCampaigns.targetFilterJson })
+      .from(sendCampaigns)
+      .where(and(eq(sendCampaigns.mode, currentSendMode()), inArray(sendCampaigns.status, [...ACTIVE_CAMPAIGN_STATES])))
+      .all();
+    for (const row of rows) {
+      try {
+        const value = JSON.parse(row.filter) as { salesCaseIds?: unknown };
+        if (Array.isArray(value.salesCaseIds)) for (const id of value.salesCaseIds) caseIds.add(String(id));
+      } catch { /* malformed historical filter cannot block a new safe draft */ }
+      const targets = getDb().select({ centerReferenceJson: sendCampaignTargets.centerReferenceJson })
+        .from(sendCampaignTargets)
+        .where(eq(sendCampaignTargets.campaignId, row.id))
+        .all();
+      for (const target of targets) {
+        try {
+          const value = JSON.parse(target.centerReferenceJson || '{}') as { reference?: CenterContactRef };
+          if (value.reference) refs.add(refKey(value.reference));
+        } catch { /* malformed historical target cannot block a new safe draft */ }
+      }
+    }
+  } catch { /* database readiness is handled by the caller's regular startup path */ }
+  return { caseIds, refs };
+}
+
+function openDraft(groupKey: string, mode: 'live' | 'test'): { id: string; name: string; caseIds: string[]; refs: CenterContactRef[]; count: number } | null {
   if (!groupKey) return null;
   const db = getDb();
-  const rows = db.select().from(sendCampaigns).where(eq(sendCampaigns.status, 'draft')).all();
+  const rows = db.select().from(sendCampaigns)
+    .where(and(eq(sendCampaigns.status, 'draft'), eq(sendCampaigns.mode, mode)))
+    .all();
   const matches = rows.filter(row => {
     try {
       const value = JSON.parse(row.targetFilterJson) as { preparedBy?: string; groupKey?: string };
@@ -66,14 +92,17 @@ export function prepareCampaignDraft(input: {
   importBatchId?: string;
   groupKey?: string;
 }): Result<PreparedCampaignDraft> {
-  const refs = input.refs.filter((ref, index, all) => all.findIndex(item => item.contactId === ref.contactId && item.customerId === ref.customerId) === index);
-  const caseIds = [...new Set(input.caseIds.filter(Boolean))];
+  const mode = currentSendMode();
+  const prepared = preparedForCurrentMode();
+  const refs = input.refs
+    .filter((ref, index, all) => all.findIndex(item => refKey(item) === refKey(ref)) === index)
+    .filter(ref => !prepared.refs.has(refKey(ref)));
+  const caseIds = [...new Set(input.caseIds.filter(Boolean))].filter(id => !prepared.caseIds.has(id));
   if (!refs.length) return { success: false, error: '没有可准备的开发联系人' };
-  if (alreadyPrepared(caseIds)) return { success: false, error: '客户开发任务已经准备' };
-  const existing = input.groupKey ? openDraft(input.groupKey) : null;
+  const existing = input.groupKey ? openDraft(input.groupKey, mode) : null;
   if (existing) {
-    const existingIds = new Set(existing.refs.map(ref => ref.contactId));
-    const mergedRefs = [...existing.refs, ...refs.filter(ref => !existingIds.has(ref.contactId))];
+    const existingIds = new Set(existing.refs.map(refKey));
+    const mergedRefs = [...existing.refs, ...refs.filter(ref => !existingIds.has(refKey(ref)))];
     const mergedCases = [...new Set([...existing.caseIds, ...caseIds])];
     const updated = updateCampaignDraft(existing.id, {
       name: existing.name,

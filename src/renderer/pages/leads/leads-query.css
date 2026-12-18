@@ -341,6 +341,12 @@
   border-left: 3px solid #0f766e;
 }
 
+.lead-query-person-line {
+  margin-bottom: 6px;
+  color: var(--workspace-muted);
+  font-size: 12px;
+}
+
 .lead-query-tabs {
   display: flex;
   gap: 16px;

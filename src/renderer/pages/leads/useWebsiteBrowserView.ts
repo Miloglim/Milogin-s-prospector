@@ -11,6 +11,7 @@ import {
   type WebsiteTab,
 } from "../../../shared/websites";
 import type { CapturedContactList } from "../../../shared/website-contact-capture";
+import type { WebsiteLoginCredentialStatus } from "../../../shared/website-login-autofill";
 import { describeReadContactsFailure } from "../../../shared/website-browser-errors";
 
 const OVERLAY_SELECTOR = [
@@ -135,6 +136,12 @@ function isCapturedContactList(value: unknown): value is CapturedContactList {
     && Number.isFinite(candidate.count);
 }
 
+function isLoginStatus(value: unknown): value is WebsiteLoginCredentialStatus {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<WebsiteLoginCredentialStatus>;
+  return typeof candidate.siteId === "string" && (candidate.saved === true || candidate.saved === false);
+}
+
 function isContactCapturePayload(value: unknown): value is { siteId: string; capture: CapturedContactList } {
   if (!value || typeof value !== "object") return false;
   const candidate = value as { siteId?: unknown; capture?: unknown };
@@ -154,6 +161,9 @@ export interface WebsiteBrowserView {
   command: (command: WebsiteBrowserCommand) => Promise<WebsiteBrowserResult<unknown>>;
   openExternal: () => Promise<WebsiteBrowserResult<unknown>>;
   readContacts: () => Promise<WebsiteBrowserResult<CapturedContactList>>;
+  loginStatus: (siteId: string) => Promise<WebsiteBrowserResult<WebsiteLoginCredentialStatus>>;
+  saveLogin: (siteId: string) => Promise<WebsiteBrowserResult<WebsiteLoginCredentialStatus>>;
+  clearLogin: (siteId: string) => Promise<WebsiteBrowserResult<WebsiteLoginCredentialStatus>>;
   activateTab: (tabId: string) => Promise<WebsiteBrowserResult<void>>;
   closeTab: (tabId: string) => Promise<WebsiteBrowserResult<void>>;
   contactCapture: WebsiteBrowserContactCapture | null;
@@ -425,6 +435,46 @@ export function useWebsiteBrowserView(siteId: string | undefined): WebsiteBrowse
     }
   }, [activeSiteId]);
 
+  const loginStatus = useCallback(async (siteId: string): Promise<WebsiteBrowserResult<WebsiteLoginCredentialStatus>> => {
+    if (!siteId) return unavailableResult("网站地址无效");
+    try {
+      const result: unknown = await window.api.invoke(WEBSITE_BROWSER_CHANNELS.loginStatus, { siteId });
+      if (!isBrowserResult(result)) return unavailableResult("浏览器没有响应");
+      if (!result.ok) return result;
+      if (!isLoginStatus(result.data)) return unavailableResult("登录信息状态无效");
+      return { ok: true, data: result.data };
+    } catch {
+      // Older main builds may not have the login channels; the toolbar hides the entry then.
+      return unavailableResult("无法读取登录信息");
+    }
+  }, []);
+
+  const saveLogin = useCallback(async (siteId: string): Promise<WebsiteBrowserResult<WebsiteLoginCredentialStatus>> => {
+    if (!siteId) return unavailableResult("网站地址无效");
+    try {
+      const result: unknown = await window.api.invoke(WEBSITE_BROWSER_CHANNELS.saveLogin, { siteId });
+      if (!isBrowserResult(result)) return unavailableResult("浏览器没有响应");
+      if (!result.ok) return result;
+      if (!isLoginStatus(result.data)) return unavailableResult("登录信息状态无效");
+      return { ok: true, data: result.data };
+    } catch {
+      return unavailableResult("保存登录信息失败");
+    }
+  }, []);
+
+  const clearLogin = useCallback(async (siteId: string): Promise<WebsiteBrowserResult<WebsiteLoginCredentialStatus>> => {
+    if (!siteId) return unavailableResult("网站地址无效");
+    try {
+      const result: unknown = await window.api.invoke(WEBSITE_BROWSER_CHANNELS.clearLogin, { siteId });
+      if (!isBrowserResult(result)) return unavailableResult("浏览器没有响应");
+      if (!result.ok) return result;
+      if (!isLoginStatus(result.data)) return unavailableResult("登录信息状态无效");
+      return { ok: true, data: result.data };
+    } catch {
+      return unavailableResult("清除登录信息失败");
+    }
+  }, []);
+
   const runTabAction = useCallback(async (
     channel: WebsiteBrowserChannel,
     tabId: string,
@@ -469,6 +519,9 @@ export function useWebsiteBrowserView(siteId: string | undefined): WebsiteBrowse
     command,
     openExternal,
     readContacts,
+    loginStatus,
+    saveLogin,
+    clearLogin,
     activateTab,
     closeTab,
     contactCapture,

@@ -65,7 +65,7 @@ function freshDb(): void {
       auto_send integer DEFAULT 1 NOT NULL, target_filter_json text DEFAULT '{}' NOT NULL,
       touch_plan_json text NOT NULL, created_by text DEFAULT 'agent' NOT NULL,
       account_policy text DEFAULT 'rotate' NOT NULL, account_ids_json text, schedule_json text,
-      send_mode text DEFAULT 'individual' NOT NULL,
+      send_mode text DEFAULT 'individual' NOT NULL, mode text DEFAULT 'live' NOT NULL,
       created_at text DEFAULT CURRENT_TIMESTAMP NOT NULL, updated_at text DEFAULT CURRENT_TIMESTAMP NOT NULL);
     CREATE TABLE send_campaign_targets (
       id integer PRIMARY KEY AUTOINCREMENT NOT NULL, campaign_id text NOT NULL, contact_id integer NOT NULL, center_reference_json text,
@@ -126,6 +126,7 @@ afterEach(() => setCenterSendPort(null));
 
 describe("推荐群组：确定性规则（从未触达 → 每公司 1 位 → 齐全度排序 → 限额截断）", () => {
   it("中心账号以授权联系人镜像和中心发送台账为准，并把联系人引用带给发送向导", () => {
+    addContact({ id: 99, email: "public-pool@example.test", name: "Public Pool", companyId: 99, country: "Brazil" });
     const reference = { contactId: 33, customerId: "customer-33" };
     setCenterSendPort({
       contacts: () => ({ success: true, data: [{
@@ -148,6 +149,7 @@ describe("推荐群组：确定性规则（从未触达 → 每公司 1 位 → 
       country: "Brazil", language: "EN", centerReference: reference,
     }]);
     expect(r.success && r.data.excludedInCampaign).toBe(1);
+    expect(r.success && r.data.contacts.some(contact => contact.id === 99)).toBe(false);
   });
 
   it("中心联系人读取失败时不静默回退旧本地联系人", () => {

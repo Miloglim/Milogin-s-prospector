@@ -16,6 +16,7 @@ import { MessageCenterPanel } from "../MessageCenterPanel";
 import { CONVS_CHANGED, gotoConversation } from "../../lib/agent-route";
 import { drop as dropConv, useRunningConvIds } from "../../hooks/useAgentTranscript";
 import { useOptionalNotifications } from '../../NotificationContext';
+import { assistantCallout } from '../../../shared/assistant';
 import { useOptionalIdentity } from '../../IdentityContext';
 import { identityRoleLabel } from '../../../shared/online-crm';
 import { CONTACT_AUTODEV_EDITION } from '../../lib/product-edition';
@@ -46,7 +47,6 @@ const SHOW_CONVERSATIONS_PANEL = false;
 // 豆包式空间让位：会话历史溢出时，这三行折叠进底栏图标，列表向上增高
 const fullCollapsibleItems: NavItem[] = [
   { key: "/rates", icon: <DollarOutlined />, label: "运价库" },
-  { key: "/campaigns", icon: <SendOutlined />, label: "发送中心" },
 ];
 const contactAutoDevCollapsibleItems: NavItem[] = [
   { key: "/campaigns", icon: <SendOutlined />, label: "发送中心" },
@@ -329,7 +329,7 @@ export function Sidebar() {
   const visibleCollapsibleItems = collapsibleItems.filter(item => item.key !== '/rates' || SHOW_RATES_NAV);
   const renderedNavItems = (navHidden ? visibleNavItems : [...visibleNavItems, ...visibleCollapsibleItems])
     .map(item => item.key === '/assistant'
-      ? { ...item, label: '待处理', icon: <DiamondLogo size={15} state={assistant.busy ? 'running' : reminders.length ? 'idle' : 'static'} /> }
+      ? { ...item, label: assistantCallout(reminders), icon: <DiamondLogo size={15} state={assistant.busy ? 'running' : reminders.length ? 'idle' : 'static'} /> }
       : item);
   const activeNavIndex = renderedNavItems.findIndex(item => isActive(item.key));
   const activeNavKey = renderedNavItems[activeNavIndex]?.key ?? '';

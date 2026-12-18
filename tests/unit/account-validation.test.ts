@@ -107,3 +107,28 @@ describe("账号连接测试", () => {
     expect(result).toMatchObject({ success: false, error: "该邮箱已被其他发信账号使用" });
   });
 });
+
+describe("邮箱服务器默认域名迁移", () => {
+  it("把正好是旧域名的账号切到阿里官方新域名，自定义地址不动", () => {
+    const db = h.db as ReturnType<typeof drizzle<typeof schema>>;
+    db.insert(emailAccounts).values([
+      { email: "legacy@example.com", encryptedPass: "p", smtpHost: "smtp.mxhichina.com", smtpPort: 465, imapHost: "imap.mxhichina.com", imapPort: 993 },
+      { email: "custom@example.com", encryptedPass: "p", smtpHost: "smtp.example.com", smtpPort: 587, imapHost: "imap.example.com", imapPort: 143 },
+      { email: "new@example.com", encryptedPass: "p", smtpHost: "smtp.qiye.aliyun.com", smtpPort: 465, imapHost: "imap.qiye.aliyun.com", imapPort: 993 },
+    ]).run();
+
+    Account.migrateLegacyMailHosts();
+    Account.migrateLegacyMailHosts(); // 幂等：再跑一次不应改变结果
+
+    const rows = db.select({
+      email: emailAccounts.email, smtpHost: emailAccounts.smtpHost, smtpPort: emailAccounts.smtpPort,
+      imapHost: emailAccounts.imapHost, imapPort: emailAccounts.imapPort,
+    }).from(emailAccounts).all();
+
+    expect(rows).toEqual([
+      { email: "legacy@example.com", smtpHost: "smtp.qiye.aliyun.com", smtpPort: 465, imapHost: "imap.qiye.aliyun.com", imapPort: 993 },
+      { email: "custom@example.com", smtpHost: "smtp.example.com", smtpPort: 587, imapHost: "imap.example.com", imapPort: 143 },
+      { email: "new@example.com", smtpHost: "smtp.qiye.aliyun.com", smtpPort: 465, imapHost: "imap.qiye.aliyun.com", imapPort: 993 },
+    ]);
+  });
+});

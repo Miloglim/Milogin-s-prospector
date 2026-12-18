@@ -3,14 +3,14 @@ import { LEAD_SOURCE_ROUTES, type TradesparqAnswer, type TradesparqQuery } from 
 import { dialog } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { isValidBase64, parseImportTable, parseWorkbookImport } from './import-table.adapter';
+import { isValidBase64, parseImportTable } from './import-table.adapter';
 import { failure, success } from '../../../server/core/crm';
 import { DESKTOP_AUTH_ROUTES } from '../../../server/core/desktop-session';
 import { API_ROUTES } from '../../../server/core/auth';
 import type { DesktopDeviceContext, DesktopLoginResponse } from '../../../server/core/desktop-session';
 import { DESKTOP_HANDOFF_ROUTES, emptyDeviceHandoffSummary } from '../../../server/core/device-handoff';
 import { loginAccountId, type OnlineSessionStore, type SavedOnlineSession } from './online-session-store.adapter';
-import { TEAM_MONITORING_ROUTES, type LoginAccountQuery, type SavedAccountLogin, type OnlineLogout, type TeamMonitoringContactSummary, type TeamMonitoringMailDetail, type TeamMonitoringMemberDetail, type TeamMonitoringOverview, type TeamMonitoringQuery } from '../../shared/online-crm';
+import { TEAM_MONITORING_ROUTES, type KbAgentAvailability, type KbAgentBindStart, type KbAgentBindStatus, type LoginAccountQuery, type SavedAccountLogin, type OnlineLogout, type TeamMonitoringContactSummary, type TeamMonitoringMailDetail, type TeamMonitoringMemberDetail, type TeamMonitoringOverview, type TeamMonitoringQuery } from '../../shared/online-crm';
 import { SALES_PERFORMANCE_ROUTES, type CustomerGradeOverrideClear, type CustomerGradeOverrideReceipt, type CustomerGradeOverrideSet, type CustomerGradePage, type CustomerGradeQuery, type SalesPerformanceOverview, type SalesPerformanceQuery } from '../../shared/online-crm';
 import { isCenterUnavailable, OFFLINE_ACCESS_LIMITS } from '../../../server/core/offline-access';
 import { isTeamRoute } from '../../../server/core/teams';
@@ -121,6 +121,7 @@ export class OnlineCrmAdapter implements OnlineCrmPort {
   leadPoolList(query:import('../../shared/online-crm').LeadSourcePoolFilter) {
     const params = new URLSearchParams({
       search: query.search ?? '', country: query.country ?? '', segment: query.segment ?? '',
+      source: query.source ?? '', lane: query.lane ?? '', review: query.review ?? '',
       hasEmail: query.hasEmail ? '1' : '', status: query.status ?? 'all',
       limit: String(query.limit ?? 50), offset: String(query.offset ?? 0),
     });
@@ -212,6 +213,21 @@ export class OnlineCrmAdapter implements OnlineCrmPort {
     return this.connection === 'online' && this.identity && this.token
       ? { baseUrl: this.baseUrl, accessToken: this.token }
       : null;
+  }
+  async renewAiSession(): Promise<{ baseUrl: string; accessToken: string } | null> {
+    if (!this.currentIdentity()) return null;
+    if (!this.refreshToken) return this.aiSession();
+    const fresh = await this.renew();
+    return fresh.ok ? this.aiSession() : null;
+  }
+  qynOsStatus() {
+    return this.requestLive<KbAgentAvailability>('GET', '/api/ai/kb/agents');
+  }
+  qynOsBindStart() {
+    return this.requestLive<KbAgentBindStart>('POST', '/api/ai/kb/bind/start', {});
+  }
+  qynOsBindStatus(state: string) {
+    return this.requestLive<KbAgentBindStatus>('GET', `/api/ai/kb/bind/status?state=${encodeURIComponent(state)}`);
   }
   private snapshot():OnlineSessionSnapshot { return {identity:this.connection==='offline'&&!this.currentIdentity()?null:this.identity,remembered:this.remembered,baseUrl:this.baseUrl,connection:this.connection,...(this.connection==='offline'&&this.localExpiresAt?{offlineExpiresAt:new Date(this.localExpiresAt).toISOString()}: {})}; }
   private savedSession(userId:string,refreshToken=this.refreshToken,email=this.identity?.email):SavedOnlineSession { return {baseUrl:this.baseUrl,userId,refreshToken,email,autoLogin:this.autoLogin,...(this.offlineAccess?{offlineAccess:this.offlineAccess,trustedPublicKey:this.trustedPublicKey,lastSeenAt:this.lastSeenAt}:{})}; }
@@ -650,7 +666,7 @@ export class OnlineCrmAdapter implements OnlineCrmPort {
     return result;
   }
   async preview(input?:ImportFileContent):Promise<Result<ImportPreview>> {
-    if(input===undefined)return this.readPreview(false);
+    if(input===undefined)return this.readPreview();
     if(!this.currentIdentity())return failure('UNAUTHORIZED','请登录中心账号');
     if(!input||typeof input!=='object'||!['csv','xlsx','tsv'].includes(input.type)||typeof input.data!=='string'||(input.encoding!==undefined&&input.encoding!=='base64'))return failure('INVALID_INPUT','文件内容无效');
     try {
@@ -676,8 +692,7 @@ export class OnlineCrmAdapter implements OnlineCrmPort {
   }
   submitContactMailAnalysis(input:ContactMailAnalysisSubmission):Promise<Result<ContactMailAnalysisRecord>> { return this.request('POST',CONTACT_MAIL_ANALYSIS_ROUTES.ai,input,true); }
   correctContactMailAnalysis(input:ContactMailAnalysisCorrection):Promise<Result<ContactMailAnalysisRecord>> { return this.request('POST',CONTACT_MAIL_ANALYSIS_ROUTES.correct,input,true); }
-  workbookPreview():Promise<Result<ImportPreview>> { return this.readPreview(true); }
-  private async readPreview(workbook:boolean):Promise<Result<ImportPreview>> {
+  private async readPreview():Promise<Result<ImportPreview>> {
     if(!this.currentIdentity()) return failure('UNAUTHORIZED','请登录中心账号');
     const generation=this.generation;
     const selected=await dialog.showOpenDialog({properties:['openFile'],filters:[{name:'线索表格',extensions:['csv','xlsx','xls']}]});
@@ -687,7 +702,7 @@ export class OnlineCrmAdapter implements OnlineCrmPort {
     try {
       const bytes=await readFile(file);
       if(generation!==this.generation) return failure('UNAUTHORIZED','账号已切换');
-      return (workbook ? parseWorkbookImport : parseImportTable)(bytes,file.split(/[\\/]/).pop()??'线索表格');
+      return parseImportTable(bytes,file.split(/[\\/]/).pop()??'线索表格');
     } catch(error) { Log.error('online.preview',`表格读取失败 (${error instanceof Error?error.name:'unknown'})`); return failure('INVALID_INPUT','无法读取表格'); }
   }
 }

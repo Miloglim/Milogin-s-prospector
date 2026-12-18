@@ -70,10 +70,13 @@ async function workspaceWidth(page) {
     await app.evaluate(({ BrowserWindow }) => { const win = BrowserWindow.getAllWindows()[0]; win.webContents.setBackgroundThrottling(false); win.show(); win.focus(); });
     page.setDefaultTimeout(20000);
     page.on('pageerror', error => pageErrors.push(error.message));
+    page.on('console', message => {
+      if (message.type() === 'error') pageErrors.push(`console: ${message.text()}`);
+    });
     page.on('crash', () => pageErrors.push('renderer crashed'));
 
     unwrap(await invoke('online:login', { baseUrl: base, email: identity.email, password: 'SyntheticFixture1', remember: true }));
-    const sendCenterNav = page.getByText('发送中心', { exact: true }).first();
+    const sendCenterNav = page.getByText('任务', { exact: true }).first();
     await sendCenterNav.click({ force: true });
     await page.getByRole('button', { name: '查看任务已收到邮件 2 封' }).click();
     const filter = page.locator('.inbox-campaign-filter');

@@ -32,7 +32,7 @@ export function SendCenter() {
     queryKey: ["send", "interruptedBatch"],
     queryFn: () => window.api.invoke("send:getInterruptedBatch") as Promise<{
       success: boolean;
-      data?: { batchId: string; startedAt: string; pendingGroups: number; pendingRecipients: number } | null;
+      data?: { batchId: string; startedAt: string; mode: "live" | "test"; pendingGroups: number; pendingRecipients: number } | null;
     }>,
     refetchInterval: 15_000,
   });
@@ -63,7 +63,7 @@ export function SendCenter() {
           type="warning"
           showIcon
           message="检测到上次中断的发送批次"
-          description={`开始于 ${new Date(interrupted.startedAt).toLocaleString("zh-CN")}，${interrupted.pendingGroups} 组 / ${interrupted.pendingRecipients} 位收件人仍待发送。`}
+          description={`${interrupted.mode === "test" ? "测试批次（不会真实外发）" : "真实发送批次"} · 开始于 ${new Date(interrupted.startedAt).toLocaleString("zh-CN")}，${interrupted.pendingGroups} 组 / ${interrupted.pendingRecipients} 位收件人仍待发送。`}
           action={<Button type="primary" icon={<PlayCircleOutlined />} loading={recovering} onClick={() => { void recoverInterrupted(); }}>恢复此批次</Button>}
         />
       )}

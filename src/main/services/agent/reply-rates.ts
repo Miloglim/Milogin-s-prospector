@@ -13,7 +13,7 @@ import { listQuotes, countQuotes } from "../../adapters/navigator-quotes.adapter
 import { normalizeContainer, type QuoteDto } from "../rate-sync.service";
 import { resolveQueryPod, podRawExpansion } from "../rates-standard";
 import { cleanQuoteRow, pivotQuotes, customerQuoteMarkdown, polExpansion, type CleanQuote, type QuoteRowRaw } from "../rates-clean";
-import type { EmailInquiry, RateRow, RatesPayload } from "./email-parse";
+import { normContainer, type EmailInquiry, type RateRow, type RatesPayload } from "./email-parse";
 
 /**
  * 镜像里的 pol 是中文群名（宁波/天津/蛇口/华南基本港…），来信写的是 NINGBO/CNNBG。
@@ -56,13 +56,13 @@ export interface ReplyRates extends RatesPayload {
 /** 目的港查询词：来信那一段往往是脏的（"Santos - BRSSZ"、"桑托斯 (BRSSZ, 圣保罗州)"），
  *  整串进 LIKE 必然零命中。先剥 LOCODE 与分隔符取港名主体，再走港口归一（别名→标准港名）。 */
 export function podQueryWord(inq: Pick<EmailInquiry, "pod" | "podCode">): string | null {
-  const raw = (inq.pod || "").trim();
+  const raw = (inq.pod || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/İ/g, "I").replace(/ı/g, "i").trim();
   const code = (inq.podCode || "").trim().toUpperCase();
   if (!raw && !code) return null;
   const debracket = raw.replace(/[（(][^）)]*[）)]/g, " ");          // 去括号补充（州名/国名）
   const parts = debracket.split(/[-–—/,，;；|]/).map(s => s.trim())
-    .filter(s => s && !/^[A-Z]{5}$/.test(s.toUpperCase()));          // 剔 LOCODE 段
-  const name = (parts.join(" ") || debracket).trim();
+    .filter((s, index) => s && (index === 0 || !/^[A-Z]{5}$/.test(s.toUpperCase()))); // 首段可能是港名；后续 LOCODE 段剔除
+  const name = (parts[0] || debracket).trim();
   const word = (name || code).toUpperCase();
   if (!word) return null;
   return resolveQueryPod(word) || word;                              // 别名/LOCODE → 镜像标准港名
@@ -76,7 +76,9 @@ export function podQueryWord(inq: Pick<EmailInquiry, "pod" | "podCode">): string
 export async function lookupReplyRates(inq: EmailInquiry, limit = 12, queryId = randomUUID()): Promise<ReplyRates | null> {
   const pod = podQueryWord(inq);
   if (!pod) return null;
+  const requestedContainer = normContainer(inq.container);
   const container = normalizeContainer(inq.container) ?? undefined;
+  if (requestedContainer && /(?:^|\+)(FR|OT|RF)(?:\+|$)/.test(requestedContainer) && !container) return null;
   // 不用 terms（跨字段 AND 语义）：脏词一旦进 AND 就把整批结果掐死；pod + podRaw 展开已够
   const filters = { pod, podExtra: podRawExpansion(pod), container, includeExpired: false, limit };
   // API 故障与零命中必须区分，不能把未获授权或不可达说成没有报价。
