@@ -4,6 +4,7 @@ param(
   [string]$CenterUrl,
   [string]$NavigatorUrl,
   [switch]$SkipPack,
+  [switch]$SkipDeploymentCandidate,
   [ValidateSet("signed", "unsigned")]
   [string]$Signature = "unsigned",
   [string[]]$Notes = @(),
@@ -32,7 +33,7 @@ $navigatorOrigin = Get-AllowedOrigin $NavigatorUrl "NavigatorUrl"
 if ($centerOrigin -eq $navigatorOrigin) { throw "CenterUrl 与 NavigatorUrl 必须使用不同 Origin" }
 
 if (-not $SkipPack) {
-  & (Join-Path $PSScriptRoot "build-deployment.ps1") -CenterUrl $centerOrigin -NavigatorUrl $navigatorOrigin
+  & (Join-Path $PSScriptRoot "build-deployment.ps1") -CenterUrl $centerOrigin -NavigatorUrl $navigatorOrigin -SkipDeploymentCandidate:$SkipDeploymentCandidate
   if ($LASTEXITCODE -ne 0) { throw "production deployment package failed with exit code $LASTEXITCODE" }
 }
 

@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$CenterUrl,
     [Parameter(Mandatory = $true)]
-    [string]$NavigatorUrl
+    [string]$NavigatorUrl,
+    [switch]$SkipDeploymentCandidate
 )
 
 $ErrorActionPreference = 'Stop'
@@ -46,8 +47,10 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Electron build failed' }
         & npx.cmd electron-builder --win --config $builderConfig
         if ($LASTEXITCODE -ne 0) { throw 'desktop package failed' }
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'create-deployment-candidate.ps1')
-        if ($LASTEXITCODE -ne 0) { throw 'deployment candidate failed' }
+        if (-not $SkipDeploymentCandidate) {
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'create-deployment-candidate.ps1')
+            if ($LASTEXITCODE -ne 0) { throw 'deployment candidate failed' }
+        }
     } finally {
         Pop-Location
     }
